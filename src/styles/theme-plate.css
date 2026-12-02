@@ -9,10 +9,10 @@
 .venue-title{font-size:clamp(28px,8vw,34px);letter-spacing:-.015em;margin:8px 0 6px}
 .feature{position:relative;display:block;width:calc(100% + var(--pad) * 2);margin:0 calc(var(--pad) * -1) 6px;padding:0 var(--pad) 4px;text-align:left}
 .feature-img{width:100%;height:280px;object-fit:contain;background:#000}
-.feature-text{display:flex;flex-direction:column;gap:2px;padding-right:96px}
+.feature-text{display:flex;flex-direction:column;gap:2px;padding-inline-end:96px}
 .feature-where{font-size:13px;font-weight:600;color:var(--accent-text)}
 .feature-name{font-size:24px;line-height:1.15}
-.feature-price{position:absolute;right:var(--pad);bottom:6px;font-size:22px;color:var(--accent-text);font-variant-numeric:tabular-nums}
+.feature-price{position:absolute;inset-inline-end:var(--pad);bottom:6px;font-size:22px;color:var(--accent-text);font-variant-numeric:tabular-nums}
 .feature:active{opacity:.75}
 .search{margin:18px 0 6px}
 #q{border:0;border-radius:var(--radius)}

@@ -6,6 +6,7 @@ import { formatPrice } from '../../lib/money';
 import { formatDate } from '../../lib/i18n';
 import { removeItem } from '../../lib/db/admin';
 import { machineTranslate, mtEnabled } from '../../lib/translate';
+import { ALL_LANGS, LANG_INFO, type GuestLang } from '../../lib/langs';
 
 const { db, venueId, userId, env } = ctx(Astro.locals);
 if (Astro.request.method === 'POST') {
@@ -65,8 +66,8 @@ const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en
 const trend = scans && scans.previousTotal > 0 ? Math.round(((scans.total - scans.previousTotal) / scans.previousTotal) * 100) : null;
 const filtered = filter ? filterItems(menu.items, filter) : null;
 const pct = (n: number) => (health.total ? Math.round((n / health.total) * 100) : 0);
-const langName = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
-const FILTER_NAMES: Record<string, string> = { nodesc: 'without a description', nophoto: 'without a photo', 'notr-ka': 'missing Georgian', 'notr-en': 'missing English', 'notr-ru': 'missing Russian', soldout: 'sold out', hidden: 'hidden', overridden: 'overriding the POS' };
+const langName = (l: GuestLang) => LANG_INFO[l].english;
+const FILTER_NAMES: Record<string, string> = { nodesc: 'without a description', nophoto: 'without a photo', ...Object.fromEntries(ALL_LANGS.map((l) => [`notr-${l}`, `missing ${LANG_INFO[l].english}`])), soldout: 'sold out', hidden: 'hidden', overridden: 'overriding the POS' };
 const price = (i: (typeof menu.items)[number]) => i.prices.map((p) => (p.label ? p.label + ' ' : '') + formatPrice(p.overrideMinor ?? p.minor, menu.venue.currency) + (p.visible ? '' : ' (off)')).join(' · ');
 const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.lastImportAt).getTime()) / 86400_000) : null;
 ---
@@ -135,13 +136,13 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
       <a href="/admin?filter=nodesc"><b>{pct(health.withDescription)}%</b><span class="small muted">have a description</span><div class="bar"><span style={`width:${pct(health.withDescription)}%`}></span></div></a>
       <a href="/admin?filter=nophoto"><b>{pct(health.withPhoto)}%</b><span class="small muted">have a photo</span><div class="bar"><span style={`width:${pct(health.withPhoto)}%`}></span></div></a>
       {health.otherLangs.map((l) => (
-        <a href={`/admin?filter=notr-${l}`}><b>{pct(health.translated[l])}%</b><span class="small muted">in {langName[l]}</span><div class="bar"><span style={`width:${pct(health.translated[l])}%`}></span></div></a>
+        <a href={`/admin?filter=notr-${l}`}><b>{pct(health.translated[l] ?? 0)}%</b><span class="small muted">in {langName(l)}</span><div class="bar"><span style={`width:${pct(health.translated[l] ?? 0)}%`}></span></div></a>
       ))}
     </div>
     {Astro.url.searchParams.has('translated') && (
       <p class="notice ok" role="status">Translated {Astro.url.searchParams.get('translated')} dishes and categories automatically. Guests see them now{Number(Astro.url.searchParams.get('left')) > 0 ? '. Some are still waiting: tap the button again.' : '.'}{Number(Astro.url.searchParams.get('failed')) > 0 ? ` ${Astro.url.searchParams.get('failed')} could not be translated this time.` : ''}</p>
     )}
-    {health.otherLangs.some((l) => health.translated[l] < health.total) && (mtEnabled(env)
+    {health.otherLangs.some((l) => (health.translated[l] ?? 0) < health.total) && (mtEnabled(env)
       ? <form method="post" class="row" style="margin:8px 0"><input type="hidden" name="act" value="translate" /><button class="btn secondary" type="submit">Translate the missing ones automatically</button><span class="small muted">Done by AI; marked “auto” until you check them.</span></form>
       : <p class="small muted">New and renamed dishes are translated automatically once the ANTHROPIC_API_KEY secret is added.</p>)}
     <p class="small muted">{health.total} dishes and drinks on the menu. Updated {formatDate(menu.venue.menuUpdatedAt, 'en') || 'never'}. Tap a number to see what is missing.</p>

@@ -2,8 +2,8 @@ import { sourceHash } from '../hash';
 import { listSizes, sizeKey, sizeTexts } from './venue-sizes';
 import type { Db } from './types';
 
-export const LANGS = ['ka', 'en', 'ru'] as const;
-export type Lang = (typeof LANGS)[number];
+import { LANGS, isExtra, parseExtraLangs, venueLangs, type ExtraLang, type GuestLang, type Lang } from '../langs';
+export { LANGS, type Lang };
 export const TAGS = ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature'] as const;
 export type Tag = (typeof TAGS)[number];
 
@@ -14,7 +14,7 @@ export interface VenueInfo { hours?: string; address?: string; phone?: string; w
 
 export interface VenueRow {
   id: string; slug: string; name: string; currency: string; default_lang: string;
-  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null;
+  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null; extra_langs?: string;
 }
 
 export function parseTheme(json: string): VenueTheme {
@@ -32,7 +32,7 @@ export function safeJson<T>(s: string | null | undefined, fallback: T): T {
 }
 
 /** Text per language. Missing or stale languages fall back to the source language. */
-export type Texts = Record<Lang, string>;
+export type Texts = Record<Lang, string> & Partial<Record<ExtraLang, string>>;
 
 export interface PublicPrice { label: Texts; minor: number }
 export interface PublicItem {
@@ -41,7 +41,7 @@ export interface PublicItem {
 }
 export interface PublicCategory { id: string; name: Texts; photo?: string | null; items: PublicItem[]; children: PublicCategory[]; count: number }
 export interface PublicMenu {
-  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo };
+  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; langs: GuestLang[]; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo };
   sections: PublicCategory[];
   itemCount: number;
 }
@@ -56,6 +56,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   const v = await db.prepare('SELECT * FROM venues WHERE slug = ?').bind(slug).first<VenueRow>();
   if (!v) return null;
   const src = (LANGS as readonly string[]).includes(v.default_lang) ? (v.default_lang as Lang) : 'ka';
+  const langs = venueLangs(parseExtraLangs(v.extra_langs));
   const [cats, catTr, items, itemTr, prices, tags] = await Promise.all([
     db.prepare('SELECT id, parent_id, position, photo_key FROM categories WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id).all<{ id: string; parent_id: string | null; position: number; photo_key: string | null }>(),
     db.prepare('SELECT category_id AS id, lang, name, name_override, description, source_hash, reviewed FROM category_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
@@ -76,11 +77,12 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
     const srcDesc = s?.description ?? '';
     const hash = await sourceHash(srcName, srcDesc);
     const name = {} as Texts; const description = {} as Texts;
-    for (const l of LANGS) {
+    for (const l of langs) {
       const r = by.get(l);
       const fresh = l === src || (r && r.reviewed >= 1 && r.source_hash === hash);
-      name[l] = fresh && r ? (r.name_override || r.name) : srcName;
-      description[l] = fresh && r && r.description ? r.description : srcDesc;
+      // an extra language not translated yet falls back to English, which more visitors read than Georgian
+      name[l] = fresh && r ? (r.name_override || r.name) : isExtra(l) ? name.en : srcName;
+      description[l] = fresh && r && r.description ? r.description : isExtra(l) ? description.en : srcDesc;
     }
     return { name, description };
   };
@@ -131,7 +133,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   const theme = parseTheme(v.theme_json);
   return {
     venue: {
-      id: v.id, slug: v.slug, name: v.name, currency: v.currency, defaultLang: src, priceNote: v.price_note,
+      id: v.id, slug: v.slug, name: v.name, currency: v.currency, defaultLang: src, langs, priceNote: v.price_note,
       updatedAt: v.menu_updated_at, theme, info: parseInfo(v.info_json),
     },
     sections,

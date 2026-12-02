@@ -247,7 +247,6 @@
   document.addEventListener('pointerdown', function (e) {
     if (!$('#lang-menu').hidden && !e.target.closest('.lang')) toggleLangMenu(false);
   });
-  var SHORT = { ka: 'ქა', en: 'EN', ru: 'RU' };
   function setLang(l, user) {
     if (LANGS.indexOf(l) < 0) return;
     if (user) store.set('qm.lang', l);
@@ -261,7 +260,9 @@
     }
     lang = l;
     doc.lang = l; doc.setAttribute('data-lang', l);
-    $('#lang-short').textContent = SHORT[l];
+    doc.dir = (D.rtl || []).indexOf(l) >= 0 ? 'rtl' : 'ltr';
+    var opt = $('.lang-opt[data-lang="' + l + '"]');
+    $('#lang-short').textContent = opt ? opt.getAttribute('data-short') : l.toUpperCase();
     $$('.lang-opt').forEach(function (o) { o.setAttribute('aria-pressed', o.getAttribute('data-lang') === l ? 'true' : 'false'); });
     $$('[data-k]').forEach(function (n) {
       var k = n.getAttribute('data-k').split(':');

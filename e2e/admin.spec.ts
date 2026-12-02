@@ -366,6 +366,41 @@ test.describe('categories and quick actions', () => {
     await page.getByRole('link', { name: 'Undo' }).click();
     await expect(page.getByText(name).first()).toBeVisible();
   });
+
+  test('the owner turns on Turkish and Hebrew; guests get them, Hebrew right to left', async ({ page }) => {
+    await page.goto('/admin/settings');
+    await page.getByLabel(/Turkish/).check();
+    await page.getByLabel(/Hebrew/).check();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+
+    await page.goto('/erdinger-batumi?lang=tr');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+    await expect(page.locator('#q')).toHaveAttribute('placeholder', /yemek ve içecekte ara/);
+    // not translated yet (no API key here): dishes show in English rather than Georgian
+    await expect(page.locator('.tile').first()).toContainText('Dishes');
+    await page.locator('#lang-btn').click();
+    await page.getByRole('button', { name: 'עברית' }).click();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('#lang-short')).toHaveText('HE');
+    await page.locator('#lang-btn').click();
+    await page.getByRole('button', { name: 'English' }).click();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+
+    // the dish page offers the new languages too
+    await page.goto('/admin');
+    await page.locator('summary', { hasText: 'სალათები' }).click();
+    await page.getByRole('link', { name: /ბერძნული სალათი/ }).click();
+    await expect(page.locator('#name-tr')).toBeVisible();
+    await expect(page.locator('#name-he')).toHaveAttribute('dir', 'rtl');
+
+    await page.goto('/admin/settings');
+    await page.getByLabel(/Turkish/).uncheck();
+    await page.getByLabel(/Hebrew/).uncheck();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.goto('/erdinger-batumi?lang=tr');
+    await expect(page.locator('html')).not.toHaveAttribute('lang', 'tr');
+  });
 });
 
 test.describe('QR codes', () => {

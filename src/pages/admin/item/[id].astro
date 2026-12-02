@@ -3,13 +3,14 @@ import Admin from '../../../layouts/Admin.astro';
 import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, loadAdminMenu, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
 import SizePresets from '../../../components/SizePresets.astro';
-import { LANGS, TAGS, type Lang, type Tag } from '../../../lib/db/menu';
+import { TAGS, type Tag } from '../../../lib/db/menu';
 import { TAG_LABELS } from '../../../lib/i18n';
 import { formatMinor, parsePrice } from '../../../lib/money';
 import imageJs from '../../../scripts/admin-image.js?raw';
 import { moveItem } from '../../../lib/db/categories';
 import { learnSizes, listSizes } from '../../../lib/db/venue-sizes';
 import type { AdminCategory } from '../../../lib/db/admin';
+import { ALL_LANGS, LANG_INFO, RTL, type GuestLang } from '../../../lib/langs';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const id = Astro.params.id ?? '';
@@ -48,8 +49,8 @@ if (Astro.request.method === 'POST') {
   if (!error) {
     const edit: ItemEdit = {
       nameOverride: get('name'),
-      names: Object.fromEntries(LANGS.map((l) => [l, get(`name:${l}`)])) as Record<Lang, string>,
-      description: Object.fromEntries(LANGS.map((l) => [l, get(`desc:${l}`)])) as Record<Lang, string>,
+      names: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`name:${l}`)])),
+      description: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`desc:${l}`)])),
       sizes, newSizes, tags: f.getAll('tag').map(String).filter((t): t is Tag => (TAGS as readonly string[]).includes(t)),
       availability: (['pos', 'soldout', 'available'].includes(get('availability')) ? get('availability') : 'pos') as ItemEdit['availability'],
       visible: f.get('visible') === 'on',
@@ -75,8 +76,8 @@ const menu = await loadAdminMenu(db, venueId);
 const item = menu.items.find((i) => i.id === id);
 if (!item) return new Response('Not found', { status: 404 });
 const src = menu.venue.defaultLang;
-const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
-const others = LANGS.filter((l) => l !== src);
+const LN = Object.fromEntries(ALL_LANGS.map((l) => [l, LANG_INFO[l].english])) as Record<GuestLang, string>;
+const others = menu.venue.langs.filter((l) => l !== src);
 const fromPos = item.source === 'pos';
 const catOptions: { id: string; label: string }[] = [];
 const listCats = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { catOptions.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); listCats(c.children, depth + 1); });
@@ -126,14 +127,14 @@ const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests se
       <textarea id={`desc-${src}`} name={`desc:${src}`}>{item.description}</textarea>
       {others.map((l) => {
         const t = item.translations[l];
-        const [cls, text] = trState[item.tr[l]];
+        const [cls, text] = trState[item.tr[l] ?? 'missing'];
         return (
           <fieldset style="border:0;padding:0;margin:14px 0 0">
             <legend style="font-weight:700">{LN[l]} {text && <span class={`pill ${cls}`}>{text}</span>}</legend>
             <label for={`name-${l}`}>Name</label>
-            <input id={`name-${l}`} name={`name:${l}`} value={t?.name ?? ''} lang={l} />
+            <input id={`name-${l}`} name={`name:${l}`} value={t?.name ?? ''} lang={l} dir={RTL.includes(l) ? 'rtl' : undefined} />
             <label for={`desc-${l}`}>Description</label>
-            <textarea id={`desc-${l}`} name={`desc:${l}`} lang={l}>{t?.description ?? ''}</textarea>
+            <textarea id={`desc-${l}`} name={`desc:${l}`} lang={l} dir={RTL.includes(l) ? 'rtl' : undefined}>{t?.description ?? ''}</textarea>
           </fieldset>
         );
       })}

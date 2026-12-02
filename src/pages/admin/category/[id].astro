@@ -3,7 +3,7 @@ import Admin from '../../../layouts/Admin.astro';
 import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
 import { deleteCategory, saveCategory } from '../../../lib/db/categories';
-import { LANGS, type Lang } from '../../../lib/db/menu';
+import { ALL_LANGS, LANG_INFO, RTL, type GuestLang } from '../../../lib/langs';
 import imageJs from '../../../scripts/admin-image.js?raw';
 
 const { db, venueId, userId } = ctx(Astro.locals);
@@ -22,7 +22,7 @@ if (Astro.request.method === 'POST') {
   } else {
     try {
       await saveCategory(db, venueId, userId, id, {
-        names: Object.fromEntries(LANGS.map((l) => [l, get(`name:${l}`)])) as Record<Lang, string>,
+        names: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`name:${l}`)])),
         parentId: get('parent') || null,
       });
       await published(Astro.locals, Astro.url.origin);
@@ -40,8 +40,8 @@ const menu = await loadAdminMenu(db, venueId);
 const cat = menu.categories.get(id);
 if (!cat) return new Response('Not found', { status: 404 });
 const src = menu.venue.defaultLang;
-const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
-const order = [src, ...LANGS.filter((l) => l !== src)] as Lang[];
+const LN = Object.fromEntries(ALL_LANGS.map((l) => [l, LANG_INFO[l].english])) as Record<GuestLang, string>;
+const order: GuestLang[] = [src, ...menu.venue.langs.filter((l) => l !== src)];
 // where it can go: top level, or under any category that isn't this one or inside it
 const inside = new Set<string>();
 const walk = (c: AdminCategory) => { inside.add(c.id); c.children.forEach(walk); };
@@ -76,7 +76,7 @@ const canDelete = cat.children.length === 0 && cat.items.length === 0;
     {order.map((l) => (
       <>
         <label for={`name-${l}`}>Name in {LN[l]}{l === src && ' *'}</label>
-        <input id={`name-${l}`} name={`name:${l}`} value={cat.names[l]} lang={l} required={l === src} maxlength="80" />
+        <input id={`name-${l}`} name={`name:${l}`} value={cat.names[l] ?? ''} lang={l} dir={RTL.includes(l) ? 'rtl' : undefined} required={l === src} maxlength="80" />
       </>
     ))}
     {cat.source === 'pos' && <p class="hint">The POS calls it “{cat.names[src]}”. Imports still find it by that name, so you can rename it freely.</p>}

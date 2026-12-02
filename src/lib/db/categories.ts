@@ -2,13 +2,14 @@ import { sourceHash } from '../hash';
 import { newId } from '../ids';
 import { audit } from './admin';
 import { LANGS, type Lang } from './menu';
+import { parseExtraLangs, venueLangs, type GuestLang } from '../langs';
 import type { Db, Stmt } from './types';
 
 /** Categories the owner adds, renames, moves, gives a cover photo or deletes. The POS name of an imported
  *  category is never overwritten: the owner's main-language name is kept in `name_override`, so the next import
  *  still finds the category by its POS name. */
 
-export interface CategoryEdit { names: Record<Lang, string>; parentId: string | null }
+export interface CategoryEdit { names: Partial<Record<GuestLang, string>>; parentId: string | null }
 
 async function srcLang(db: Db, venueId: string): Promise<Lang> {
   const v = await db.prepare('SELECT default_lang FROM venues WHERE id = ?').bind(venueId).first<{ default_lang: string }>();
@@ -56,7 +57,8 @@ export async function saveCategory(db: Db, venueId: string, userId: string | nul
   const lang = await srcLang(db, venueId);
   const rows = (await db.prepare('SELECT lang, name, name_override, reviewed FROM category_translations WHERE category_id = ?').bind(id).all<{ lang: string; name: string; name_override: string | null; reviewed: number }>()).results;
   const posName = rows.find((r) => r.lang === lang)?.name ?? '';
-  const srcName = edit.names[lang].trim().slice(0, 80) || posName;
+  const srcName = (edit.names[lang] ?? '').trim().slice(0, 80) || posName;
+  const v = await db.prepare('SELECT extra_langs FROM venues WHERE id = ?').bind(venueId).first<{ extra_langs: string }>();
   if (!srcName) throw new Error('name_required');
   const cur = rows.find((r) => r.lang === lang);
   const srcChanged = srcName !== (cur ? (cur.name_override || cur.name) : '');
@@ -71,9 +73,9 @@ export async function saveCategory(db: Db, venueId: string, userId: string | nul
       ON CONFLICT(category_id, lang) DO UPDATE SET name = excluded.name, name_override = NULL, source_hash = excluded.source_hash, reviewed = 1`)
       .bind(id, venueId, lang, srcName, hash));
   }
-  for (const l of LANGS) {
+  for (const l of venueLangs(parseExtraLangs(v?.extra_langs))) {
     if (l === lang) continue;
-    const n = edit.names[l].trim().slice(0, 80);
+    const n = (edit.names[l] ?? '').trim().slice(0, 80);
     const had = rows.find((r) => r.lang === l);
     // untouched: a machine translation stays "auto", and one whose source just changed is translated again
     if (n && had && had.name === n && (had.reviewed === 2 || srcChanged)) continue;

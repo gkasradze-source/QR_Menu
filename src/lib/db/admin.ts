@@ -3,19 +3,26 @@ import { sourceHash } from '../hash';
 import { newId } from '../ids';
 import type { Db, Stmt } from './types';
 import { LANGS, TAGS, parseInfo, parseTheme, type Lang, type Tag, type VenueInfo, type VenueTheme } from './menu';
+import { parseExtraLangs, venueLangs, type ExtraLang, type GuestLang } from '../langs';
+
+/** Per language: the three the menu is written in always, the venue's extra languages when turned on. */
+export type PerLang<T> = Record<Lang, T> & Partial<Record<ExtraLang, T>>;
 
 export interface AdminVenue {
   id: string; slug: string; name: string; currency: string; defaultLang: Lang; priceNote: string;
+  /** extra guest languages turned on, and every guest language */
+  extraLangs: ExtraLang[]; langs: GuestLang[];
   theme: VenueTheme; info: VenueInfo; menuUpdatedAt: string | null;
 }
 
 export async function getVenue(db: Db, venueId: string): Promise<AdminVenue> {
   const v = await db.prepare('SELECT * FROM venues WHERE id = ?').bind(venueId).first<{
-    id: string; slug: string; name: string; currency: string; default_lang: string; price_note: string; theme_json: string; info_json: string; menu_updated_at: string | null;
+    id: string; slug: string; name: string; currency: string; default_lang: string; price_note: string; theme_json: string; info_json: string; menu_updated_at: string | null; extra_langs?: string;
   }>();
   if (!v) throw new Error('venue_not_found');
+  const extraLangs = parseExtraLangs(v.extra_langs);
   return {
-    id: v.id, slug: v.slug, name: v.name, currency: v.currency,
+    id: v.id, slug: v.slug, name: v.name, currency: v.currency, extraLangs, langs: venueLangs(extraLangs),
     defaultLang: ((LANGS as readonly string[]).includes(v.default_lang) ? v.default_lang : 'ka') as Lang,
     priceNote: v.price_note, theme: parseTheme(v.theme_json), info: parseInfo(v.info_json), menuUpdatedAt: v.menu_updated_at,
   };
@@ -42,10 +49,10 @@ export interface AdminItem {
   photoKey: string | null; visible: boolean; soldOut: boolean; availableOverride: number | null; isAvailable: boolean;
   prices: AdminPrice[]; tags: Tag[];
   /** per non-source language: 'ok' (reviewed) | 'auto' (machine translation of the current text) | 'stale' (source changed) | 'missing' */
-  tr: Record<Lang, 'ok' | 'auto' | 'stale' | 'missing' | 'source'>;
-  translations: Record<Lang, { name: string; description: string; reviewed: boolean } | null>;
+  tr: PerLang<'ok' | 'auto' | 'stale' | 'missing' | 'source'>;
+  translations: PerLang<{ name: string; description: string; reviewed: boolean } | null>;
 }
-export interface AdminCategory { id: string; parentId: string | null; name: string; photoKey: string | null; names: Record<Lang, string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
+export interface AdminCategory { id: string; parentId: string | null; name: string; photoKey: string | null; names: PerLang<string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
 export interface AdminMenu { venue: AdminVenue; roots: AdminCategory[]; items: AdminItem[]; categories: Map<string, AdminCategory> }
 
 export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu> {
@@ -79,7 +86,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
   const categories = new Map<string, AdminCategory>();
   for (const c of cats.results) {
     const rows = catTrBy.get(c.id) ?? [];
-    const names = Object.fromEntries(LANGS.map((l) => [l, rows.find((r) => r.lang === l)?.name ?? ''])) as Record<Lang, string>;
+    const names = Object.fromEntries(venue.langs.map((l) => [l, rows.find((r) => r.lang === l)?.name ?? ''])) as PerLang<string>;
     categories.set(c.id, { id: c.id, parentId: c.parent_id, photoKey: c.photo_key, name: names[src] || rows[0]?.name || '—', names, position: c.position, visible: !!c.is_visible, source: c.source, children: [], items: [] });
   }
   const all: AdminItem[] = [];
@@ -91,7 +98,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
     const hash = await sourceHash(name, desc);
     const tr = {} as AdminItem['tr'];
     const translations = {} as AdminItem['translations'];
-    for (const l of LANGS) {
+    for (const l of venue.langs) {
       const r = rows.find((x) => x.lang === l);
       translations[l] = r ? { name: r.name_override || r.name, description: r.description, reviewed: !!r.reviewed } : null;
       tr[l] = l === src ? 'source' : !r || !r.name ? 'missing' : r.source_hash !== hash || !r.reviewed ? 'stale' : r.reviewed === 2 ? 'auto' : 'ok';
@@ -121,12 +128,12 @@ export function categoryPath(menu: AdminMenu, id: string): string[] {
 
 /* ---------- menu health ---------- */
 
-export interface Health { total: number; withDescription: number; withPhoto: number; translated: Record<Lang, number>; otherLangs: Lang[]; lastImportAt: string | null; importStale: boolean }
+export interface Health { total: number; withDescription: number; withPhoto: number; translated: Partial<Record<GuestLang, number>>; otherLangs: GuestLang[]; lastImportAt: string | null; importStale: boolean }
 
 export async function menuHealth(db: Db, menu: AdminMenu): Promise<Health> {
   const live = menu.items;
-  const otherLangs = LANGS.filter((l) => l !== menu.venue.defaultLang);
-  const translated = Object.fromEntries(LANGS.map((l) => [l, live.filter((i) => i.tr[l] === 'ok' || i.tr[l] === 'auto' || i.tr[l] === 'source').length])) as Record<Lang, number>;
+  const otherLangs = menu.venue.langs.filter((l) => l !== menu.venue.defaultLang);
+  const translated = Object.fromEntries(menu.venue.langs.map((l) => [l, live.filter((i) => i.tr[l] === 'ok' || i.tr[l] === 'auto' || i.tr[l] === 'source').length])) as Partial<Record<GuestLang, number>>;
   const last = await db.prepare(`SELECT MAX(applied_at) AS at FROM sync_runs WHERE venue_id = ? AND kind = 'import' AND status = 'applied'`).bind(menu.venue.id).first<{ at: string | null }>();
   const lastImportAt = last?.at ?? null;
   return {
@@ -138,7 +145,7 @@ export async function menuHealth(db: Db, menu: AdminMenu): Promise<Health> {
   };
 }
 
-export type HealthFilter = 'nodesc' | 'nophoto' | `notr-${Lang}` | 'soldout' | 'hidden' | 'overridden';
+export type HealthFilter = 'nodesc' | 'nophoto' | `notr-${GuestLang}` | 'soldout' | 'hidden' | 'overridden';
 export function filterItems(items: AdminItem[], f: string | null): AdminItem[] {
   if (!f) return items;
   if (f === 'nodesc') return items.filter((i) => !i.description.trim());
@@ -146,8 +153,8 @@ export function filterItems(items: AdminItem[], f: string | null): AdminItem[] {
   if (f === 'soldout') return items.filter((i) => i.soldOut);
   if (f === 'hidden') return items.filter((i) => !i.visible);
   if (f === 'overridden') return items.filter((i) => i.nameOverridden || i.prices.some((p) => p.overrideMinor !== null || p.labelOverride !== null));
-  const m = /^notr-(ka|en|ru)$/.exec(f);
-  if (m) return items.filter((i) => i.tr[m[1] as Lang] === 'stale' || i.tr[m[1] as Lang] === 'missing');
+  const m = /^notr-([a-z]{2})$/.exec(f);
+  if (m) return items.filter((i) => { const t = i.tr[m[1] as GuestLang]; return t === 'stale' || t === 'missing'; });
   return items;
 }
 
@@ -155,8 +162,8 @@ export function filterItems(items: AdminItem[], f: string | null): AdminItem[] {
 
 export interface ItemEdit {
   nameOverride: string;          // source language; '' or equal to the POS name clears the override
-  description: Record<Lang, string>;
-  names: Record<Lang, string>;   // non-source languages
+  description: Partial<Record<GuestLang, string>>;
+  names: Partial<Record<GuestLang, string>>;   // non-source languages
   /**
    * Existing sizes, by price id. For a POS size, `label` is the display label ('' or the POS label follows the POS)
    * and `price` the override (null follows the POS). For a size the owner added, they are its own label and price,
@@ -183,15 +190,15 @@ export async function saveItem(db: Db, venueId: string, userId: string, itemId: 
   // admin-created dishes have no POS name, so their name is the plain value
   if (item.source === 'admin' && override) {
     stmts.push(db.prepare('UPDATE item_translations SET name = ?, name_override = NULL, description = ? WHERE item_id = ? AND lang = ? AND venue_id = ?')
-      .bind(override, edit.description[src].trim(), itemId, src, venueId));
+      .bind(override, (edit.description[src] ?? '').trim(), itemId, src, venueId));
   } else {
     stmts.push(db.prepare(`INSERT INTO item_translations (item_id, venue_id, lang, name, name_override, description, reviewed) VALUES (?, ?, ?, ?, ?, ?, 1)
       ON CONFLICT(item_id, lang) DO UPDATE SET name_override = excluded.name_override, description = excluded.description`)
-      .bind(itemId, venueId, src, posName || override, nameOv, edit.description[src].trim()));
+      .bind(itemId, venueId, src, posName || override, nameOv, (edit.description[src] ?? '').trim()));
   }
   const srcName = item.source === 'admin' && override ? override : (nameOv ?? posName);
-  const hash = await sourceHash(srcName, edit.description[src].trim());
-  for (const l of LANGS) {
+  const hash = await sourceHash(srcName, (edit.description[src] ?? '').trim());
+  for (const l of menu.venue.langs) {
     if (l === src) continue;
     const n = (edit.names[l] ?? '').trim(); const d = (edit.description[l] ?? '').trim();
     if (!n && !d) { stmts.push(db.prepare('DELETE FROM item_translations WHERE item_id = ? AND lang = ? AND venue_id = ?').bind(itemId, l, venueId)); continue; }
@@ -199,7 +206,7 @@ export async function saveItem(db: Db, venueId: string, userId: string, itemId: 
     const untouched = !!had && had.name === n && had.description.trim() === d;
     // an untouched machine translation stays "auto"; an untouched one whose source text changed in this save is
     // left out of date, so it gets translated again instead of being marked reviewed against text it doesn't match
-    if (untouched && (item.tr[l] === 'auto' || srcName !== item.name || edit.description[src].trim() !== item.description.trim())) continue;
+    if (untouched && (item.tr[l] === 'auto' || srcName !== item.name || (edit.description[src] ?? '').trim() !== item.description.trim())) continue;
     // saving a translation here is the review: it is marked against the current source text
     stmts.push(db.prepare(`INSERT INTO item_translations (item_id, venue_id, lang, name, description, source_hash, reviewed) VALUES (?, ?, ?, ?, ?, ?, 1)
       ON CONFLICT(item_id, lang) DO UPDATE SET name = excluded.name, name_override = NULL, description = excluded.description, source_hash = excluded.source_hash, reviewed = 1`)

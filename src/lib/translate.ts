@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { sourceHash } from './hash';
 import { LANGS, type Lang } from './db/menu';
+import { parseExtraLangs, venueLangs } from './langs';
 import type { Db, Stmt } from './db/types';
 
 /** Machine translation of dish and category names with Claude Haiku.
@@ -9,7 +10,8 @@ import type { Db, Stmt } from './db/types';
 
 export const MT_MODEL = 'claude-haiku-5-5';
 export const MACHINE = 2;
-const BATCH = 40;
+/** Texts per call: fewer when there are many languages, so one answer stays well under max_tokens. */
+const batchSize = (langs: number) => Math.max(5, Math.min(40, Math.floor(120 / Math.max(1, langs))));
 
 const LANG_NAMES: Record<string, string> = { ka: 'Georgian', en: 'English', ru: 'Russian', tr: 'Turkish', he: 'Hebrew', ar: 'Arabic', de: 'German', uk: 'Ukrainian', hy: 'Armenian', az: 'Azerbaijani', fr: 'French', pl: 'Polish', zh: 'Chinese (Simplified)', fa: 'Persian' };
 
@@ -44,7 +46,7 @@ function schemaFor(langs: string[]) {
   };
 }
 
-/** One call to Claude for up to BATCH texts. `fetchImpl` lets tests answer without the network. */
+/** One call to Claude for a batch of texts. `fetchImpl` lets tests answer without the network. */
 export async function translateBatch(apiKey: string, src: string, targets: string[], texts: MtSource[], fetchImpl?: typeof fetch): Promise<MtResult> {
   if (!texts.length || !targets.length) return {};
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
@@ -81,9 +83,9 @@ interface Job { kind: 'item' | 'category'; id: string; text: MtSource; hash: str
 /** What needs a machine translation: texts whose translation is missing, or out of date and not one a person
  *  reviewed against the current text. `only` limits it to some items or categories. */
 export async function pendingTranslations(db: Db, venueId: string, only?: { items?: string[]; categories?: string[] }): Promise<{ src: Lang; jobs: Job[] }> {
-  const v = await db.prepare('SELECT default_lang FROM venues WHERE id = ?').bind(venueId).first<{ default_lang: string }>();
+  const v = await db.prepare('SELECT default_lang, extra_langs FROM venues WHERE id = ?').bind(venueId).first<{ default_lang: string; extra_langs: string }>();
   const src = ((LANGS as readonly string[]).includes(v?.default_lang ?? '') ? v!.default_lang : 'ka') as Lang;
-  const targets = LANGS.filter((l) => l !== src);
+  const targets = venueLangs(parseExtraLangs(v?.extra_langs)).filter((l) => l !== src);
   const jobs: Job[] = [];
   const scan = async (kind: Job['kind'], rows: TrRow[], ids: string[] | undefined) => {
     const by = new Map<string, TrRow[]>();
@@ -121,6 +123,7 @@ export const mtEnabled = (env: MtEnv) => !!env.ANTHROPIC_API_KEY;
 export async function machineTranslate(db: Db, env: MtEnv, venueId: string, only?: { items?: string[]; categories?: string[] }, opts: { maxBatches?: number; fetchImpl?: typeof fetch } = {}): Promise<{ done: number; failed: number; left: number }> {
   if (!env.ANTHROPIC_API_KEY) return { done: 0, failed: 0, left: 0 };
   const { src, jobs } = await pendingTranslations(db, venueId, only);
+  const BATCH = batchSize(Math.max(0, ...jobs.map((j) => j.langs.length)));
   const maxBatches = opts.maxBatches ?? 10;
   let done = 0, failed = 0, batches = 0;
   for (let i = 0; i < jobs.length && batches < maxBatches; i += BATCH, batches++) {

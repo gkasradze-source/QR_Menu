@@ -83,6 +83,20 @@ describe('machine translation', () => {
     expect(tr(db, 'i1', 'en')!.reviewed).toBe(2);
   });
 
+  it('translates into the extra languages the owner turned on; until then guests see English', async () => {
+    db.raw.exec(`UPDATE venues SET extra_langs = '["tr","he"]' WHERE id = 'v'`);
+    db.raw.exec(`INSERT INTO item_translations (item_id, venue_id, lang, name, description, source_hash, reviewed) SELECT 'i2', 'v', 'en', 'Chikhirtma', '', '', 0`);
+    let m = await loadPublicMenu(db, 'v');
+    expect(m!.venue.langs).toEqual(['ka', 'en', 'ru', 'tr', 'he']);
+    expect(m!.sections[0]!.items[0]!.name.tr).toBe('ხარჩო'); // no English either: the source
+    const calls: { body: Record<string, unknown> }[] = [];
+    await machineTranslate(db, env, 'v', { items: ['i1'] }, { fetchImpl: fakeClaude(calls) });
+    m = await loadPublicMenu(db, 'v');
+    expect(m!.sections[0]!.items[0]!.name.tr).toBe('TR ხარჩო');
+    expect(m!.sections[0]!.items[0]!.name.he).toBe('HE ხარჩო');
+    expect(JSON.stringify(calls[0]!.body)).toContain('Turkish');
+  });
+
   it('a renamed category is translated again; a failed text stays pending', async () => {
     const calls: { body: Record<string, unknown> }[] = [];
     await machineTranslate(db, env, 'v', undefined, { fetchImpl: fakeClaude(calls, { drop: 'i:i2' }) });
