@@ -148,3 +148,17 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .login details>summary{padding:10px 0;cursor:pointer}
 .login details[open]>summary{margin-bottom:4px}
 .add-row a{min-height:44px;display:inline-flex;align-items:center}
+/* sizes and presets */
+.presets{margin:4px 0 12px;border:1px solid var(--line);border-radius:8px;padding:0 12px}
+.presets>summary{min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.preset-group p{margin:10px 0 6px}
+.preset-chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
+.chip.set{border-color:var(--accent);color:var(--accent);font-weight:600}
+.size-row{border-top:1px solid var(--line);padding:10px 0}
+.size-row:first-of-type{border-top:0}
+.size-row .row{flex-wrap:nowrap}
+.size-row .price{width:38%;flex:none}
+.size-row .check{min-height:36px;margin:4px 0 0}
+.size-row .hint{margin:2px 0 0}
+[hidden]{display:none!important}

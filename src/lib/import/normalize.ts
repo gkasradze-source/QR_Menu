@@ -1,5 +1,6 @@
 import { MAX_PRICE_MINOR, parsePrice } from '../money';
 import { normName } from '../hash';
+import { splitSizeFromName } from '../sizes';
 import type { ColumnMap, Issue, MenuSnapshot, SnapshotCategory, SnapshotItem, SnapshotPrice } from './types';
 
 export const NO_POS_ID_WARN_SHARE = 0.2;
@@ -111,7 +112,33 @@ export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lan
     priced.push({ ...r, minor: p.minor });
   }
 
-  // 2. group: same POS ID, then same name within the same category
+  // 2. sizes written into the name ("Saperavi glass" / "Saperavi bottle", "Erdinger 0.5 L"). Only rows with an
+  // empty size column are read, and only when at least two rows of the same category then share a name, so a
+  // single "Borjomi 0.5" keeps its name as the POS has it.
+  const catKey = (r: Row) => r.categoryPath.map(normName).join('>');
+  const splits = new Map<Row, { base: string; label: string }>();
+  const share = new Map<string, { rows: number; split: number }>();
+  const bump = (k: string, split: boolean) => { const c = share.get(k) ?? { rows: 0, split: 0 }; c.rows++; if (split) c.split++; share.set(k, c); };
+  for (const r of priced) {
+    if (r.label) continue;
+    const sp = splitSizeFromName(r.name);
+    if (sp) { splits.set(r, sp); bump(`${catKey(r)}::${normName(sp.base)}`, true); } else bump(`${catKey(r)}::${normName(r.name)}`, false);
+  }
+  let sizesFromNames = 0;
+  for (const [r, sp] of splits) {
+    const c = share.get(`${catKey(r)}::${normName(sp.base)}`)!;
+    if (c.rows < 2) continue;
+    r.name = sp.base; r.label = sp.label; sizesFromNames++;
+  }
+  if (sizesFromNames) {
+    issues.push({
+      level: 'warning', code: 'sizes_from_names',
+      message: `${sizesFromNames} rows had the size in the dish name (like “Saperavi glass” and “Saperavi bottle”), so they were joined into dishes with sizes. Check them in the list below.`,
+      detail: { rows: sizesFromNames },
+    });
+  }
+
+  // 3. group: same POS ID, then same name within the same category
   type Group = { rows: (Row & { minor: number })[] };
   const groups: Group[] = [];
   const byPos = new Map<string, Group>();
@@ -126,7 +153,7 @@ export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lan
     if (!byName.has(nameKey(r))) byName.set(nameKey(r), g);
   }
 
-  // 3. build items; a group whose rows share a size label cannot become one item
+  // 4. build items; a group whose rows share a size label cannot become one item
   const items: SnapshotItem[] = [];
   for (const g of groups) {
     const labels = new Map<string, number>();
@@ -160,7 +187,7 @@ export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lan
     });
   }
 
-  // 4. categories in first-seen order, parents before children
+  // 5. categories in first-seen order, parents before children
   const categories: SnapshotCategory[] = [];
   const seen = new Set<string>();
   for (const it of items) {
@@ -171,15 +198,15 @@ export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lan
     }
   }
 
-  // 5. POS ID coverage decides the matching mode
+  // 6. POS ID coverage decides the matching mode
   const withId = rows.filter((r) => r.posId).length;
-  const share = rows.length ? 1 - withId / rows.length : 0;
-  const stableIds = rows.length > 0 && share <= NO_POS_ID_WARN_SHARE;
-  if (rows.length > 0 && share > NO_POS_ID_WARN_SHARE) {
+  const noId = rows.length ? 1 - withId / rows.length : 0;
+  const stableIds = rows.length > 0 && noId <= NO_POS_ID_WARN_SHARE;
+  if (rows.length > 0 && noId > NO_POS_ID_WARN_SHARE) {
     issues.push({
       level: 'warning', code: 'missing_pos_ids',
-      message: `${Math.round(share * 100)}% of rows have no POS ID, so dishes will be matched by name. Renaming a dish in the POS will then make it look new, and its photo, tags and translations stay with the old name.`,
-      detail: { share: Math.round(share * 100) },
+      message: `${Math.round(noId * 100)}% of rows have no POS ID, so dishes will be matched by name. Renaming a dish in the POS will then make it look new, and its photo, tags and translations stay with the old name.`,
+      detail: { share: Math.round(noId * 100) },
     });
   }
 

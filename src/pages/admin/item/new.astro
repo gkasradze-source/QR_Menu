@@ -3,6 +3,7 @@ import Admin from '../../../layouts/Admin.astro';
 import { ctx, published } from '../../../lib/http/admin';
 import { categoryPath, createManualItem, loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
 import { parsePrice } from '../../../lib/money';
+import SizePresets from '../../../components/SizePresets.astro';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const menu = await loadAdminMenu(db, venueId);
@@ -12,19 +13,21 @@ const options: { id: string; label: string }[] = [];
 const walk = (c: AdminCategory, depth: number) => { options.push({ id: c.id, label: categoryPath(menu, c.id).join(' › ') }); if (depth < 4) c.children.forEach((ch) => walk(ch, depth + 1)); };
 menu.roots.forEach((c) => walk(c, 1));
 let error = '';
-const form = { category: Astro.url.searchParams.get('category') ?? '', name: '', description: '', labels: ['', '', ''], prices: ['', '', ''] };
+const form = { category: Astro.url.searchParams.get('category') ?? '', name: '', description: '', labels: [] as string[], prices: [] as string[] };
+const ROWS = 6;
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   form.category = String(f.get('category') ?? '');
   form.name = String(f.get('name') ?? '');
   form.description = String(f.get('description') ?? '');
-  form.labels = f.getAll('label').map(String).slice(0, 3);
-  form.prices = f.getAll('price').map(String).slice(0, 3);
+  form.labels = f.getAll('label').map(String).slice(0, ROWS);
+  form.prices = f.getAll('price').map(String).slice(0, ROWS);
   const prices: { label: string; minor: number }[] = [];
   form.prices.forEach((raw, n) => {
     if (error || !raw.trim()) return;
     const p = parsePrice(raw);
     if (!p.ok) error = `“${raw}” is not a price. Use a number like 12 or 12.50.`;
+    else if (prices.some((x) => x.label.trim().toLowerCase() === (form.labels[n] ?? '').trim().toLowerCase())) error = `The size “${form.labels[n] || 'no size'}” is there twice.`;
     else prices.push({ label: form.labels[n] ?? '', minor: p.minor });
   });
   if (!error && !form.name.trim()) error = 'Give the dish a name.';
@@ -57,12 +60,14 @@ if (Astro.request.method === 'POST') {
     <section class="card price-rows" aria-labelledby="h-price">
       <h2 id="h-price">Price</h2>
       <p class="hint" style="margin:0 0 10px">One price is enough. Add a size only when there are several, like glass and bottle.</p>
-      {[0, 1, 2].map((n) => (
-        <div class="row">
-          <div class="grow"><label for={`label-${n}`} class={n ? 'sr-only' : ''}>Size {n + 1} <span class="muted small">(optional)</span></label><input id={`label-${n}`} name="label" value={form.labels[n] ?? ''} placeholder={n === 0 ? 'e.g. glass' : n === 1 ? 'e.g. bottle' : ''} maxlength="40" /></div>
+      {Array.from({ length: ROWS }, (_, n) => (
+        <div class="row" data-size-row hidden={(n > 0 && !form.labels[n] && !form.prices[n]) || undefined}>
+          <div class="grow"><label for={`label-${n}`} class={n ? 'sr-only' : ''}>Size {n + 1} <span class="muted small">(optional)</span></label><input id={`label-${n}`} name="label" value={form.labels[n] ?? ''} placeholder={n === 0 ? 'e.g. 200 g or glass' : ''} maxlength="40" list="size-presets" autocomplete="off" data-size-label /></div>
           <div style="width:40%"><label for={`price-${n}`} class={n ? 'sr-only' : ''}>Price {n + 1}, ₾</label><input id={`price-${n}`} name="price" value={form.prices[n] ?? ''} inputmode="decimal" required={n === 0} /></div>
         </div>
       ))}
+      <button type="button" class="btn small secondary" data-more-sizes>Add another size</button>
+      <SizePresets />
     </section>
     <div class="sticky-actions" style="grid-column:1/-1"><button class="btn block" type="submit">Add to the menu</button></div>
   </form>

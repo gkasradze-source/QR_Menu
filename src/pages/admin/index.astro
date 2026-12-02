@@ -55,7 +55,7 @@ const filtered = filter ? filterItems(menu.items, filter) : null;
 const pct = (n: number) => (health.total ? Math.round((n / health.total) * 100) : 0);
 const langName = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
 const FILTER_NAMES: Record<string, string> = { nodesc: 'without a description', nophoto: 'without a photo', 'notr-ka': 'missing Georgian', 'notr-en': 'missing English', 'notr-ru': 'missing Russian', soldout: 'sold out', hidden: 'hidden', overridden: 'overriding the POS' };
-const price = (i: (typeof menu.items)[number]) => i.prices.map((p) => (p.label ? p.label + ' ' : '') + formatPrice(p.overrideMinor ?? p.minor, menu.venue.currency)).join(' · ');
+const price = (i: (typeof menu.items)[number]) => i.prices.map((p) => (p.label ? p.label + ' ' : '') + formatPrice(p.overrideMinor ?? p.minor, menu.venue.currency) + (p.visible ? '' : ' (off)')).join(' · ');
 const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.lastImportAt).getTime()) / 86400_000) : null;
 ---
 <Admin title={menu.venue.name} nav="menu">
@@ -66,7 +66,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
       {' '}<a href="/admin/import">Import the latest export</a> so prices stay right.
     </p>
   )}
-  {Astro.url.searchParams.has('removed') && <p class="notice ok" role="status">Dish removed from the menu.</p>}
+  {Astro.url.searchParams.has('removed') && <p class="notice ok" role="status">Dish removed from the menu. <a href="/admin/removed">Undo</a></p>}
   {todo > 0 && (
     <section class="card" aria-labelledby="h-start">
       <h2 id="h-start">Getting started <span class="small muted">{steps.length - todo} of {steps.length} done</span></h2>
@@ -147,6 +147,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
         <a class="btn small secondary" href="/admin/bulk">Edit prices and stock in a table</a>
         <a class="btn small secondary" href="/admin?filter=soldout">Sold out</a>
         <a class="btn small secondary" href="/admin?filter=hidden">Hidden</a>
+        <a class="btn small secondary" href="/admin/removed">Removed</a>
       </div>
       {menu.roots.map(function render(c: AdminCategory, n: number, all: AdminCategory[]) {
         return (

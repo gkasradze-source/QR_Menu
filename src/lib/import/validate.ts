@@ -2,6 +2,7 @@ import type { Issue, MenuSnapshot } from './types';
 import type { MenuState } from './state';
 
 export const COUNT_DROP_WARN = 0.3;
+const NO_ACK = new Set<string>(['sizes_from_names']);
 
 export interface Validation {
   errors: Issue[];
@@ -24,7 +25,8 @@ export function validate(snapshot: MenuSnapshot, current: MenuState | null): Val
       });
     }
   }
-  const ackRequired = [...new Set(warnings.map((w) => w.code))];
+  // joining "Saperavi glass" and "Saperavi bottle" is shown in the preview but doesn't need a tick on every import
+  const ackRequired = [...new Set(warnings.filter((w) => !NO_ACK.has(w.code)).map((w) => w.code))];
   return { errors, warnings, ackRequired };
 }
 

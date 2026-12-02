@@ -38,38 +38,94 @@ export const TAG_LABELS: Record<string, Record<Lang, string>> = {
 };
 
 /** Common size labels from POS exports, translated so "bottle / glass" reads right in every language. */
-const LABEL_WORDS: Record<string, Record<Lang, string>> = {
+export const LABEL_WORDS: Record<string, Record<Lang, string>> = {
   bottle: { ka: 'ბოთლი', en: 'Bottle', ru: 'Бутылка' },
   glass: { ka: 'ჭიქა', en: 'Glass', ru: 'Бокал' },
+  carafe: { ka: 'გრაფინი', en: 'Carafe', ru: 'Графин' },
+  jug: { ka: 'დოქი', en: 'Jug', ru: 'Кувшин' },
+  can: { ka: 'ქილა', en: 'Can', ru: 'Банка' },
+  cup: { ka: 'ფინჯანი', en: 'Cup', ru: 'Чашка' },
+  pot: { ka: 'ჩაიდანი', en: 'Pot', ru: 'Чайник' },
   small: { ka: 'პატარა', en: 'Small', ru: 'Маленькая' },
   large: { ka: 'დიდი', en: 'Large', ru: 'Большая' },
   big: { ka: 'დიდი', en: 'Large', ru: 'Большая' },
   medium: { ka: 'საშუალო', en: 'Medium', ru: 'Средняя' },
   portion: { ka: 'პორცია', en: 'Portion', ru: 'Порция' },
   half: { ka: 'ნახევარი', en: 'Half', ru: 'Половина' },
+  full: { ka: 'სრული', en: 'Full', ru: 'Полная' },
   piece: { ka: 'ცალი', en: 'Piece', ru: 'Штука' },
   shot: { ka: 'შოტი', en: 'Shot', ru: 'Шот' },
+  single: { ka: 'ერთმაგი', en: 'Single', ru: 'Одинарный' },
+  double: { ka: 'ორმაგი', en: 'Double', ru: 'Двойной' },
+  draught: { ka: 'ჩამოსასხმელი', en: 'Draught', ru: 'Разливное' },
+  kids: { ka: 'საბავშვო', en: 'Kids', ru: 'Детская' },
 };
 
-const UNITS: Record<string, Record<Lang, string>> = {
+/** Whole labels whose word order or grammar differs between languages. Checked before word-by-word. */
+const LABEL_PHRASES: Record<string, Record<Lang, string>> = {
+  'half portion': { ka: 'ნახევარი პორცია', en: 'Half portion', ru: 'Пол порции' },
+  'full portion': { ka: 'სრული პორცია', en: 'Full portion', ru: 'Полная порция' },
+  'kids portion': { ka: 'საბავშვო პორცია', en: 'Kids portion', ru: 'Детская порция' },
+};
+
+export const UNITS: Record<string, Record<Lang, string>> = {
   ml: { ka: 'მლ', en: 'ml', ru: 'мл' },
   cl: { ka: 'სლ', en: 'cl', ru: 'сл' },
   l: { ka: 'ლ', en: 'L', ru: 'л' },
   g: { ka: 'გრ', en: 'g', ru: 'г' },
-  gr: { ka: 'გრ', en: 'g', ru: 'г' },
   kg: { ka: 'კგ', en: 'kg', ru: 'кг' },
+  pc: { ka: 'ც', en: 'pc', ru: 'шт' },
   pcs: { ka: 'ც', en: 'pcs', ru: 'шт' },
+  cm: { ka: 'სმ', en: 'cm', ru: 'см' },
 };
 
-/** Translates the known words and units in a size label ("glass 30 ml" -> "ჭიქა 30 მლ"); anything else stays as written. */
+/** Spellings seen in Georgian, Russian and English POS exports, mapped to one key above. */
+const ALIASES: Record<string, string> = {
+  gr: 'g', gram: 'g', grams: 'g', 'გ': 'g', 'гр': 'g',
+  lt: 'l', ltr: 'l', litre: 'l', liter: 'l', 'ლიტრი': 'l',
+  'ცალი': 'piece', pieces: 'pcs', 'шт.': 'pcs',
+  'ბოკალი': 'glass', 'стакан': 'glass', 'фужер': 'glass',
+  'პორციის': 'portion',
+};
+const WORD_INDEX = new Map<string, { kind: 'word' | 'unit'; key: string }>();
+for (const [k, v] of Object.entries(LABEL_WORDS)) for (const w of [k, v.ka, v.en, v.ru]) WORD_INDEX.set(w.toLowerCase(), { kind: 'word', key: k });
+for (const [k, v] of Object.entries(UNITS)) for (const w of [k, v.ka, v.en, v.ru]) if (!WORD_INDEX.has(w.toLowerCase())) WORD_INDEX.set(w.toLowerCase(), { kind: 'unit', key: k });
+for (const [a, k] of Object.entries(ALIASES)) WORD_INDEX.set(a, { kind: k in UNITS ? 'unit' : 'word', key: k });
+// "шт" and "ც" are both pcs; keep the plural key for them
+WORD_INDEX.set('шт', { kind: 'unit', key: 'pcs' }); WORD_INDEX.set('ც', { kind: 'unit', key: 'pcs' });
+
+/** A known size word or unit, in any of the three languages ("ჭიქა", "бокал", "glass" -> glass). */
+export function sizeWord(token: string): { kind: 'word' | 'unit'; key: string } | undefined {
+  const t = token.toLowerCase();
+  return WORD_INDEX.get(t) ?? WORD_INDEX.get(t.replace(/\.$/, ''));
+}
+
+/** "500ml" -> ["500", "ml"], "0,5л" -> ["0,5", "л"]; anything else stays one token. */
+export function splitMeasure(token: string): string[] {
+  const m = /^(\d+(?:[.,]\d+)?)([^\d\s.,][^\d\s]*)$/u.exec(token);
+  return m && sizeWord(m[2]!)?.kind === 'unit' ? [m[1]!, m[2]!] : [token];
+}
+
+/**
+ * Translates the known words and units in a size label ("glass 30 ml" -> "ჭიქა 30 მლ", "ბოთლი" -> "Bottle");
+ * anything else stays as written. Russian gets a decimal comma (0,5 л).
+ */
 export function labelTexts(label: string): Record<Lang, string> {
   const t = label.trim().replace(/\s+/g, ' ');
+  const phrase = LABEL_PHRASES[t.toLowerCase()];
+  if (phrase) return { ...phrase };
   const out = { ka: [] as string[], en: [] as string[], ru: [] as string[] };
-  for (const tok of t ? t.split(' ') : []) {
-    const k = tok.toLowerCase();
-    const w = LABEL_WORDS[k] ?? UNITS[k];
-    for (const l of ['ka', 'en', 'ru'] as const) out[l].push(w ? (l === 'en' && UNITS[k] ? tok : w[l]) : tok);
-  }
+  const toks = t ? t.split(' ').flatMap(splitMeasure) : [];
+  toks.forEach((tok, n) => {
+    const hit = sizeWord(tok);
+    const w = hit ? (hit.kind === 'word' ? LABEL_WORDS[hit.key] : UNITS[hit.key]) : undefined;
+    for (const l of ['ka', 'en', 'ru'] as const) {
+      if (!w) { out[l].push(l === 'ru' && /^\d+\.\d+$/.test(tok) ? tok.replace('.', ',') : tok); continue; }
+      // a word after the first is written in lower case ("Bottle 0.75 L", "Small cup")
+      const word = hit!.kind === 'word' && n > 0 && l !== 'ka' ? w[l].toLowerCase() : w[l];
+      out[l].push(word);
+    }
+  });
   return { ka: out.ka.join(' '), en: out.en.join(' '), ru: out.ru.join(' ') };
 }
 

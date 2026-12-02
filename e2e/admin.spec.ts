@@ -19,10 +19,10 @@ test.describe('admin', () => {
     await page.locator('#desc-en').fill('Tomato, cucumber, feta');
     await page.locator('#desc-ru').fill('Помидоры, огурцы, фета');
     await page.getByLabel('Vegetarian').check();
-    await page.getByLabel(/Override price/).fill('18.50');
+    await page.getByLabel(/Your price/).fill('18.50');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toContainText('Saved');
-    await expect(page.getByLabel(/Override price/)).toHaveValue('18.50');
+    await expect(page.getByLabel(/Your price/)).toHaveValue('18.50');
 
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
@@ -87,7 +87,7 @@ test.describe('admin', () => {
     await expect(page.getByRole('status')).toContainText('Added to the menu');
     await expect(page.getByText('added by hand')).toBeVisible();
     // its own price, edited directly; an English name
-    await page.getByLabel(/Price 1/).fill('2.50');
+    await page.locator('input[name^="sprice:"]').fill('2.50');
     await page.locator('#name-en').fill('Khinkali of the day');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toContainText('Saved');
@@ -106,7 +106,44 @@ test.describe('admin', () => {
     await page.getByRole('button', { name: 'Remove from the menu' }).click();
     await expect(page.getByRole('status')).toContainText('Dish removed');
     await page.goto('/erdinger-batumi?lang=ka');
-    await expect(page.locator('#d')).not.toContainText('დროებითი', { useInnerText: false });
+    await expect(page.locator('.item', { hasText: 'დროებითი' })).toHaveCount(0);
+  });
+
+  test('sizes from presets on a POS dish; removing it, and putting it back', async ({ page }) => {
+    await page.goto('/admin');
+    await page.locator('summary', { hasText: 'აპეტაიზერები' }).click();
+    await page.getByRole('link', { name: /ნივრიანი პური/ }).click();
+    const url = page.url();
+    // the POS size gets a label guests see; a second size comes from a preset
+    await page.locator('input[name^="slabel:"]').fill('full portion');
+    await page.locator('summary', { hasText: 'Size presets' }).click();
+    await page.locator('.presets .chip', { hasText: /^half portion$/ }).click();
+    await expect(page.locator('input[name="nlabel"]').first()).toHaveValue('half portion');
+    await expect(page.locator('input[name="nprice"]').first()).toBeFocused();
+    await page.locator('input[name="nprice"]').first().fill('4');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+
+    await page.goto('/erdinger-batumi?lang=ru');
+    await page.locator('.tile', { hasText: 'Блюда' }).click();
+    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Апетайзеры' }).click();
+    const row = page.locator('.view:not([hidden]) .item', { hasText: 'Чесночный хлеб' });
+    await expect(row.locator('.v')).toHaveCount(2);
+    await expect(row.locator('.v').nth(0)).toContainText('Полная порция');
+    await expect(row.locator('.v').nth(1)).toContainText('Пол порции');
+
+    // a dish from the POS can be removed too, and put back from Removed dishes
+    await page.goto(url);
+    await page.getByLabel('Yes, remove this dish').check();
+    await page.getByRole('button', { name: 'Remove from the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Dish removed');
+    await page.goto('/erdinger-batumi?lang=ka');
+    await expect(page.locator('.item', { hasText: 'ნივრიანი პური' })).toHaveCount(0);
+    await page.goto('/admin/removed');
+    await page.getByRole('button', { name: /Put ნივრიანი პური back/ }).click();
+    await expect(page.getByRole('status')).toContainText('Back on the menu');
+    await page.goto('/erdinger-batumi?lang=ka');
+    await expect(page.locator('.item', { hasText: 'ნივრიანი პური' })).toHaveCount(1);
   });
 
   test('scans overview on the admin home counts table scans by day and language', async ({ page, browser }) => {

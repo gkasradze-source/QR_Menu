@@ -22,6 +22,8 @@ export interface MenuDiff {
   changed: DiffChanged[];
   unchanged: number;
   missing: DiffMissing[];
+  /** in the file, but the owner removed them: they stay off the menu */
+  keptRemoved: { itemId: string; name: string }[];
   photosKept: number;
   /** snapshot item key -> existing item id */
   matches: Record<string, string>;
@@ -75,7 +77,9 @@ export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string
 
 function priceChanges(s: SnapshotItem, live: StateItem): PriceChange[] {
   const changes: PriceChange[] = [];
-  const liveBy = new Map(live.prices.map((p) => [priceKey(p.label), p]));
+  // sizes the owner added aren't the POS's, so they are neither changed nor removed by a file
+  const pos = live.prices.filter((p) => p.source !== 'admin');
+  const liveBy = new Map(pos.map((p) => [priceKey(p.label), p]));
   const seen = new Set<string>();
   for (const p of s.prices) {
     const k = priceKey(p.label);
@@ -84,13 +88,13 @@ function priceChanges(s: SnapshotItem, live: StateItem): PriceChange[] {
     if (!l) changes.push({ label: p.label, from: null, to: p.minor });
     else if (l.minor !== p.minor) changes.push({ label: p.label, from: l.minor, to: p.minor });
   }
-  for (const l of live.prices) if (!seen.has(priceKey(l.label))) changes.push({ label: l.label, from: l.minor, to: null });
+  for (const l of pos) if (!seen.has(priceKey(l.label))) changes.push({ label: l.label, from: l.minor, to: null });
   return changes;
 }
 
 export function diffMenu(snapshot: MenuSnapshot, state: MenuState): MenuDiff {
   const matches = matchItems(snapshot, state);
-  const diff: MenuDiff = { added: [], changed: [], unchanged: 0, missing: [], photosKept: 0, matches: {} };
+  const diff: MenuDiff = { added: [], changed: [], unchanged: 0, missing: [], keptRemoved: [], photosKept: 0, matches: {} };
   for (const s of snapshot.items) {
     const live = matches.get(s.key);
     if (!live) {
@@ -99,6 +103,7 @@ export function diffMenu(snapshot: MenuSnapshot, state: MenuState): MenuDiff {
     }
     diff.matches[s.key] = live.id;
     if (live.photoKey) diff.photosKept++;
+    if (live.removedByOwner) { diff.keptRemoved.push({ itemId: live.id, name: live.name }); continue; }
     const prices = priceChanges(s, live);
     const renamed = live.name.trim() !== s.name.trim();
     const livePath = categoryPathOf(state, live.categoryId);
