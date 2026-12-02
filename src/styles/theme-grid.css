@@ -57,3 +57,15 @@
 
 .sheet-photo{background:#000;object-fit:contain}
 .sheet-tags li{background:#e8ebe5}
+
+/* A dish without a photo is a full-width text row, not an empty colour block */
+.list .item:not(.has-photo){grid-column:1/-1}
+.list .item:not(.has-photo) .item-btn{aspect-ratio:auto;min-height:56px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:12px 14px;background:var(--surface);color:var(--fg)}
+.list .item:not(.has-photo) .item-btn:active{background:var(--surface);opacity:.7}
+.list .item:not(.has-photo) .item-main{flex:1 1 60%;min-width:0}
+.list .item:not(.has-photo) .item-desc{color:var(--muted);opacity:1;-webkit-line-clamp:2}
+.list .item:not(.has-photo) .item-btn:has(.item-prices) .item-desc{display:-webkit-box}
+.list .item:not(.has-photo) .item-price{position:static;padding:0;background:none;font-size:16px}
+.list .item:not(.has-photo) .item-prices{order:0;flex:1 1 100%;border-top:1px solid var(--line);font-size:14px}
+.list .item:not(.has-photo) .item-prices .vl{color:var(--muted);opacity:1}
+.list .item:not(.has-photo) .item-flag{color:var(--muted)}

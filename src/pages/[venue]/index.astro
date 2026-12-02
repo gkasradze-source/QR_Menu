@@ -30,7 +30,6 @@ const photos = menu.venue.theme.photos;
 const css = baseCss + brandCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const v = menu.venue;
 const sections = menu.sections;
-const firstWithItems = sections.find((s) => s.count > 0)?.id ?? sections[0]?.id;
 
 // Compact data for language switching, search and the dish sheet.
 const tri = (t: Record<Lang, string>) => (t.ka === t.en && t.en === t.ru ? t.ka : [t.ka, t.en, t.ru]);
@@ -151,30 +150,17 @@ Astro.response.headers.set('Content-Language', lang);
           const ph = firstPhoto(s);
           return (
             <li class:list={['tile-li', { empty: s.count === 0 }]}>
-              <button type="button" class="tile" data-section={s.id} aria-pressed={s.id === firstWithItems ? 'true' : 'false'} aria-controls={s.count > 0 ? `subs-${s.id}` : undefined} disabled={s.count === 0}>
+              <a class="tile" href={`#/s/${s.id}`}>
                 {(style === 'night' || style === 'grid') && ph && <img class="tile-img" src={`/media/p/${ph}-${style === 'grid' ? 400 : 800}.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
                 <span class="tile-n" aria-hidden="true">{pad(n + 1)}</span>
                 <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang]}</span>
                 <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{UI.soon[lang]}</span>}</span>
-              </button>
+              </a>
             </li>
           );
         })}
       </ul>
     </nav>
-    <div class="subs">
-      {sections.filter((s) => s.count > 0).map((s) => (
-        <div class="sub-list" id={`subs-${s.id}`} data-for={s.id} hidden={s.id !== firstWithItems}>
-          <h2 class="sub-head"><span data-k="u:inSection">{UI.inSection[lang]}</span> <span data-k={`c:${s.id}`}>{s.name[lang]}</span></h2>
-          <ul class="sub-ul">
-            {s.items.length > 0 && <li><a class="sub" href={`#/s/${s.id}`}><span data-k={`c:${s.id}`}>{s.name[lang]}</span><span class="sub-count">{s.items.length}</span></a></li>}
-            {s.children.map((c) => (
-              <li><a class="sub" href={`#/s/${s.id}/${c.id}`}><span data-k={`c:${c.id}`}>{c.name[lang]}</span><span class="sub-count">{c.count}</span></a></li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
   </section>
 
   <section class="view results" data-view="search" hidden aria-live="polite">

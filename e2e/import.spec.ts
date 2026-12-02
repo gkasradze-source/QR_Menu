@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function guestRow(page: Page, sub: string, name: string | RegExp) {
   await page.goto('/erdinger-batumi?lang=ka');
   await page.locator('.tile', { hasText: 'კერძები' }).click();
-  await page.locator('.sub-list:not([hidden]) .sub', { hasText: sub }).click();
+  await page.locator('.view.list:not([hidden]) .chip', { hasText: sub }).click();
   return page.locator('.view:not([hidden]) .item', { hasText: name });
 }
 

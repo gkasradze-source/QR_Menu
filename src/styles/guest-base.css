@@ -140,3 +140,7 @@ body.locked{overflow:hidden}
 .searching .home .venue-title,.searching .home .sections,.searching .home .subs{display:none}
 .searching .home .search{margin:10px 0 4px}
 .locked .bar{z-index:45}
+a.tile{color:inherit;text-decoration:none}
+/* the venue name shows once: in the bar only after the big title on the home screen has scrolled away */
+.bar .venue{transition:opacity .15s}
+.hero-visible .bar .venue{opacity:0;pointer-events:none}

@@ -6,10 +6,10 @@ test.describe('guest menu', () => {
   test('opens on sections, a dish and its price in two taps', async ({ page }) => {
     await page.goto(MENU);
     await expect(page.getByRole('heading', { level: 1, name: 'Erdinger Batumi' })).toBeVisible();
-    await expect(page.locator('.tile')).toHaveCount(5);
-    // tap 1: a section tile shows its subcategories; tap 2: the subcategory list
+    await expect(page.locator('.tile')).toHaveCount(4); // the empty Hookah section is not shown
+    // tap 1: a section opens its dish list; tap 2: a subcategory chip
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Khinkali' }).click();
     const row = page.locator('.view:not([hidden]) .item', { hasText: 'City style Khinkali' });
     await expect(row).toBeInViewport();
     await expect(row.locator('.item-price')).toHaveText('1.90 ₾');
@@ -18,7 +18,7 @@ test.describe('guest menu', () => {
   test('variants show labelled prices', async ({ page }) => {
     await page.goto(MENU + '#/s/' );
     await page.locator('.tile', { hasText: 'Beverages' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Vodka' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Vodka' }).click();
     const row = page.locator('.view:not([hidden]) .item', { hasText: 'Mont Blanc' });
     await expect(row.locator('.v')).toHaveCount(2);
     await expect(row.locator('.v').nth(0)).toContainText('250 ml');
@@ -61,7 +61,7 @@ test.describe('guest menu', () => {
   test('dish sheet opens, the back gesture closes it and keeps the scroll position', async ({ page }) => {
     await page.goto(MENU);
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'BBQ' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'BBQ' }).click();
     const y = await page.evaluate(() => scrollY);
     expect(y).toBeGreaterThan(500);
     await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Grilled Veal' }).click();
@@ -82,7 +82,7 @@ test.describe('guest menu', () => {
   test('language switch rewrites the page in place, keeps scroll and the open sheet, and is remembered', async ({ page }) => {
     await page.goto(MENU);
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Soups' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Soups' }).click();
     const rowTop = async (name: string) => (await page.locator('.view:not([hidden]) .item', { hasText: name }).boundingBox())!.y;
     const before = await rowTop('Tatariakhli');
     await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Tatariakhli' }).click();
@@ -111,7 +111,7 @@ test.describe('guest menu', () => {
     for (const theme of ['typeset', 'night', 'compass', 'plate', 'grid']) {
       await page.goto(`${MENU}?theme=${theme}`);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('.tile')).toHaveCount(5);
+      await expect(page.locator('.tile')).toHaveCount(4); // the empty Hookah section is not shown
     }
   });
 
@@ -119,7 +119,7 @@ test.describe('guest menu', () => {
     await page.goto(`${MENU}?theme=plate`);
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)');
     await page.goto(`${MENU}?theme=grid`);
-    await page.locator('.sub').first().click();
+    await page.locator('.tile').first().click();
     const items = page.locator('.list:not([hidden]) .items').first();
     await expect(items).toBeVisible();
     expect(await items.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);

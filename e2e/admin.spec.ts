@@ -29,7 +29,7 @@ test.describe('admin', () => {
 
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Salads' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Salads' }).click();
     const row = page.locator('.view:not([hidden]) .item', { hasText: 'Greek Salad' });
     await expect(row.locator('.item-price')).toHaveText('18.50 ₾');
     await expect(row.locator('.item-desc')).toHaveText('Tomato, cucumber, feta');
@@ -50,7 +50,7 @@ test.describe('admin', () => {
     expect(res.headers()['cache-control']).toContain('immutable');
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Khinkali' }).click();
     await expect(page.locator('.view:not([hidden]) .item', { hasText: 'City style Khinkali' }).locator('img.thumb')).toBeVisible();
   });
 
@@ -61,7 +61,7 @@ test.describe('admin', () => {
     await expect(page.getByRole('button', { name: /Mark თათარიახლი available/ })).toBeVisible();
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Soups' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Soups' }).click();
     await expect(page.locator('.view:not([hidden]) .item.sold-out', { hasText: 'Tatariakhli' })).toBeVisible();
   });
 
@@ -96,7 +96,7 @@ test.describe('admin', () => {
     await expect(page.getByRole('status')).toContainText('Saved');
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Khinkali' }).click();
     await expect(page.locator('.view:not([hidden]) .item', { hasText: 'Khinkali of the day' }).locator('.item-price')).toHaveText('2.50 ₾');
 
     // a second one, removed again
@@ -129,7 +129,7 @@ test.describe('admin', () => {
 
     await page.goto('/erdinger-batumi?lang=ru');
     await page.locator('.tile', { hasText: 'Блюда' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Апетайзеры' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Апетайзеры' }).click();
     const row = page.locator('.view:not([hidden]) .item', { hasText: 'Чесночный хлеб' });
     await expect(row.locator('.v')).toHaveCount(2);
     await expect(row.locator('.v').nth(0)).toContainText('Полная порция');

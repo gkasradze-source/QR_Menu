@@ -67,6 +67,7 @@
       scrollMemo[current.view] = window.scrollY;
       Object.keys(views).forEach(function (k) { views[k].hidden = !(k === r.view || (r.view === 'search' && k === 'home')); });
       doc.classList.toggle('searching', r.view === 'search');
+      if (r.view !== 'home') doc.classList.remove('hero-visible');
       if (r.view === 'search') runSearch();
     }
     if (changedView || changedCat) {
@@ -120,7 +121,6 @@
     var goTo = t.getAttribute('data-go');
     if (goTo === 'home') { if ($('#q').value) $('#q').value = ''; go('', current.view === 'home'); return; }
     if (goTo === 'search-focus') { go('', false); var q = $('#q'); q.focus(); q.scrollIntoView({ block: 'center' }); return; }
-    if (t.hasAttribute('data-section')) { pickSection(t.getAttribute('data-section'), true); return; }
     if (t.hasAttribute('data-item')) { go(hashOf(current.base, { item: t.getAttribute('data-item') }), false); return; }
     if (t.id === 'info-btn') { go(hashOf(current.base, { info: true }), false); return; }
     if (t.hasAttribute('data-close')) { closeOverlay(); return; }
@@ -129,23 +129,13 @@
     if (t.hasAttribute('data-copy')) { copy(t); return; }
   });
 
-  /* ---------- section tiles ---------- */
-  function pickSection(id, user) {
-    var subs = $('#subs-' + id);
-    if (user && subs) {
-      var links = $$('.sub', subs);
-      if (links.length === 1) { go(links[0].getAttribute('href'), false); return; }
-    }
-    $$('.tile').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-section') === id ? 'true' : 'false'); });
-    $$('.sub-list').forEach(function (s) { s.hidden = s.getAttribute('data-for') !== id; });
-    store.set('qm.sec.' + D.slug, id);
-    if (user && subs) {
-      var r = subs.getBoundingClientRect();
-      if (r.top > window.innerHeight - 120) window.scrollTo({ top: window.scrollY + r.top - bar.offsetHeight - 12, behavior: 'smooth' });
-    }
+  /* ---------- the venue name once ---------- */
+  var hero = document.getElementById('venue-title');
+  if (hero && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      doc.classList.toggle('hero-visible', es[0].isIntersecting && current.view === 'home');
+    }, { rootMargin: '-56px 0px 0px 0px' }).observe(hero);
   }
-  var savedSec = store.get('qm.sec.' + D.slug);
-  if (savedSec && $('#subs-' + savedSec)) pickSection(savedSec, false);
 
   /* ---------- sheets ---------- */
   var opener = null;
