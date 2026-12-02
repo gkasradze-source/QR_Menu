@@ -72,7 +72,7 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       <p class="small muted" style="margin:12px 0 6px">How guests see it</p>
       <div class="brand-preview" id="brand-preview" style={`--logo-ratio:${ratio.toFixed(3)}`} data-has-logo={t.logoKey ? '1' : '0'}>
         {Object.values(THEMES).map((th) => (
-          <div class="bp" data-theme={th.id} style={`background:${th.bg};color:${th.id === 'night' ? '#f3efe6' : '#111'}`}>
+          <div class="bp" data-theme={th.id} style={`background:${th.bg};color:${th.id === 'night' || th.id === 'plate' ? '#f3efe6' : '#111'}`}>
             <img class="bp-logo" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="" hidden={!t.logoKey} />
             <span class="bp-name">{venue.name}</span>
             <span class="bp-label">{th.name}</span>

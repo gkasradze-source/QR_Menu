@@ -39,6 +39,23 @@ export const THEMES: Record<ThemeStyle, ThemeDef> = {
     fonts: [face('Noto Sans', 'noto-sans-latin.woff2', LATIN, '100 900'), face('Noto Sans', 'noto-sans-cyrillic.woff2', CYR, '100 900'), face('Noto Sans', 'noto-sans-lari.woff2', LARI, '100 900'), georgian].join(''),
     preload: ['/fonts/noto-sans-latin.woff2'],
   },
+  plate: {
+    id: 'plate', name: 'Black plate', idea: 'Dish photos float on true black; serif names, a big photo row for every dish that has one.',
+    bg: '#000000', defaultAccent: '#e2b04a', themeColor: '#000000',
+    fonts: [
+      face('Noto Serif', 'noto-serif-latin.woff2', LATIN, '100 900'), face('Noto Serif', 'noto-serif-cyrillic.woff2', CYR, '100 900'),
+      face('Noto Serif', 'noto-sans-lari.woff2', LARI, '100 900'), face('Noto Serif Georgian', 'noto-serif-georgian.woff2', GEO, '100 900'),
+      face('Noto Sans', 'noto-sans-latin.woff2', LATIN, '100 900'), face('Noto Sans', 'noto-sans-cyrillic.woff2', CYR, '100 900'),
+      face('Noto Sans', 'noto-sans-lari.woff2', LARI, '100 900'), georgian,
+    ].join(''),
+    preload: ['/fonts/noto-serif-latin.woff2'],
+  },
+  grid: {
+    id: 'grid', name: 'Plate grid', idea: 'Every dish is a square tile, two to a row: its photo, or the accent colour when it has none.',
+    bg: '#e8ebe5', defaultAccent: '#2f5d3a', themeColor: '#e8ebe5',
+    fonts: [face('Golos Text', 'golos-text-latin.woff2', LATIN, '400 900'), face('Golos Text', 'golos-text-cyrillic.woff2', CYR, '400 900'), face('Golos Text', 'noto-sans-lari.woff2', LARI, '100 900'), georgian].join(''),
+    preload: ['/fonts/golos-text-latin.woff2'],
+  },
 };
 
 /** Accent tokens adjusted for contrast on this theme's background. */

@@ -7,7 +7,7 @@ export type Lang = (typeof LANGS)[number];
 export const TAGS = ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature'] as const;
 export type Tag = (typeof TAGS)[number];
 
-export type ThemeStyle = 'typeset' | 'night' | 'compass';
+export type ThemeStyle = 'typeset' | 'night' | 'compass' | 'plate' | 'grid';
 /** logoW/logoH: pixel size of the stored logo (for layout without jumps). logoHasName: the logo already shows the name, so guests see the logo in place of the text name. logoPlate: a white backing so a dark logo shows on dark versions. */
 export interface VenueTheme { style: ThemeStyle; accent: string; photos: boolean; logoKey?: string; logoW?: number; logoH?: number; logoHasName?: boolean; logoPlate?: boolean }
 export interface VenueInfo { hours?: string; address?: string; phone?: string; wifi?: string; wifiPassword?: string; mapUrl?: string }
@@ -19,7 +19,7 @@ export interface VenueRow {
 
 export function parseTheme(json: string): VenueTheme {
   const t = safeJson<Partial<VenueTheme>>(json, {});
-  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' ? t.style : 'typeset';
+  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' || t.style === 'plate' || t.style === 'grid' ? t.style : 'typeset';
   const dim = (n: unknown) => (typeof n === 'number' && n >= 1 && n <= 4096 ? Math.round(n) : undefined);
   const logo = t.logoKey && /^l\/[a-f0-9]{16,64}\.webp$/.test(t.logoKey)
     ? { logoKey: t.logoKey, logoW: dim(t.logoW) ?? 192, logoH: dim(t.logoH) ?? 192, logoHasName: t.logoHasName === true, logoPlate: t.logoPlate === true }

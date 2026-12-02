@@ -26,7 +26,7 @@ In the admin: Menu (getting started, scans overview, menu health, every dish), I
 version and colour), and More (add a dish by hand, venue info, photos from a zip, prices table, Team, Your account).
 A forgotten password is reset from the emailed link on "Forgot your password?" (when email is on, see Deploy), or
 by an owner from Team; owners and staff change their own under Your account.
-Add `?theme=typeset|night|compass` to preview any of the three versions, and `?lang=ka|en|ru` to force a language.
+Add `?theme=typeset|night|compass|plate|grid` to preview any of the five versions, and `?lang=ka|en|ru` to force a language.
 
 ## Tests
 
@@ -103,7 +103,7 @@ Replace it with the restaurant's own POS export through the importer.
 ```
 src/pages/[venue]/index.astro   guest menu (all views in one page, hash routing)
 src/scripts/guest.js            guest behaviour: sheets, back gesture, language switch, search, scroll-spy
-src/styles/                     guest base + one file per version (typeset, night, compass) + admin
+src/styles/                     guest base + one file per version (typeset, night, compass, plate, grid) + admin
 src/pages/admin/                admin screens (mobile-first, server-rendered forms)
 src/pages/api/admin/            import preview/apply/rollback, photo upload, logo, photo proxy
 src/lib/import/                 the importer

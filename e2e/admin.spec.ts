@@ -316,7 +316,7 @@ test.describe('admin', () => {
   });
 
   test('the guest menu never links to the admin', async ({ page }) => {
-    for (const t of ['typeset', 'night', 'compass']) {
+    for (const t of ['typeset', 'night', 'compass', 'plate', 'grid']) {
       await page.goto(`/erdinger-batumi?theme=${t}`);
       await expect(page.locator('a[href*="admin"]')).toHaveCount(0);
     }
