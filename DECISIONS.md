@@ -55,6 +55,21 @@ Routine technical calls made while building, so they can be reviewed later.
 - Photos are resized in the browser to 400 px (square) and 800 px WebP; Safari can't encode WebP, so it uploads JPEG
   and the file is served with its real type. Keys are content hashes with one-year immutable caching.
 
+## Name, logo and password recovery
+- **Name and logo live together under Look,** with a preview on each version's background. The logo is resized in the
+  browser to 512 px on its longest side, never cropped (wordmarks are wide), and keeps transparency (WebP, or PNG where
+  the browser can't make WebP). Its size is stored so the page doesn't jump while it loads.
+- **"The logo already shows the name"** shows the logo alone (the name stays as its alt text and page title).
+  **White backing** puts a plate behind a dark logo on the dark version. The guest markup is one component
+  (`VenueBrand.astro`) styled only by `guest-brand.css`, so a redesign can restyle it without touching data.
+- **Forgot password uses Resend** over plain `fetch` (works on Workers, free tier, no SDK). Links are single use, valid
+  60 minutes, only the newest one works, only a SHA-256 of the token is stored, and using one signs the person out
+  everywhere. The page answers the same for unknown emails and sends after the response, so it can't find accounts.
+  Requests share the sign-in rate limit table (5 per 15 minutes per IP). Without a key the page says email is off and
+  points to an owner, and the owner reset in Team keeps working either way.
+- The reset page sends `Referrer-Policy: same-origin` so the token never reaches another site; `no-referrer` would make
+  the browser send `Origin: null` and fail our own origin check on the form.
+
 ## Deploy
 - Deploys go through GitHub Actions because the build environment could not reach the Cloudflare API directly.
 - The first deploy seeds Erdinger; later deploys skip the seed so imported data is never overwritten.

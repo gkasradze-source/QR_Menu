@@ -1,0 +1,61 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { loginAllowed, recordAttempt } from '../../lib/auth/session';
+import { createResetToken, resetEmail, RESET_MINUTES } from '../../lib/auth/recovery';
+import { mailEnabled, sendMail } from '../../lib/mail';
+
+const env = Astro.locals.runtime.env;
+const db = env.DB;
+const enabled = mailEnabled(env);
+let sent = false;
+let error = '';
+let email = '';
+if (Astro.request.method === 'POST' && enabled) {
+  if (Astro.request.headers.get('Origin') !== Astro.url.origin) return new Response('Bad origin', { status: 403 });
+  const ip = Astro.request.headers.get('CF-Connecting-IP') ?? Astro.clientAddress ?? 'unknown';
+  email = String((await Astro.request.formData()).get('email') ?? '').trim().toLowerCase().slice(0, 200);
+  if (!(await loginAllowed(db, `reset:${ip}`))) {
+    error = 'Too many requests. Wait 15 minutes and try again.';
+  } else if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
+    error = 'Enter the email you sign in with.';
+  } else {
+    await recordAttempt(db, `reset:${ip}`);
+    const t = await createResetToken(db, email);
+    if (t) {
+      const base = (env.PUBLIC_BASE_URL || Astro.url.origin).replace(/\/$/, '');
+      const m = resetEmail(`${base}/admin/reset?token=${t.token}`);
+      // sent after the response, so the page answers equally fast whether or not the account exists
+      Astro.locals.runtime.ctx.waitUntil(sendMail(env, { to: t.email, ...m }).then(() => undefined));
+    }
+    sent = true;
+  }
+}
+---
+<Admin title="Forgot password">
+  <div class="login">
+    <h2>Forgot your password?</h2>
+    {sent ? (
+      <div class="notice ok" role="status">
+        <p style="margin:0 0 6px"><b>Check your inbox.</b></p>
+        <p style="margin:0">If <b>{email}</b> has an account, we've sent it a link to set a new password. The link works once, for {RESET_MINUTES} minutes. Nothing there after a few minutes? Look in spam, or ask an owner of your restaurant.</p>
+      </div>
+    ) : enabled ? (
+      <>
+        <p class="muted">Enter the email you sign in with. We'll send you a link to set a new password.</p>
+        {error && <p class="notice bad" role="alert">{error}</p>}
+        <form method="post" class="card">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="username" required autofocus value={email} />
+          <p><button class="btn block" type="submit">Send me a link</button></p>
+        </form>
+      </>
+    ) : (
+      <p class="notice" role="status">Password emails aren't switched on for this menu yet.</p>
+    )}
+    <section class="card">
+      <h2>No email, or no access to it?</h2>
+      <p>An owner of your restaurant can set a new password for you in <b>More › Team</b>. If you are the only owner, contact whoever set up your menu.</p>
+    </section>
+    <p class="small"><a href="/admin/login">Back to sign-in</a></p>
+  </div>
+</Admin>

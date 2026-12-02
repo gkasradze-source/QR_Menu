@@ -34,6 +34,7 @@ if (Astro.request.method === 'POST') {
   <div class="login">
     <h2>Sign in to manage your menu</h2>
     <p class="muted">For restaurant owners and staff. Guests don’t need an account: they just scan the code on the table.</p>
+    {Astro.url.searchParams.has('reset') && <p class="notice ok" role="status">Password changed. Sign in with the new one.</p>}
     {error && <p class="notice bad" role="alert">{error}</p>}
     <form method="post" class="card">
       <label for="email">Email</label>
@@ -42,10 +43,7 @@ if (Astro.request.method === 'POST') {
       <input id="password" name="password" type="password" autocomplete="current-password" required />
       <p><button class="btn block" type="submit">Sign in</button></p>
     </form>
-    <details class="card">
-      <summary><b>Forgot your password?</b></summary>
-      <p>Ask an owner of your restaurant to set a new one: they can do it in <b>More › Team</b>. If you are the only owner, contact whoever set up your menu.</p>
-    </details>
+    <p><a href="/admin/forgot">Forgot your password?</a></p>
     <p class="small"><a href="/">About QR menu</a></p>
   </div>
 </Admin>
