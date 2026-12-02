@@ -1,0 +1,36 @@
+name: One-off - delete the unused North America D1
+on:
+  push:
+    branches: [cleanup-old-d1]
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      OLD_ID: 4662d392-3a9b-48f6-8219-73aa7828120f
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Check the target, then delete it
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP"
+          W="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          $W d1 list --json > list.json
+          node -e '
+            const l = require("./list.json");
+            const old = l.find(d => d.uuid === process.env.OLD_ID);
+            const live = l.find(d => d.name === "qr-menu-weur");
+            console.log("All D1:", l.map(d => `${d.name} ${d.uuid}`).join(" | "));
+            if (!old) { console.log("Old database not found, nothing to do."); process.exit(3); }
+            if (old.name !== "qr-menu") throw new Error("Id does not belong to qr-menu: " + old.name);
+            if (!live || live.uuid === old.uuid) throw new Error("Live qr-menu-weur not found or same id, refusing");
+            console.log("Deleting", old.name, old.uuid, "; live stays", live.name, live.uuid);
+          ' || { [ $? -eq 3 ] && exit 0; exit 1; }
+          grep -q "$OLD_ID" "$GITHUB_WORKSPACE/wrangler.jsonc" && { echo "Old id is in wrangler.jsonc, refusing"; exit 1; }
+          $W d1 delete qr-menu --skip-confirmation
+          $W d1 list --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log('After:', JSON.parse(s).map(d=>d.name+' '+d.uuid).join(' | ')))"
