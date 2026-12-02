@@ -1,0 +1,78 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { deleteSize, listSizes, saveSize, sizeTexts } from '../../lib/db/venue-sizes';
+import { LANGS, type Lang } from '../../lib/db/menu';
+import { SIZE_PRESETS } from '../../lib/sizes';
+import { labelTexts } from '../../lib/i18n';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const get = (k: string) => String(f.get(k) ?? '');
+  try {
+    if (get('act') === 'delete') await deleteSize(db, venueId, userId, get('id'));
+    else await saveSize(db, venueId, userId, { id: get('id') || undefined, label: get('label'), texts: Object.fromEntries(LANGS.map((l) => [l, get(`t:${l}`)])) });
+    await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect('/admin/sizes?saved=1', 303);
+  } catch (e) {
+    const m = (e as Error).message;
+    if (m === 'label_required') error = 'Type the size as you write it on dishes.';
+    else if (m === 'size_exists') error = 'That size is already in the list.';
+    else throw e;
+  }
+}
+const sizes = await listSizes(db, venueId);
+const own = new Map(sizes.map((z) => [z.label.toLowerCase(), z]));
+const needs = sizes.filter((z) => LANGS.some((l) => !z.texts[l]?.trim()) && LANGS.every((l) => labelTexts(z.label)[l] === z.label));
+---
+<Admin title="Sizes and portions" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  <p class="small muted">Type any size on a dish, like “Family”, “Half portion” or “Pitcher 1.5 L”. Sizes the menu can’t translate by itself land here, so you can say once how each reads in Georgian, English and Russian. Sizes made of grams, millilitres, litres and words like glass, bottle, small or large translate automatically.</p>
+  {needs.length > 0 && <p class="notice warn">{needs.length} size{needs.length === 1 ? '' : 's'} still show{needs.length === 1 ? 's' : ''} the same text in every language: {needs.map((z) => z.label).join(', ')}.</p>}
+
+  <section class="card" aria-labelledby="h-own">
+    <h2 id="h-own">Your sizes</h2>
+    {sizes.length === 0 && <p class="small muted">None yet.</p>}
+    <ul class="diff-list">
+      {sizes.map((z) => {
+        const t = sizeTexts(z.label, new Map([[z.label.toLowerCase(), z]]));
+        return (
+          <li>
+            <details class="reset">
+              <summary><b>{z.label}</b> <span class="small muted">{LANGS.map((l) => t[l]).join(' · ')}</span></summary>
+              <form method="post">
+                <input type="hidden" name="id" value={z.id} />
+                <label for={`l-${z.id}`}>As you type it on dishes</label>
+                <input id={`l-${z.id}`} name="label" value={z.label} maxlength="40" required />
+                {LANGS.map((l) => (
+                  <><label for={`t-${z.id}-${l}`}>{LN[l]}</label><input id={`t-${z.id}-${l}`} name={`t:${l}`} value={z.texts[l] ?? ''} placeholder={labelTexts(z.label)[l]} maxlength="40" lang={l} /></>
+                ))}
+                <p><button class="btn small" type="submit">Save</button> <button class="btn small danger" name="act" value="delete" type="submit">Delete</button></p>
+              </form>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+
+  <form method="post" class="card" aria-labelledby="h-add">
+    <h2 id="h-add">Add a size</h2>
+    <label for="label">As you type it on dishes</label>
+    <input id="label" name="label" maxlength="40" required placeholder="e.g. Family" />
+    {LANGS.map((l) => (<><label for={`t-${l}`}>{LN[l]}</label><input id={`t-${l}`} name={`t:${l}`} maxlength="40" lang={l} /></>))}
+    <p><button class="btn" type="submit">Add size</button></p>
+  </form>
+
+  <section class="card" aria-labelledby="h-built">
+    <h2 id="h-built">Built-in sizes</h2>
+    <p class="small muted">Always offered on the dish form. They translate by themselves.</p>
+    {SIZE_PRESETS.map((g) => (
+      <p class="small"><b>{g.title}:</b> {g.labels.filter((l) => !own.has(l.toLowerCase())).map((l) => `${l} (${labelTexts(l).ka})`).join(', ')}</p>
+    ))}
+  </section>
+</Admin>

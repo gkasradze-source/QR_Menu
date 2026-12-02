@@ -6,13 +6,24 @@
  */
 import { ALL_PRESET_LABELS, SIZE_PRESETS } from '../lib/sizes';
 import { labelTexts } from '../lib/i18n';
-const ka = (l: string) => labelTexts(l).ka;
+import type { VenueSize } from '../lib/db/venue-sizes';
+interface Props { own?: VenueSize[] }
+const { own = [] } = Astro.props;
+const ownBy = new Map(own.map((z) => [z.label.toLowerCase(), z]));
+const ka = (l: string) => ownBy.get(l.toLowerCase())?.texts.ka || labelTexts(l).ka;
+const labels = [...new Set([...own.map((z) => z.label), ...ALL_PRESET_LABELS])];
 ---
 <datalist id="size-presets">
-  {ALL_PRESET_LABELS.map((l) => <option value={l}>{ka(l)}</option>)}
+  {labels.map((l) => <option value={l}>{ka(l)}</option>)}
 </datalist>
 <details class="presets">
-  <summary>Size presets <span class="small muted">tap to fill a size</span></summary>
+  <summary>Size presets <span class="small muted">tap to fill a size, or type any size above</span></summary>
+  {own.length > 0 && (
+    <div class="preset-group">
+      <p class="small"><b>Your sizes</b> <a class="small" href="/admin/sizes">edit</a></p>
+      <div class="preset-chips">{own.map((z) => <button type="button" class="chip" data-labels={JSON.stringify([z.label])} title={ka(z.label)}>{z.label}</button>)}</div>
+    </div>
+  )}
   {SIZE_PRESETS.map((g) => (
     <div class="preset-group">
       <p class="small"><b>{g.title}</b></p>
@@ -22,7 +33,7 @@ const ka = (l: string) => labelTexts(l).ka;
       </div>
     </div>
   ))}
-  <p class="hint">Guests see sizes in their language: “glass 150 ml” shows as “ჭიქა 150 მლ” and “Бокал 150 мл”. You can also type your own.</p>
+  <p class="hint">Guests see sizes in their language: “glass 150 ml” shows as “ჭიქა 150 მლ” and “Бокал 150 мл”. Type any other size, like “Family”: it is added to <a href="/admin/sizes">your sizes</a>, where you say how it reads in each language.</p>
 </details>
 <script is:inline>
 (function () {

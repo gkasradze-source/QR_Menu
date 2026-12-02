@@ -4,6 +4,7 @@ import { ctx, published } from '../../../lib/http/admin';
 import { categoryPath, createManualItem, loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
 import { parsePrice } from '../../../lib/money';
 import SizePresets from '../../../components/SizePresets.astro';
+import { learnSizes, listSizes } from '../../../lib/db/venue-sizes';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const menu = await loadAdminMenu(db, venueId);
@@ -35,6 +36,7 @@ if (Astro.request.method === 'POST') {
   if (!error && !options.some((o) => o.id === form.category)) error = 'Choose where the dish goes on the menu.';
   if (!error) {
     const id = await createManualItem(db, venueId, userId, { categoryId: form.category, name: form.name, description: form.description, prices });
+    await learnSizes(db, venueId, prices.map((p) => p.label));
     await published(Astro.locals, Astro.url.origin);
     return Astro.redirect(`/admin/item/${id}?created=1`, 303);
   }
@@ -67,7 +69,7 @@ if (Astro.request.method === 'POST') {
         </div>
       ))}
       <button type="button" class="btn small secondary" data-more-sizes>Add another size</button>
-      <SizePresets />
+      <SizePresets own={await listSizes(db, venueId)} />
     </section>
     <div class="sticky-actions" style="grid-column:1/-1"><button class="btn block" type="submit">Add to the menu</button></div>
   </form>

@@ -8,6 +8,7 @@ import { TAG_LABELS } from '../../../lib/i18n';
 import { formatMinor, parsePrice } from '../../../lib/money';
 import imageJs from '../../../scripts/admin-image.js?raw';
 import { moveItem } from '../../../lib/db/categories';
+import { learnSizes, listSizes } from '../../../lib/db/venue-sizes';
 import type { AdminCategory } from '../../../lib/db/admin';
 
 const { db, venueId, userId } = ctx(Astro.locals);
@@ -56,6 +57,7 @@ if (Astro.request.method === 'POST') {
     // one batch: sizes are saved together with the rest, or not at all
     try {
       await saveItem(db, venueId, userId, id, edit);
+      await learnSizes(db, venueId, [...Object.values(sizes).map((x) => x.label), ...newSizes.map((x) => x.label)]);
       const cat = get('category');
       if (cat && cat !== get('category_was')) await moveItem(db, venueId, userId, id, cat);
       await published(Astro.locals, Astro.url.origin);
@@ -163,7 +165,7 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
         ))}
         <button type="button" class="btn small secondary" data-more-sizes>Add another size</button>
       </div>
-      <SizePresets />
+      <SizePresets own={await listSizes(db, venueId)} />
     </section>
 
     <section class="card" aria-labelledby="h-state">

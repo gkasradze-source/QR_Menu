@@ -1,5 +1,5 @@
 import { sourceHash } from '../hash';
-import { labelTexts } from '../i18n';
+import { listSizes, sizeKey, sizeTexts } from './venue-sizes';
 import type { Db } from './types';
 
 export const LANGS = ['ka', 'en', 'ru'] as const;
@@ -91,10 +91,11 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   };
   const catTexts = group(catTr.results);
   const itemTexts = group(itemTr.results);
+  const own = new Map((await listSizes(db, v.id)).map((z) => [sizeKey(z.label), z]));
   const pricesBy = new Map<string, PublicPrice[]>();
   for (const p of prices.results) {
     const label = p.label;
-    pricesBy.set(p.item_id, [...(pricesBy.get(p.item_id) ?? []), { label: labelTexts(label), minor: p.override_minor ?? p.price_minor }]);
+    pricesBy.set(p.item_id, [...(pricesBy.get(p.item_id) ?? []), { label: sizeTexts(label, own), minor: p.override_minor ?? p.price_minor }]);
   }
   const tagsBy = new Map<string, Tag[]>();
   for (const t of tags.results) tagsBy.set(t.item_id, [...(tagsBy.get(t.item_id) ?? []), t.tag]);

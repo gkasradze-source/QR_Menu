@@ -10,6 +10,8 @@ const { role } = ctx(Astro.locals);
       <li><a href="/admin/removed">Removed dishes<span>Put a dish you removed back on the menu</span></a></li>
       <li><a href="/admin/settings">Venue settings and info sheet<span>Hours, Wi-Fi, address, price note</span></a></li>
       <li><a href="/admin/photos">Add photos from a zip<span>Matched to dishes by file name</span></a></li>
+      <li><a href="/admin/sizes">Sizes and portions<span>Your own sizes, and how they read in each language</span></a></li>
+      <li><a href="/admin/category/new">Add a category<span>A new section, or a category inside one</span></a></li>
       <li><a href="/admin/bulk">Prices and stock table<span>Every dish on one screen</span></a></li>
       {role === 'owner' && <li><a href="/admin/team">Team<span>Add people, set a forgotten password</span></a></li>}
       <li><a href="/admin/account">Your account<span>Change your password</span></a></li>
