@@ -1,4 +1,4 @@
-/** Password changes without email: a user proves the current password, or an owner sets one for a teammate. */
+/** Password changes: a user proves the current password, or an owner sets one for a teammate. Emailed links: recovery.ts. */
 import { sha256Hex } from '../hash';
 import type { Db } from '../db/types';
 import { hashPassword, verifyPassword } from './password';
@@ -7,7 +7,7 @@ export const MIN_PASSWORD = 10;
 
 export type PasswordResult = { ok: true } | { ok: false; error: string; wrongCurrent?: true };
 
-function checkNew(next: string, confirm: string | null): string | null {
+export function checkNew(next: string, confirm: string | null): string | null {
   if (next.length < MIN_PASSWORD) return `The new password needs at least ${MIN_PASSWORD} characters.`;
   if (next.length > 200) return 'That password is too long.';
   if (confirm !== null && next !== confirm) return 'The two new passwords don’t match.';

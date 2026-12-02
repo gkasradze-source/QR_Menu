@@ -1,0 +1,11 @@
+/* Restaurant name + logo (components/VenueBrand.astro). Same in every theme; themes may override sizes.
+   --logo-ratio is the logo's width / height, so wide wordmarks and square badges both fit without cropping. */
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-logo{flex:none;object-fit:contain;height:var(--logo-h);width:auto;max-width:min(calc(var(--logo-h) * var(--logo-ratio,1)),var(--logo-max-w))}
+.brand-bar{--logo-h:32px;--logo-max-w:140px}
+.brand-bar .brand-logo{border-radius:6px}
+.brand-hero{--logo-h:64px;--logo-max-w:72%;flex-direction:column;align-items:flex-start;gap:14px}
+.brand-hero.brand-logo-only{--logo-h:88px}
+.brand-hero .brand-name{overflow-wrap:anywhere}
+.brand-plate .brand-logo{background:#fff;padding:4px;border-radius:8px;box-sizing:content-box}
+.brand-hero.brand-plate .brand-logo{padding:8px;border-radius:12px}

@@ -1,0 +1,17 @@
+---
+/**
+ * The restaurant's name and logo as guests see them. Used in the top bar and as the home page title.
+ * Restyle through the classes only (.brand, .brand-bar, .brand-hero, .brand-logo, .brand-name, .brand-logo-only, .brand-plate):
+ * the markup and sizing rules live in styles/guest-brand.css, separate from the themes.
+ */
+import type { VenueTheme } from '../lib/db/menu';
+interface Props { name: string; theme: VenueTheme; place: 'bar' | 'hero'; id?: string }
+const { name, theme, place, id } = Astro.props;
+const { logoKey, logoW = 192, logoH = 192, logoHasName = false, logoPlate = false } = theme;
+const logoOnly = !!logoKey && logoHasName;
+const Tag = place === 'hero' ? 'h1' : 'span';
+---
+<Tag class:list={['brand', `brand-${place}`, { 'brand-logo-only': logoOnly, 'brand-plate': !!logoKey && logoPlate, 'venue-title': place === 'hero' }]} id={id} style={logoKey ? `--logo-ratio:${(logoW / logoH).toFixed(3)}` : undefined}>
+  {logoKey && <img class="brand-logo" src={`/media/${logoKey}`} alt={logoOnly ? name : ''} width={logoW} height={logoH} decoding="async" fetchpriority={place === 'bar' ? 'high' : undefined} />}
+  {!logoOnly && <span class:list={['brand-name', { 'venue-name': place === 'bar' }]}>{name}</span>}
+</Tag>

@@ -87,3 +87,15 @@ jobs:
           npx wrangler deploy | tee deploy.log
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "### Preview: $url/erdinger-batumi" >> "$GITHUB_STEP_SUMMARY"
+      - name: Password emails (optional)
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          if [ -n "$RESEND_API_KEY" ]; then
+            printf '%s' "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY
+            if [ -n "$MAIL_FROM" ]; then printf '%s' "$MAIL_FROM" | npx wrangler secret put MAIL_FROM; fi
+            echo "Forgot-password emails: on (Resend)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Forgot-password emails: off. Add the RESEND_API_KEY secret to turn them on; owners can still reset teammates' passwords in Team." >> "$GITHUB_STEP_SUMMARY"
+          fi

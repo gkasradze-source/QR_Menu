@@ -31,7 +31,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       const origin = request.headers.get('Origin');
       if (origin !== url.origin) return secure(new Response('Bad origin', { status: 403 }), true);
     }
-    const open = path === '/admin/login';
+    const open = path === '/admin/login' || path === '/admin/forgot' || path === '/admin/reset';
     if (!open) {
       const s = await readSession(env.DB, cookies.get(SESSION_COOKIE)?.value);
       const m = s
@@ -48,7 +48,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
       locals.venueId = m.venue_id;
       locals.role = m.role;
     }
-    return secure(await next(), true);
+    const res = secure(await next(), true);
+    // reset links carry a token in the URL: never send it to another site (same-origin keeps the Origin header our POST check needs)
+    if (path === '/admin/reset') res.headers.set('Referrer-Policy', 'same-origin');
+    return res;
   }
 
   // Guest menu pages: edge-cached per language and theme, purged on publish.

@@ -1,0 +1,43 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { MIN_PASSWORD } from '../../lib/auth/account';
+import { checkResetToken, resetWithToken } from '../../lib/auth/recovery';
+
+const db = Astro.locals.runtime.env.DB;
+const token = Astro.url.searchParams.get('token') ?? '';
+let error = '';
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== Astro.url.origin) return new Response('Bad origin', { status: 403 });
+  const f = await Astro.request.formData();
+  const r = await resetWithToken(db, token, String(f.get('password') ?? ''), String(f.get('confirm') ?? ''));
+  if (r.ok) return Astro.redirect('/admin/login?reset=1', 303);
+  error = r.error;
+}
+const account = await checkResetToken(db, token);
+---
+<Admin title="Set a new password">
+  <div class="login">
+    <h2>Set a new password</h2>
+    {account ? (
+      <>
+        <p class="muted">For <b>{account.email}</b>. You'll be signed out on every device, then sign in with the new password.</p>
+        {error && <p class="notice bad" role="alert">{error}</p>}
+        <form method="post" class="card">
+          <input type="email" name="username" autocomplete="username" value={account.email} hidden readonly />
+          <label for="password">New password</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD} required autofocus />
+          <label for="confirm">New password again</label>
+          <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength={MIN_PASSWORD} required />
+          <p class="small muted">At least {MIN_PASSWORD} characters.</p>
+          <p><button class="btn block" type="submit">Save new password</button></p>
+        </form>
+      </>
+    ) : (
+      <>
+        <p class="notice bad" role="alert">{error || 'This link has expired or was already used.'}</p>
+        <p><a class="btn block" href="/admin/forgot">Send me a new link</a></p>
+      </>
+    )}
+    <p class="small"><a href="/admin/login">Back to sign-in</a></p>
+  </div>
+</Admin>
