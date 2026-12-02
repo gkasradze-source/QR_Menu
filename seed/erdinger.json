@@ -1,0 +1,258 @@
+{
+  "_source": "Erdinger Batumi's public guest menu at https://erdinger.invitetec.app (read 2 Dec 2026 for seed data only; no code, images or styling copied). Names, descriptions and prices as published there in ka / en / ru. A string means the same text in all three languages. Prices are in GEL.",
+  "venue": {
+    "slug": "erdinger-batumi",
+    "name": "Erdinger Batumi",
+    "currency": "GEL",
+    "defaultLang": "ka",
+    "priceNote": "All prices are final and include VAT and service charges.",
+    "info": {
+      "hours": "Every day 10:00–01:00",
+      "address": "ეგნატე ნინოშვილის 2, ბათუმი",
+      "phone": "599 41 46 69",
+      "mapUrl": "https://www.google.com/maps/place/?q=place_id:ChIJqz73jBGHZ0ARq-PE-sgIqww"
+    },
+    "theme": { "style": "typeset", "photos": true }
+  },
+  "sections": [
+    { "name": ["კერძები", "Dishes", "Блюда"], "children": [
+      { "name": ["საუზმე", "Breakfast", "Завтрак"], "items": [
+        [["ომლეტი", "omelette", "ОМЛЕТ"], ["ბეკონი/პეპერონი,", "cheese, bacon/pepperoni", "БЕКОН/ПЕПЕРОНИ"], 18],
+        [["სოსისი მაყალზე მდოვვით და კეჩუპით", "grilled sousage", "сосиски на гриле (горчица и кетчуп )"], ["4 სახეობა", "4 species", "с беконом.спец.охотничий.сарделька"], 22]
+      ]},
+      { "name": ["აპეტაიზერები", "Appetizers", "Апетайзеры"], "items": [
+        [["ბრეცელი", "Pretzel", "Брецель"], "", 3.5],
+        [["ქართული ყველის ასორტი", "Georgian Cheese Platter", "Доска грузинских сыров"], ["იმერული, სულგუნი, ქარხნის ყველი, შებოლილი ყველი", "Imeretian, Sulguni, factory cheese, smoked cheese", "Имеретийский, сулгунский, фабричный сыр, копченый сыр"], 20],
+        [["ნივრიანი პური", "Garlic Bread", "Чесночный хлеб"], "", 7],
+        [["ქათმის ფრთები აჯიკით", "Chicken Wings", "Куриные крылья в аджике"], ["საფირმო / ტკბილ ცხარე / ბარბექიუ ან აჯიკა", "Signature / Sweet and Spicy / Barbecue or Adjika", "Фирменное / Сладкое и острое / Барбекю или Аджика"], 18]
+      ]},
+      { "name": ["სალათები (ცივი კერძები)", "Salads & cold starters", "Салаты (холодные блюда)"], "items": [
+        [["სალათი ცეზარი, ქათმით", "Caesar salad, with chicken", "Салат Цезарь с курицей"], "", 23],
+        [["ბერძნული სალათი", "Greek Salad", "Греческий салат"], "", 17],
+        [["კიტრი-პომიდვრის სალათი ნიგვზით", "Cucumber & Tomato Salad with walnut", "Салат из огурцов и помидоров с грецкими орехами"], "", 18],
+        [["კიტრი-პომიდორი კახური ზეთით", "Cucumber-tomato with Kakhetian oil", "Огурцы и помидоры с кахетинским маслом"], "", 14],
+        [["კიტრი-პომიდორი", "Cucumber-tomato salad", "Салат из огурцов и помидоров"], "", 14]
+      ]},
+      { "name": ["წვნიანები", "Soups", "Супы"], "items": [
+        [["თათარიახლი", "Tatariakhli", "Татариахли"], "", 17],
+        [["სუპ-ხარჩო", "Soup", "Суп"], "", 16],
+        [["ჩიხირთმა სოფლის დედლით", "Chikhirtma with free-range village chicken", "Чихиртма с курицей"], "", 15],
+        [["სოკოს კრემ-სუპი", "Mushroom Cream-Soup", "Грибной крем-суп"], "", 15],
+        [["ოსპის კრემ სუპი", "lentils cream-soup", "чичевичный крем суп"], "", 13]
+      ]},
+      { "name": ["ცომეული", "Traditional pastries", "Выпечка"], "items": [
+        [["ბებოს ტაფის ხაჭაპური", "Khachapuri Homemade Style", "Домашний хачапури"], "", 26],
+        [["ხაჭაპური იმერული", "Imeretian Khachapuri", "Имеретинский хачапури"], "", 20],
+        [["ხაჭაპური მეგრული", "Megrelian Khachapuri", "Мегрельский хачапури"], "", 23],
+        [["ხაჭაპური სამეფო", "Samegrelo-style Khachapuri (Royal)", "Королевский хачапури"], "", 27],
+        [["ხაჭაპური აჭარული", "Khachapuri Adjarian", "Хачапури Аджарян"], "", 22],
+        [["ლობიანი", "Lobiani bean-filled bread", "Лобиани"], ["", "", "Фасоль в тесте"], 18],
+        [["პიცა პეპერონი", "Pepperoni Pizza", "Пицца Пепперони"], "", 25],
+        [["პიცა მარგარიტა", "Margarita pizza", "пицца Маргарита"], "", 22],
+        [["ჭვიშტარი", "Chishdvar Cheesy Cornbread", "Чвиштари"], "", 8],
+        [["მჭადი", "Mchadi Traditional Georgian Cornbread", "Мчади"], "", 4],
+        [["პური", "Bread", "Хлеб"], "", 4]
+      ]},
+      { "name": ["ძირითადი კერძები", "Main dishes", "Основные блюда"], "items": [
+        [["წიწილა შემწვარი", "Roasted chicken", "Жареный цыпленок"], ["სოფლის", "Free-range", "Сельский"], [[["პატარა", "small", "Маленький"], 25]]],
+        [["ხბოს ნეკნი აჯიკით", "Veal ribs with adjika", "Телячьи ребрышки с аджикой"], "", 45],
+        [["წიწილა შქმერულად", "Chicken in a cage", "Курица в клетке"], ["სოფლის", "Free-range", "Сельский"], [[["პატარა", "small", "Маленький"], 30]]],
+        [["მეგრული კუპატი კეცზე", "Megrelian Kupati", "мегрельские купати на кеци"], "", 19],
+        [["ლობიო მჭადით და მჟავეულით", "Lobio in Clay Pot & Cornbread", "Фасоль с мчади и соленьями"], "", 16],
+        [["ოჯახური ღორის", "Ojakhuri", "Оджахури из свинины"], "", 21],
+        [["ქამა სოკო კეცზე", "Champignon Mushrooms on Ketsi", "Грибы на кеци"], "", 14],
+        [["ქამა სოკო კეცზე სულგუნით", "Champignon Mushrooms on Ketsi with Sulguni Cheese", "Грибы на кеци с сулугуни"], "", 19],
+        [["ხბოს ჩაშუშული", "Steewed veal", "Чашушули (телятина)"], "", 45],
+        [["სინორი", "sinori", "синори"], "", 20]
+      ]},
+      { "name": ["ხინკალი", "Khinkali (Georgian dumpling)", "Хинкали"], "items": [
+        [["ხინკალი ქალაქური", "City style Khinkali", "Хинкали Калакури"], ["", "With Vegetable", "With Vegetable"], 1.9],
+        [["ხინკალი მთიულური", "Khinkali Mtiuluri", "Хинкали Мтиулури"], ["", "Without Vegetable", "Without Vegetable"], 1.9],
+        [["ხინკალი ყველის", "Cheese Khinkali.", "Хинкали с сыром"], "", 1.7]
+      ]},
+      { "name": ["მაყალი", "BBQ", "Мангал"], "items": [
+        [["ღორის მწვადი", "Pork Mtsvadi Georgian BBQ", "Шашлык из свинины на мангале"], "", 21],
+        [["ქათმის მწვადი", "Chicken Mtsvadi", "Куриный шашлык"], "", 17],
+        [["ორაგულის მწვადი", "Grilled Salmon Skewers", "Шашлык из лосося"], "", 40],
+        [["ხბოს მწვადი", "Grilled Veal", "Шашлык из телятины"], "", 35],
+        [["ქაბაბი შერეული", "Mixed Kebab Platter", "Кебаб Микс"], "", 21],
+        [["ქაბაბი ცხვრის", "Lamb Kebab", "Кебаб из баранины"], "", 24],
+        [["ქაბაბი სულგუნით", "Kebab with Sulguni Cheese", "Кебаб с сулугуни"], "", 25],
+        [["ბოსტნეული გრილზე", "Grilled Vegetables", "Овощи на гриле"], "", 18]
+      ]},
+      { "name": ["საფირმო", "Signature dishes", "Фирменное"], "items": [
+        [["შებოლილი სამეფო კანჭის დაფა საფირმო სოუსების ნაკრებით", "Smoked royal shank board with a set of signature sauces", "Копчёная королевская рулька"], ["5 პერსონაზე", "prepared by House recipe", "по рецепту шефа"], 135],
+        [["ღორის ნეკნი გრილზე ბარბექიუ სოუსით", "Grilled Pork Ribs with BBQ Sauce", "Свиные рёбра на гриле с соусом барбекю"], ["4 პერსონაზე", "For 4 people", "На 4 человека"], 105]
+      ]},
+      { "name": ["თევზეული", "Seafood", "Рыбные блюда"], "items": [
+        [["კალმახი შემწვარი", "Fried Trout", "Форель жареная"], ["350 გრ", "350 g", "350 гр"], 16],
+        [["ხონთქარი (ბარაბულკა)", "Khontkari (Barabulka)", "Барабулька"], "", 21]
+      ]},
+      { "name": ["გარნირი", "Sides", "Гарниры"], "items": [
+        [["კარტოფილი ფრი", "French fries", "Картофель фри"], "", 7],
+        [["კარტოფილი მექსიკურად", "Potatoes Mexican Style", "Картофель по-мексикански"], "", 12],
+        [["კარტიფილი სახლურად", "Home-style potatoes", "Картофель по-домашнему"], "", 9],
+        [["პიურე", "Mashed potatoes", "Пюре"], "", 7]
+      ]},
+      { "name": ["სოუსები", "Sauces", "Соусы"], "items": [
+        [["ტყემალი", "Tkemali", "Ткемали"], "", 3],
+        [["საწებელი", "Satsebeli Tomato Based", "Сацебели"], "", 3],
+        [["ბაჟე", "Bazhe Walnut & Garlic", "Баже"], "", 8],
+        [["ნიორწყალი", "Garlic", "Ниорцкали (Чесночный соус)"], "", 3],
+        [["ტკბილ - ცხარე", "Sweet & Spicy", "Кисло-сладкий соус"], "", 3],
+        [["ბარბექიუ", "BBQ", "Барбекю"], "", 4],
+        [["მექსიკური", "Mexican", "Мексиканский"], "", 4],
+        [["მაიონეზი", "Mayonnaise", "Майонез"], "", 3],
+        [["კეტჩუპი", "Ketchup", "Кетчуп"], "", 3],
+        [["არაჟანი", "Sour Cream", "Сметана"], "", 3]
+      ]},
+      { "name": ["დესერტები", "Desserts", "Десерты"], "items": [
+        [["ხილის ასორტი - სეზონური", "Seasonal Fresh Fruit Assortment", "Фруктовое ассорти — сезонное"], "", 25]
+      ]}
+    ]},
+    { "name": ["სასმელები", "Beverages", "Бар"], "children": [
+      { "name": ["ლუდი", "Beer", "Пиво"], "children": [
+        { "name": ["ჩამოსასხმელი ლუდი", "Draught beer", "Разливное пиво"], "items": [
+          [["ერდინგერი მუქი", "Erdinger Dunkel", "эрдингер тёмный"], ["5.3% ALC", "5.3% ALC", "5,3% алкоголя"], [[["ბოთლი 300 მლ", "bottle 30 ml", "Бутылка 30 мл"], 9], [["ბოთლი 500 მლ", "bottle 500 ml", "Бутылка 500 мл"], 11], [["1 ლ", "1 L", "1 л"], 22]]],
+          [["ერდინგერი-ხორბლის თეთრი", "Erdinger Weisbier", "Эрдингер Вайсбир"], ["5.3% ALC", "5.3% ALC", "5,3% алкоголя"], [[["300 მლ", "300 ml", "300 мл"], 9], [["500 მლ", "500 ml", "500 мл"], 11], [["1 ლ", "1 L", "1 л"], 22]]],
+          [["ერდინგერი-ბრაუჰაუს ჰელესი", "Erdinger helles", "Эрдингер хелес"], ["5.1% ALC", "5.1% ALC", "5,1% АЛК"], [[["400 მლ", "400 ml", "400 мл"], 11], [["1 ლ", "1 L", "1 л"], 22]]],
+          [["ესტრელა გალისია", "Estrella Galicia", "Эстрелла"], ["5.5% ALC", "5.5% ALC", "5,5% алкоголя"], [[["400 მლ", "400 ml", "400 мл"], 11]]],
+          [["ლიტოველი-ჩეხური ლაგერი", "Litovel czech Lager", "Литовел"], ["5.0% ALC", "5.0% ALC", "5,0% алкоголя"], [[["500 მლ", "500 ml", "500 мл"], 13]]],
+          ["1906", ["6.5% ALC", "6.5% ALC", "6,5% алкоголя"], 7],
+          [["მხედარი ქართული ლუდი", "mkhedari georgian beer", "mkhedari georgian beer"], ["4.0 % ALC", "4.0% ALC", "4,0% АЛК"], [[["400 მლ", "400 ml", "400 мл"], 6]]],
+          [["ერდინგერი 0% ალკოჰოლი", "Erdinger alcohol free", "erdinger alcohol free"], ["", "0% ALC", "0% Alc"], 9]
+        ]}
+      ]},
+      { "name": ["კოქტეილები", "Cocktails", "Коктейли"], "children": [
+        { "name": ["კლასიკური კოქტეილები", "Classic cocktails", "Классические коктейли"], "items": [
+          [["Aperol Spritz", "Aperol Spritz", "Апероль шприц"], ["აპერიტივი, პროსეკო, სოდა", "Classic Italian bittersweet aperitif with sparkling wine and soda.", "Апероль, просекко, сода"], 25],
+          [["გლინტვეინი", "Mulled wine", "Глинтвейн"], ["საპერავი, ლიმონი, ტაფლი, სუნელი", "Saperavi, lemon, honey, species", "Саперави, лимон, мед, специи"], 10],
+          [["Long Island (Cola/Energy)", "Long Island (Cola/Energy)", "Лонг-Айленд (Кола/Энергетика)"], "", 30]
+        ]}
+      ]},
+      { "name": ["არაყი", "Vodka", "Водка"], "items": [
+        ["Mont Blanc", "", "SPIRIT:95:19"],
+        ["Onegin", "", "SPIRIT:80:16"],
+        ["Danzka", "", "SPIRIT:35:6"],
+        ["Koshkenkorva", "", "SPIRIT:33:6"],
+        ["Mikolasch", "", "SPIRIT:40:8"],
+        ["Kirke", ["Wine Vodka", "Wine Vodka", "Вино Водка"], "SPIRIT:40:8"]
+      ]},
+      { "name": ["ჭაჭა", "Chacha", "Чача"], "items": [
+        [["ასკანელი პლატინა", "Askaneli Platinum", "Асканели платинум"], "", "SPIRIT:30:6"],
+        [["ასკანელი გოლდი", "Askaneli gold", "Асканели голд"], "", "SPIRIT:30:6"],
+        [["ასკანელი პრემიუმი", "askaneli premium", "Асканели премиум"], "", "SPIRIT:50:9"],
+        [["ანასეული ხურმა", "anaseuli pesimmon", "persimon arayi"], "", "SPIRIT:40:6"],
+        [["ანასეული ტყემალი", "anaseuli tkemali", "tkemali arayi"], "", "SPIRIT:40:6"],
+        [["ანასეული მსხალი", "anaseuli pear", "pear arayi"], "", "SPIRIT:40:6"]
+      ]},
+      { "name": ["ბრენდი და კონიაკი", "Brandy & Cognac", "Бренди и коньяк"], "items": [
+        [["bache gabrielse XO", "BASCHE GABRIELSEN XO", "basche gabrielsen XO"], "", "G50:75"],
+        [["bache gabrielsen vs", "BASCHE GABRIELSEN VS", "basche gabrielsen vs"], "", "G50:30"],
+        [["davidoff VSOP", "davidoff VSOP", "davidoff vsop"], "", "G50:38"],
+        [["davidoff vs", "Davidoff vs.", "davidoff vs"], "", "G50:28"],
+        [["ასკანელი XO", "Askaneli ХО", "Асканели ХО"], "", "G50:30"],
+        [["Askaneli VSOP", "Askaneli VSOP", "Асканели VSOP"], "", "G50:21"],
+        [["Askaneli VS", "Askaneli VS", "Асканели VS"], "", "G50:15"],
+        ["Hennessy VSOP", "", "G50:31"]
+      ]},
+      { "name": ["ვისკი", "Whisky", "Виски"], "children": [
+        { "name": ["შოტლანდიური", "Scotch", "Шотландский"], "items": [
+          ["Macallan 12 Y.O.", ["Highland, Single Malt, Sherry Oak Collection", "Highland, Single Malt, Sherry Oak", "Highland, Single Malt, Sherry Oak Collection"], "G50:50"],
+          ["Highland Park 12 Y.O.", ["Highland, Single Mlat", "Highland, SIngle Malt", "Highland, Single Mlat"], "G50:25"],
+          ["Naked Malt", "Blended Malt", "G50:19"]
+        ]},
+        { "name": ["ირლანდიური", "Irish", "Ирландский"], "items": [
+          [["The Whistler", "The Whistler", "Уистлер"], "", "G50:14"],
+          ["Kinahan's", "", "G50:13"],
+          ["Bagots", "Triple Batch", "G50:18"],
+          ["Jameson", "", "G50:15"]
+        ]},
+        { "name": ["ამერიკული", "Bourbon", "Американский"], "items": [
+          [["Jim beam", "Jim Beam", "Джим Бим"], ["Bourbon", "Bourbon", "Бурбон"], "G50:15"],
+          [["Jack Daniel's", "Jack Daniel's", "Джек Дэниелс"], "Tennessee Whiskey", "G50:13"]
+        ]}
+      ]},
+      { "name": ["ტეკილა", "Tequila", "Текила"], "items": [
+        ["Corralejo Reposad", ["100 % Blue Agave", "100 % Blue Agave", "100% голубая агава"], "G30:20"],
+        ["San Jose Silver", "", "G30:9"]
+      ]},
+      { "name": ["რომი", "Rum", "Ром"], "items": [
+        ["Brugal 1888", "", "G30:20"],
+        ["Angostura 7 Y.O", "", "G30:15"],
+        ["Angostura Spiced", "", "G30:12"],
+        ["Angostura Reserve", "", "G30:9"]
+      ]},
+      { "name": ["ჯინი", "Gin", "Джин"], "items": [
+        ["Broker's London", "Dry Gin", "G30:9"],
+        ["Brokers's Pink", "", "G30:10"],
+        ["Portobello", "London Dry Gin", "G30:12"]
+      ]},
+      { "name": ["აპერიტივი & ბიტერი", "Vermouth & Bitter", "Аперитив и биттер"], "items": [
+        [["კანტი ბიანკო", "Canti Bianco", "Канти Бьянко"], "", "G50:10"],
+        [["კანტი როსო", "Canti Rosso", "Канти Россо"], "", "G50:12"]
+      ]},
+      { "name": ["ლიქიორი", "Liqueur", "Ликер"], "items": [
+        ["Five Farm", "Cream Liqueur", "G30:10"],
+        ["Valhalla", "Herbal Liqueur", "G30:10"]
+      ]},
+      { "name": ["ყავა / ჩაი", "Coffee & tea", "Кофе / Чай"], "items": [
+        [["ესპრესო", "Espresso", "Эспрессо"], "", 5],
+        [["ორმაგი ესპრესო", "Double Espresso", "Двойной эспрессо"], "", 8],
+        [["ამერიკანო", "Americano", "Американо"], "", 6],
+        [["კაპუჩინო", "CaPPUCCINO", "Капучино"], "", 8],
+        [["ყავა ლატე", "Coffee Latte", "Кофе латте"], "", 11],
+        [["ყავა აღმოსავლურად", "Eastern Coffee", "Кофе по-восточному"], "", 3],
+        [["ჩაი პაკტი", "tea packet", "Вишневый холодный чай"], "", 5]
+      ]},
+      { "name": ["სახლის სასმელები", "Homemade", "Домашний"], "items": [
+        [["რძის კოქტეილი", "Milkshake", "Milkshake"], ["ვანილი / შოკოლადი / მარწყვი", "Vanilla / Chocolate / Strawberry", "Vanilla / Chocolate / Strawberry"], [[["300 მლ", "300 ml", "300 мл"], 20]]],
+        [["ცივი ყავა ნაყინით", "Ice Coffee W/Ice Cream", "Холодный кофе с мороженым"], "", 15],
+        [["ცივი ყავა", "Ice Coffee", "Холодный кофе"], "", 10],
+        [["მარაკუია", "Passion Fruit", "PAssion Fruit"], "", [[["300 მლ", "300 ml", "300 мл"], 10]]],
+        [["ბროწეული", "Pomegranate", "Pomegranate"], "", [[["300 მლ", "300 ml", "300 мл"], 10]]],
+        [["პიტნა ლაიმის ლიმონათი", "Mint & Lime", "Mint & Lime"], "", [[["300 მლ", "300 ml", "300 мл"], 10]]]
+      ]},
+      { "name": ["გამაგრილებელი სასმელები", "Soft drinks", "Безалкогольные напитки"], "items": [
+        [["ბორჯომი", "Borjomi", "Боржоми"], "", 5],
+        [["ბაკურიანი", "Bakuriani", "Бакуриани"], "", 3],
+        [["ფორთოხალი ან გრეიფრუტის ფრეში", "Fresh Juice Selection", "Ассортимент натуральных соков"], "", 15],
+        [["წვენების ასორტიმენტი", "Juice Selection", "Ассортимент соков"], "", 7],
+        [["ლაიმონ ფრეში", "Laimon Fresh", "Лаймон фреш"], "", 5],
+        [["კოკა-კოლა კლასიკი / ზერო / ფანტა / სპრაიტი", "Coca Cola", "Кока-кола классик / зеро / фанта / спрайт"], "", 5],
+        [["ჯეი გასკო ტონიკი / სოდა", "J.Gasco Tonic / Ginger Ale", "Джей Гаско тоник / сода"], "", 10],
+        [["XL / free sugar", "XL / free sugar", "XL / без сахара"], "", 7],
+        [["ბორჯომის ლიმონათი", "Borjomi Lemonade", "Лимонад Боржоми"], "", 7],
+        [["ბორჯომი ენერჯი", "Borjomi Energy", "Боржоми энерджи"], "", 10]
+      ]}
+    ]},
+    { "name": ["ღვინის ბარათი", "Wine card", "Винная карта"], "children": [
+      { "name": ["ღვინო", "Wine roots", "Вино"], "items": [
+        [["წინანდალი", "Tsinandali", "Цинандали"], ["თეთრი მშრალი", "white dry", "Белое сухое"], "WINE:10:45"],
+        [["ქისი", "Kisi", "Киси"], ["თეთრი მშრალი", "white dry", "Белое сухое"], "WINE:13:60"],
+        [["გორული მწვანე", "Goruli Mtsvane", "Горули Мцване"], ["თეთრი მშრალი", "white dry", "Белое сухое"], "WINE:14:65"],
+        [["ტვიში", "Tvishi", "Твиши"], ["თეთრი ნ/ტკ", "white semi-sweet", "Белое п/сл"], "WINE:15:70"],
+        [["საფერავი", "Saperavi", "Саперави"], ["წითელი მშრალი", "red dry", "Красное сухое"], "WINE:15:70"],
+        [["ქინძმარაული", "Kindzmarauli", "Киндзмараули"], ["წითელი ნ/ტკ", "red semi-sweet", "Красное п/сл"], "WINE:13:60"],
+        [["ხვანჭკარა", "Khvanchkara", "Хванчкара"], ["წითელი ნ/ტკ", "red semi-sweet", "Красное п/сл"], "WINE:17:80"],
+        [["ასკანელი საფერავი როზე", "saperavi rose", "Асканели Саперави Роуз"], ["როზე", "Rose", "Роза"], "BOTTLE:85"],
+        [["ალაზნის ველი თეთრი", "alazani valley", "Долина Алазани, Белый"], ["თეთრი ნ/ტკ", "White N/Tk", "Белый Н/Тк"], "BOTTLE:60"],
+        [["ალაზნის ველი წითელი", "Alazani Valley", "Красная долина Алазани"], ["წითელი ნ/ტკ", "Red N/Tk", "Красный Н/Тк"], "BOTTLE:70"],
+        [["მუკუზანი", "mukuzani", "Мукузани"], ["", "Red Dry", ""], "BOTTLE:80"]
+      ]},
+      { "name": ["ცქრიალა ღვინო", "Sparkling wine", "Игристое вино"], "items": [] }
+    ]},
+    { "name": ["სნექი", "Beer snacks", "Пивные закуски"], "items": [
+      [["ქართული თხილი", "Georgian Nuts", "Грузинский фундук"], "", 8],
+      [["მიწის თხილი", "roasted peanuts", "арахис"], "", 9]
+    ]},
+    { "name": ["ჩილიმი", "Hookah", "Кальян"], "items": [] }
+  ],
+  "priceShorthands": {
+    "SPIRIT:<bottle>:<glass>": "two prices: 250 ML and glass 30 ml",
+    "G30:<p>": "one price: glass 30 ml",
+    "G50:<p>": "one price: glass 0.05 ml",
+    "WINE:<glass>:<bottle>": "two prices: 0.15 ml and 0.75 L",
+    "BOTTLE:<p>": "one price: bottle 0.75 ml"
+  }
+}

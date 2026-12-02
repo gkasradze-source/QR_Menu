@@ -1,0 +1,28 @@
+/* B · Night table: dark warm ground, photo tiles with pill captions, thumbnails. */
+:root{--font:"Manrope";--bg:#13120f;--fg:#f3efe7;--muted:#aaa397;--line:#2c2a25;--surface:#1f1d19;--sheet:#1b1916;--scrim:rgba(0,0,0,.6);--title-weight:700;--name-weight:600;--radius:14px;--tile-radius:16px;color-scheme:dark}
+.lang-menu{box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.tiles{gap:10px}
+.tile{min-height:132px;padding:12px;justify-content:flex-end;background:var(--surface);isolation:isolate}
+.tile-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.tile:has(.tile-img)::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.72))}
+.tile-n{position:absolute;top:10px;left:12px;font-size:12px}
+.tile-count{position:absolute;top:10px;right:10px;min-width:26px;padding:2px 8px;border-radius:12px;background:rgba(0,0,0,.55);color:#f3efe7;text-align:center}
+.tile-name{font-size:18px}
+.tile:has(.tile-img) .tile-name,.tile:has(.tile-img) .tile-n{color:#fff}
+.tile[aria-pressed=true]{background:var(--surface);color:var(--fg);box-shadow:inset 0 0 0 2px var(--accent)}
+.tile[aria-pressed=true] .tile-count{background:var(--accent);color:var(--on-accent);opacity:1}
+.tile[aria-pressed=true] .tile-n{opacity:1}
+.sub{border-bottom-color:var(--line)}
+.chip{background:var(--surface);border-color:transparent}
+.list-title{margin-top:18px}
+.group-title{color:var(--fg)}
+.item{border-bottom:0}
+.item-btn{padding:10px 0}
+.item-btn:active{background:none;opacity:.7}
+.thumb{width:64px;height:64px;border-radius:12px}
+.item-price,.vp{color:var(--accent-text)}
+.item-prices .vl{color:var(--muted)}
+.sheet{border-top:1px solid var(--line)}
+.sheet-tags li{background:#2a2722}
+.sheet-prices .p{color:var(--accent-text)}
+code{background:#2a2722}

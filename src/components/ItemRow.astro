@@ -1,0 +1,32 @@
+---
+import type { Lang, PublicItem } from '../lib/db/menu';
+import { formatPrice } from '../lib/money';
+import { UI } from '../lib/i18n';
+
+interface Props { item: PublicItem; lang: Lang; photos: boolean; currency: string }
+const { item, lang, photos, currency } = Astro.props;
+const multi = item.prices.length > 1 || (item.prices[0]?.label.en ?? '') !== '';
+const showPhoto = photos && !!item.photo;
+---
+<li class:list={['item', { 'sold-out': item.soldOut, 'has-photo': showPhoto }]}>
+  <button class="item-btn" type="button" data-item={item.id} aria-haspopup="dialog">
+    {showPhoto && (
+      <img class="thumb" src={`/media/p/${item.photo}-400.webp`} alt="" width="56" height="56" loading="lazy" decoding="async" />
+    )}
+    <span class="item-main">
+      <span class="item-name" data-k={`i:${item.id}`}>{item.name[lang]}</span>
+      {item.description[lang] && <span class="item-desc" data-k={`d:${item.id}`}>{item.description[lang]}</span>}
+      {item.soldOut && <span class="item-flag" data-k="u:soldOut">{UI.soldOut[lang]}</span>}
+    </span>
+    {photos && item.photo && <svg class="photo-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-8 8" /></svg>}
+    {!multi ? (
+      <span class="item-price">{formatPrice(item.prices[0]!.minor, currency)}</span>
+    ) : (
+      <span class="item-prices">
+        {item.prices.map((p, n) => (
+          <span class="v">{n > 0 && <span class="sep" aria-hidden="true">·</span>}{p.label[lang] && <span class="vl" data-k={`l:${item.id}:${n}`}>{p.label[lang]}</span>} <span class="vp">{formatPrice(p.minor, currency)}</span></span>
+        ))}
+      </span>
+    )}
+  </button>
+</li>

@@ -1,0 +1,89 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx } from '../../lib/http/admin';
+import { audit, getVenue } from '../../lib/db/admin';
+import { newId, shortCode } from '../../lib/ids';
+import { qrSvg } from '../../lib/qr';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const act = String(f.get('act') ?? '');
+  if (act === 'add') {
+    const n = Math.min(50, Math.max(1, Number(f.get('count') ?? 1) || 1));
+    const prefix = String(f.get('prefix') ?? 'Table').trim().slice(0, 30) || 'Table';
+    const existing = (await db.prepare(`SELECT COUNT(*) AS n FROM tables WHERE venue_id = ? AND label != ''`).bind(venueId).first<{ n: number }>())?.n ?? 0;
+    const stmts = [];
+    for (let i = 1; i <= n; i++) stmts.push(db.prepare('INSERT INTO tables (id, venue_id, label, short_code) VALUES (?, ?, ?, ?)').bind(newId('t_'), venueId, `${prefix} ${existing + i}`, shortCode()));
+    stmts.push(audit(db, venueId, userId, 'tables.add', 'venue', venueId, { count: n }));
+    await db.batch(stmts);
+  } else if (act === 'rename') {
+    await db.prepare(`UPDATE tables SET label = ? WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('label') ?? '').trim().slice(0, 40) || 'Table', String(f.get('id')), venueId).run();
+  } else if (act === 'delete') {
+    await db.batch([db.prepare(`DELETE FROM tables WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('id')), venueId), audit(db, venueId, userId, 'tables.delete', 'table', String(f.get('id')))]);
+  }
+  return Astro.redirect('/admin/qr', 303);
+}
+const venue = await getVenue(db, venueId);
+let tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
+if (!tables.some((t) => t.label === '')) {
+  await db.prepare(`INSERT INTO tables (id, venue_id, label, short_code) VALUES (?, ?, '', ?)`).bind(newId('t_'), venueId, shortCode()).run();
+  tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
+}
+const base = Astro.locals.runtime.env.PUBLIC_BASE_URL || Astro.url.origin;
+const scans = (await db.prepare(`SELECT table_id, COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= date('now', '-30 days') GROUP BY table_id`).bind(venueId).all<{ table_id: string; n: number }>()).results;
+const scanBy = new Map(scans.map((s) => [s.table_id, s.n]));
+const print = Astro.url.searchParams.has('print');
+---
+{print ? (
+  <html lang="en">
+  <head><meta charset="utf-8" /><title>QR codes · {venue.name}</title>
+  <style>
+    @page{size:A6 portrait;margin:8mm}
+    *{box-sizing:border-box}body{margin:0;font:12pt/1.3 system-ui,"Noto Sans Georgian",sans-serif;color:#111}
+    .sheet{width:105mm;height:148mm;padding:8mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;page-break-after:always;break-after:page}
+    .sheet svg{width:78mm;height:78mm}.v{font-size:16pt;font-weight:700;margin:0 0 4mm}.t{font-size:13pt;margin:3mm 0 1mm}.u{font-size:9pt;color:#555}
+    .hint{font-size:10pt;margin:2mm 0 0}
+    @media screen{body{background:#ddd}.sheet{background:#fff;margin:10px auto;box-shadow:0 1px 4px rgba(0,0,0,.2)}.bar{text-align:center;padding:10px}}
+    @media print{.bar{display:none}}
+  </style></head>
+  <body>
+    <div class="bar"><button type="button" onclick="print()">Print</button> <a href="/admin/qr">Back</a></div>
+    {tables.map((t) => (
+      <section class="sheet">
+        <p class="v">{venue.name}</p>
+        <Fragment set:html={qrSvg(`${base}/t/${t.short_code}`, `QR code for ${t.label || venue.name}`)} />
+        <p class="hint">მენიუ · Menu · Меню</p>
+        {t.label && <p class="t">{t.label}</p>}
+        <p class="u">{base.replace(/^https?:\/\//, '')}/t/{t.short_code}</p>
+      </section>
+    ))}
+  </body></html>
+) : (
+  <Admin title="QR codes" nav="qr">
+    <a slot="top" class="btn small" href="/admin/qr?print">Print A6 sheets</a>
+    <p class="small muted">Each code opens the menu and counts a scan for that table (no personal data). Scans in the last 30 days are shown under each code.</p>
+    <div class="qr-grid">
+      {tables.map((t) => (
+        <div class="qr-card">
+          <Fragment set:html={qrSvg(`${base}/t/${t.short_code}`, `QR code for ${t.label || 'the whole venue'}`)} />
+          {t.label ? (
+            <form method="post" class="row" style="flex-wrap:nowrap">
+              <input type="hidden" name="act" value="rename" /><input type="hidden" name="id" value={t.id} />
+              <input name="label" value={t.label} aria-label="Table name" style="min-height:36px" />
+              <button class="icon-btn" aria-label="Save name">✓</button>
+            </form>
+          ) : <p><b>Whole venue</b></p>}
+          <p class="small muted"><a href={`/t/${t.short_code}`}>/t/{t.short_code}</a> · {scanBy.get(t.id) ?? 0} scans</p>
+          {t.label && <form method="post"><input type="hidden" name="act" value="delete" /><input type="hidden" name="id" value={t.id} /><button class="btn small danger">Delete</button></form>}
+        </div>
+      ))}
+    </div>
+    <form method="post" class="card" style="margin-top:12px">
+      <h2>Add table codes</h2>
+      <input type="hidden" name="act" value="add" />
+      <div class="row"><div class="grow"><label for="prefix">Name</label><input id="prefix" name="prefix" value="Table" /></div><div style="width:110px"><label for="count">How many</label><input id="count" name="count" type="number" min="1" max="50" value="5" /></div></div>
+      <p><button class="btn" type="submit">Add</button></p>
+    </form>
+  </Admin>
+)}

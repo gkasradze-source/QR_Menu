@@ -1,0 +1,61 @@
+import { defineMiddleware } from 'astro:middleware';
+import { SESSION_COOKIE, readSession } from './lib/auth/session';
+import { guestCacheKey, serveCached } from './lib/http/cache';
+
+const RESERVED = new Set(['admin', 'api', 'media', 't', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
+const SECURITY: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+};
+
+function secure(res: Response, admin: boolean): Response {
+  const r = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY)) r.headers.set(k, v);
+  if (admin) { r.headers.set('Cache-Control', 'no-store'); r.headers.set('X-Robots-Tag', 'noindex'); }
+  if (!r.headers.get('Content-Type')?.includes('charset') && r.headers.get('Content-Type')?.startsWith('text/html')) r.headers.set('Content-Type', 'text/html; charset=utf-8');
+  return r;
+}
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { request, url, locals, cookies } = context;
+  const path = url.pathname;
+  const first = path.split('/')[1] ?? '';
+  const isAdmin = first === 'admin' || path.startsWith('/api/admin');
+  const env = locals.runtime.env;
+
+  if (isAdmin) {
+    // Writes must come from our own pages (cookies alone are not proof of intent).
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      const origin = request.headers.get('Origin');
+      if (origin !== url.origin) return secure(new Response('Bad origin', { status: 403 }), true);
+    }
+    const open = path === '/admin/login';
+    if (!open) {
+      const s = await readSession(env.DB, cookies.get(SESSION_COOKIE)?.value);
+      const m = s
+        ? await env.DB.prepare(
+          `SELECT m.venue_id, m.role FROM memberships m WHERE m.user_id = ?
+           ORDER BY CASE WHEN m.venue_id = ? THEN 0 ELSE 1 END, m.created_at LIMIT 1`,
+        ).bind(s.user_id, s.venue_id ?? '').first<{ venue_id: string; role: 'owner' | 'editor' }>()
+        : null;
+      if (!s || !m) {
+        if (path.startsWith('/api/')) return secure(Response.json({ error: 'signed_out' }, { status: 401 }), true);
+        return secure(context.redirect('/admin/login?next=' + encodeURIComponent(path + url.search)), true);
+      }
+      locals.user = { id: s.user_id, email: s.email, name: s.name };
+      locals.venueId = m.venue_id;
+      locals.role = m.role;
+    }
+    return secure(await next(), true);
+  }
+
+  // Guest menu pages: edge-cached per language and theme, purged on publish.
+  if (request.method === 'GET' && first && !RESERVED.has(first) && /^\/[a-z0-9-]+\/?$/.test(path)) {
+    const key = guestCacheKey(url, request.headers.get('accept-language'));
+    const res = await serveCached(key, locals.runtime.ctx, () => next());
+    return secure(res, false);
+  }
+  return secure(await next(), false);
+});

@@ -1,0 +1,21 @@
+/* C · Sticky compass: square tiles, sticky section switcher, "Now showing" bar with progress, double rules. */
+:root{--font:"Noto Sans";--fg:#121614;--muted:#56605b;--line:#dfe3e0;--surface:#f2f4f3;--title-weight:700;--name-weight:600;--radius:10px;--tile-radius:10px}
+.tiles{grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{aspect-ratio:1;min-height:0;padding:10px}
+.tile-name{font-size:15px}
+.tile-n{font-size:12px}
+.sub-head{border-bottom:3px double var(--fg);padding-bottom:6px;margin-bottom:0}
+.list-bar{box-shadow:0 1px 0 var(--line)}
+.sec-switch{display:flex;padding-bottom:6px}
+.sec-chip{min-height:34px;font-size:14px;font-weight:600;border-radius:8px}
+.chips{display:none}
+.now{display:flex;align-items:baseline;gap:8px;min-height:36px;padding:6px 0 4px;color:var(--fg);text-decoration:none;font-size:15px;border-top:1px solid var(--line)}
+.now-label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+:lang(ka) .now-label{text-transform:none;letter-spacing:0}
+.now-name{font-weight:700;color:var(--accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progress{display:block;height:3px;margin:0 calc(var(--pad) * -1);background:var(--line)}
+.progress span{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
+.list-title{border-bottom:3px double var(--fg);padding-bottom:8px}
+.group-title{border-bottom:3px double var(--fg);padding:16px 0 6px;font-size:20px}
+.subgroup-title{color:var(--accent-text)}
+@media (min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}}

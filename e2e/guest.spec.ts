@@ -1,0 +1,108 @@
+import { expect, test } from '@playwright/test';
+
+const MENU = '/erdinger-batumi';
+
+test.describe('guest menu', () => {
+  test('opens on sections, a dish and its price in two taps', async ({ page }) => {
+    await page.goto(MENU);
+    await expect(page.getByRole('heading', { level: 1, name: 'Erdinger Batumi' })).toBeVisible();
+    await expect(page.locator('.tile')).toHaveCount(5);
+    // tap 1: a section tile shows its subcategories; tap 2: the subcategory list
+    await page.locator('.tile', { hasText: 'Dishes' }).click();
+    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    const row = page.locator('.view:not([hidden]) .item', { hasText: 'City style Khinkali' });
+    await expect(row).toBeInViewport();
+    await expect(row.locator('.item-price')).toHaveText('1.90 ₾');
+  });
+
+  test('variants show labelled prices', async ({ page }) => {
+    await page.goto(MENU + '#/s/' );
+    await page.locator('.tile', { hasText: 'Beverages' }).click();
+    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Vodka' }).click();
+    const row = page.locator('.view:not([hidden]) .item', { hasText: 'Mont Blanc' });
+    await expect(row.locator('.v')).toHaveCount(2);
+    await expect(row.locator('.v').nth(0)).toContainText('250 ml');
+    await expect(row.locator('.v').nth(0)).toContainText('95');
+    await expect(row.locator('.v').nth(1)).toContainText('Glass 30 ml');
+  });
+
+  test('search finds dishes across scripts and transliterations', async ({ page }) => {
+    await page.goto(MENU);
+    await page.locator('#q').fill('hinkali');
+    await expect(page.locator('#results .item')).toHaveCount(3);
+    await page.locator('#q').fill('ხინკალი');
+    await expect(page.locator('#results .item')).toHaveCount(3);
+    await page.locator('#q').fill('хачапури');
+    await expect(page.locator('#results .item').first()).toContainText('Khachapuri');
+    await page.locator('#q').fill('zzzz');
+    await expect(page.locator('#results')).toContainText('Nothing found');
+  });
+
+  test('dish sheet opens, the back gesture closes it and keeps the scroll position', async ({ page }) => {
+    await page.goto(MENU);
+    await page.locator('.tile', { hasText: 'Dishes' }).click();
+    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'BBQ' }).click();
+    const y = await page.evaluate(() => scrollY);
+    expect(y).toBeGreaterThan(500);
+    await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Grilled Veal' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator('.sheet-title')).toHaveText('Grilled Veal');
+    await expect(sheet.locator('.sheet-prices')).toContainText('35');
+    await page.goBack();
+    await expect(sheet).toBeHidden();
+    expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThan(5);
+    // the close button agrees with history: no stale entry left behind
+    await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Grilled Veal' }).click();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+    expect(page.url()).not.toContain('/i/');
+  });
+
+  test('language switch rewrites the page in place, keeps scroll and the open sheet, and is remembered', async ({ page }) => {
+    await page.goto(MENU);
+    await page.locator('.tile', { hasText: 'Dishes' }).click();
+    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Soups' }).click();
+    const rowTop = async (name: string) => (await page.locator('.view:not([hidden]) .item', { hasText: name }).boundingBox())!.y;
+    const before = await rowTop('Tatariakhli');
+    await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Tatariakhli' }).click();
+    await expect(page.locator('#sheet .sheet-title')).toHaveText('Tatariakhli');
+    await page.locator('#lang-btn').click();
+    await page.getByRole('button', { name: 'Русский' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('#sheet')).toBeVisible();
+    await expect(page.locator('#sheet .sheet-title')).toHaveText('Татариахли');
+    await page.goBack();
+    await expect(page.locator('#sheet')).toBeHidden();
+    // the row the guest was looking at stays where it was on screen
+    expect(Math.abs((await rowTop('Татариахли')) - before)).toBeLessThan(5);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('#lang-short')).toHaveText('RU');
+  });
+
+  test('an explicit ?lang= wins over the phone language', async ({ page }) => {
+    await page.goto(MENU + '?lang=ka');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ka');
+    await expect(page.locator('.tile').first()).toContainText('კერძები');
+  });
+
+  test('all three themes render the same menu', async ({ page }) => {
+    for (const theme of ['typeset', 'night', 'compass']) {
+      await page.goto(`${MENU}?theme=${theme}`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('.tile')).toHaveCount(5);
+    }
+  });
+
+  test('info sheet shows hours, address and phone', async ({ page }) => {
+    await page.goto(MENU);
+    await page.getByRole('button', { name: 'Info' }).click();
+    const info = page.locator('#info');
+    await expect(info).toBeVisible();
+    await expect(info).toContainText('10:00');
+    await expect(info.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:599414669');
+    await page.goBack();
+    await expect(info).toBeHidden();
+  });
+});

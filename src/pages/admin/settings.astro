@@ -1,0 +1,50 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { audit, getVenue } from '../../lib/db/admin';
+import { LANGS } from '../../lib/db/menu';
+
+const { db, venueId, userId, role } = ctx(Astro.locals);
+const venue = await getVenue(db, venueId);
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const s = (k: string, max = 300) => String(f.get(k) ?? '').trim().slice(0, max);
+  const lang = s('defaultLang');
+  const mapUrl = s('mapUrl', 500);
+  if (mapUrl && !/^https:\/\//.test(mapUrl)) error = 'The map link must start with https://';
+  if (!s('name')) error = 'The venue needs a name.';
+  if (!error) {
+    const info = { hours: s('hours', 500), address: s('address'), phone: s('phone', 40), wifi: s('wifi', 60), wifiPassword: s('wifiPassword', 60), mapUrl };
+    await db.batch([
+      db.prepare('UPDATE venues SET name = ?, price_note = ?, default_lang = ?, info_json = ? WHERE id = ?')
+        .bind(s('name', 80), s('priceNote'), (LANGS as readonly string[]).includes(lang) && role === 'owner' ? lang : venue.defaultLang, JSON.stringify(info), venueId),
+      audit(db, venueId, userId, 'venue.settings', 'venue', venueId, { name: s('name', 80) }),
+    ]);
+    await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect('/admin/settings?saved=1', 303);
+  }
+}
+const i = venue.info;
+---
+<Admin title="Settings" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved.</p>}
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  <form method="post" class="card">
+    <label for="name">Venue name</label><input id="name" name="name" value={venue.name} required />
+    <label for="priceNote">Price note (menu footer)</label><input id="priceNote" name="priceNote" value={venue.priceNote} />
+    <label for="defaultLang">Main language of the menu</label>
+    <select id="defaultLang" name="defaultLang" disabled={role !== 'owner'}>
+      <option value="ka" selected={venue.defaultLang === 'ka'}>Georgian</option><option value="en" selected={venue.defaultLang === 'en'}>English</option><option value="ru" selected={venue.defaultLang === 'ru'}>Russian</option>
+    </select>
+    <p class="small muted">Names in this language come from the POS. Guests in other languages see this language until a translation is reviewed.</p>
+    <h2 style="margin-top:18px">Info sheet</h2>
+    <label for="hours">Opening hours</label><textarea id="hours" name="hours">{i.hours ?? ''}</textarea>
+    <label for="address">Address</label><input id="address" name="address" value={i.address ?? ''} />
+    <label for="mapUrl">Map link</label><input id="mapUrl" name="mapUrl" type="url" value={i.mapUrl ?? ''} placeholder="https://maps.google.com/…" />
+    <label for="phone">Phone</label><input id="phone" name="phone" type="tel" value={i.phone ?? ''} />
+    <label for="wifi">Wi-Fi name</label><input id="wifi" name="wifi" value={i.wifi ?? ''} />
+    <label for="wifiPassword">Wi-Fi password</label><input id="wifiPassword" name="wifiPassword" value={i.wifiPassword ?? ''} />
+    <p><button class="btn block" type="submit">Save</button></p>
+  </form>
+</Admin>

@@ -1,0 +1,13 @@
+Article;Product;Group;Subgroup;Portion;Sale price;Notes
+K-101;ხინკალი ქალაქური;Dishes;Khinkali;;1,90;
+K-102;ხინკალი მთიულური;Dishes;Khinkali;;1,90;
+K-103;ხინკალი ყველით;Dishes;Khinkali;;1,70;
+P-201;აჭარული ხაჭაპური;Dishes;Traditional pastries;;22;
+P-202;იმერული ხაჭაპური;Dishes;Traditional pastries;;20 ₾;
+V-301;Mont Blanc;Beverages;Vodka;bottle;95;
+V-301;Mont Blanc;Beverages;Vodka;glass;19;
+V-302;Onegin;Beverages;Vodka;bottle;GEL 80;
+V-302;Onegin;Beverages;Vodka;glass;16;
+B-401;Erdinger Dunkel;Beverages;Draught Beer;0.3 L;9;
+B-401;Erdinger Dunkel;Beverages;Draught Beer;0.5 L;11;
+B-401;Erdinger Dunkel;Beverages;Draught Beer;1 L;22;

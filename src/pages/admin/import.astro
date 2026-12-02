@@ -1,0 +1,207 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx } from '../../lib/http/admin';
+import { safeJson } from '../../lib/db/menu';
+import imageJs from '../../scripts/admin-image.js?raw';
+
+const { db, venueId } = ctx(Astro.locals);
+const runs = (await db.prepare(`SELECT id, kind, status, file_name, summary_json, created_at, applied_at FROM sync_runs WHERE venue_id = ? AND status != 'previewed' ORDER BY created_at DESC LIMIT 12`).bind(venueId)
+  .all<{ id: string; kind: string; status: string; file_name: string | null; summary_json: string; created_at: string; applied_at: string | null }>()).results;
+const snaps = (await db.prepare('SELECT id, item_count, is_current, sync_run_id, created_at FROM snapshots WHERE venue_id = ? ORDER BY created_at DESC LIMIT 12').bind(venueId)
+  .all<{ id: string; item_count: number; is_current: number; sync_run_id: string | null; created_at: string }>()).results;
+const when = (iso: string) => new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); return [o.added && `${o.added} added`, o.changed && `${o.changed} changed`, o.archived && `${o.archived} archived`, o.restored && `${o.restored} restored`].filter(Boolean).join(', ') || 'no changes'; };
+---
+<Admin title="Import from POS" nav="import">
+  <section class="card" id="step-file" aria-labelledby="h-file">
+    <h2 id="h-file">1. Choose the export file</h2>
+    <p class="small muted">Export the menu from your POS as .xlsx or .csv. Nothing changes on the menu until you check the preview and tap Apply.</p>
+    <label for="file">Export file</label>
+    <input id="file" type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+    <p class="small" id="file-status" role="status"></p>
+  </section>
+
+  <section class="card" id="step-map" hidden aria-labelledby="h-map">
+    <h2 id="h-map">2. Match the columns</h2>
+    <p class="small muted" id="map-note"></p>
+    <div id="map-fields"></div>
+    <label for="map-lang">Language of the names in this file</label>
+    <select id="map-lang"><option value="ka">Georgian</option><option value="en">English</option><option value="ru">Russian</option></select>
+    <label for="map-pos">Name for this export format</label>
+    <input id="map-pos" maxlength="60" />
+    <details style="margin-top:12px"><summary class="small">First rows of the file</summary><div class="scroll-x" id="map-sample"></div></details>
+    <p><button class="btn block" type="button" id="btn-preview">Preview changes</button></p>
+  </section>
+
+  <section class="card" id="step-preview" hidden aria-labelledby="h-preview">
+    <h2 id="h-preview">3. Check the changes</h2>
+    <div id="preview"></div>
+    <div class="sticky-actions"><button class="btn block" type="button" id="btn-apply" disabled>Apply to the menu</button></div>
+  </section>
+
+  <section class="card" id="step-done" hidden aria-labelledby="h-done">
+    <h2 id="h-done">Done</h2>
+    <div id="done"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-hist">
+    <h2 id="h-hist">Menu versions</h2>
+    <p class="small muted">Every import saves a copy of the menu. Rolling back restores names, prices and availability from that copy; photos, translations and descriptions stay as they are.</p>
+    <ul class="diff-list" id="snapshots">
+      {snaps.map((s) => (
+        <li class="row">
+          <span class="grow">{when(s.created_at)} · {s.item_count} items {s.sync_run_id ? '' : '(before the first import)'}</span>
+          {s.is_current ? <span class="pill ok">current</span> : <button class="btn small secondary" type="button" data-rollback={s.id}>Roll back</button>}
+        </li>
+      ))}
+      {snaps.length === 0 && <li class="muted small">No versions yet. The first import saves the current menu first.</li>}
+    </ul>
+    {runs.length > 0 && (
+      <details style="margin-top:10px"><summary class="small">Import log</summary>
+        <ul class="diff-list small">
+          {runs.map((r) => <li>{when(r.applied_at ?? r.created_at)} · {r.kind === 'rollback' ? 'Rollback' : (r.file_name || 'Import')} · <span class:list={['pill', { ok: r.status === 'applied', bad: r.status === 'failed' }]}>{r.status}</span> {sum(r.summary_json)}</li>)}
+        </ul>
+      </details>
+    )}
+  </section>
+  <script is:inline set:html={imageJs}></script>
+</Admin>
+
+<script>
+  import { xlsxToRows } from '../../lib/xlsx';
+  import { toCsv } from '../../lib/csv';
+
+  type Issue = { level: string; code: string; message: string; rows?: number[] };
+  type Preview = {
+    runId: string; rows: number; items: number; stableIds: boolean; errors: Issue[]; warnings: Issue[]; ackRequired: string[]; photoUrls: number;
+    diff: {
+      added: { name: string; categoryPath: string[]; prices: { label: string; minor: number }[] }[];
+      changed: { name: string; renamedFrom?: string; movedTo?: string[]; prices: { label: string; from: number | null; to: number | null }[]; restored: boolean }[];
+      unchanged: number; missing: { name: string; missesAfter: number; willArchive: boolean }[]; photosKept: number;
+    };
+  };
+  const FIELD_LABELS: Record<string, string> = { name: 'Dish name', category: 'Category', subcategory: 'Subcategory', price: 'Price', sizeLabel: 'Size or portion', posId: 'POS ID (article / code)', description: 'Description', photoUrl: 'Photo URL' };
+  const $ = <T = HTMLElement,>(id: string) => document.getElementById(id) as unknown as T;
+  const money = (m: number | null) => (m === null ? '—' : (m / 100).toFixed(m % 100 ? 2 : 0) + ' ₾');
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  let csv = '', fileName = '', header: string[] = [], runId = '', ackRequired: string[] = [];
+
+  async function post<T>(url: string, body: unknown): Promise<T> {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = (await r.json().catch(() => ({ error: 'bad_response' }))) as { error?: string };
+    if (!r.ok) throw Object.assign(new Error(j.error || 'failed'), { data: j });
+    return j as T;
+  }
+  const ERR: Record<string, string> = { map_name_and_price: 'Choose at least the dish name and price columns.', empty_file: 'The file has no rows.', file_too_large: 'The file is over 5 MB.', not_xlsx: 'This is not an .xlsx file. Try saving it again as .xlsx or .csv.', needs_ack: 'Tick the warnings first.', has_errors: 'Fix the errors in the file first.' };
+
+  $('file').addEventListener('change', async () => {
+    const input = $<HTMLInputElement>('file');
+    const f = input.files?.[0];
+    if (!f) return;
+    fileName = f.name;
+    $('file-status').textContent = 'Reading ' + f.name + '…';
+    ['step-map', 'step-preview', 'step-done'].forEach((s) => ($(s).hidden = true));
+    try {
+      if (/\.xlsx$/i.test(f.name)) {
+        const rows = xlsxToRows(new Uint8Array(await f.arrayBuffer()), (x) => new DOMParser().parseFromString(x, 'application/xml'));
+        csv = toCsv(rows);
+      } else {
+        csv = await f.text();
+      }
+      const r = await post<{ header: string[]; sample: string[][]; rows: number; columns: Record<string, string>; lang: string; posName: string; profileMatched: boolean; fields: string[] }>('/api/admin/import/preview', { csv, fileName });
+      header = r.header;
+      $('file-status').textContent = `${r.rows} rows found.`;
+      $('map-note').textContent = r.profileMatched ? `This looks like your “${r.posName}” export, so the columns are filled in from last time. Check them and continue.` : 'Tell us which column holds what. This is saved, so next time it is filled in for you.';
+      $('map-fields').innerHTML = r.fields.map((fl) => `<label for="col-${fl}">${FIELD_LABELS[fl]}${fl === 'name' || fl === 'price' ? ' *' : ''}</label><select id="col-${fl}" data-field="${fl}"><option value="">—</option>${header.map((h) => `<option${r.columns[fl] === h ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select>`).join('');
+      $<HTMLSelectElement>('map-lang').value = r.lang;
+      $<HTMLInputElement>('map-pos').value = r.posName;
+      $('map-sample').innerHTML = `<table><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${r.sample.map((row) => `<tr>${header.map((_, i) => `<td>${esc(row[i] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      $('step-map').hidden = false;
+      $('step-map').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      $('file-status').textContent = ERR[(e as Error).message] ?? 'Could not read the file: ' + (e as Error).message;
+    }
+  });
+
+  $('btn-preview').addEventListener('click', async () => {
+    const columns: Record<string, string> = {};
+    (Array.from(document.querySelectorAll('#map-fields select')) as unknown as HTMLSelectElement[]).forEach((s) => { if (s.value) columns[s.dataset.field!] = s.value; });
+    const btn = $<HTMLButtonElement>('btn-preview');
+    btn.disabled = true; btn.textContent = 'Checking…';
+    try {
+      const p = await post<Preview>('/api/admin/import/preview', { csv, fileName, columns, lang: $<HTMLSelectElement>('map-lang').value, posName: $<HTMLInputElement>('map-pos').value });
+      runId = p.runId; ackRequired = p.ackRequired;
+      renderPreview(p);
+      $('step-preview').hidden = false;
+      $('step-preview').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      alertIn('map-note', ERR[(e as Error).message] ?? (e as Error).message);
+    } finally { btn.disabled = false; btn.textContent = 'Preview changes'; }
+  });
+
+  function alertIn(id: string, msg: string) { const el = $(id); el.textContent = msg; el.classList.add('notice', 'bad'); }
+
+  function renderPreview(p: Preview) {
+    const d = p.diff;
+    const archiving = d.missing.filter((m) => m.willArchive);
+    const firstMiss = d.missing.filter((m) => !m.willArchive);
+    const list = (title: string, items: string[], open = false) => items.length ? `<details${open ? ' open' : ''}><summary><b>${title}</b></summary><ul class="diff-list">${items.join('')}</ul></details>` : '';
+    let html = `<p>${p.items} items from ${p.rows} rows. <b>${d.added.length}</b> new, <b>${d.changed.length}</b> changed, ${d.unchanged} unchanged, <b>${d.missing.length}</b> not in the file. ${d.photosKept} photos are kept.</p>`;
+    if (p.errors.length) {
+      html += `<div class="notice bad" role="alert"><b>Fix these in the file, then upload it again:</b><ul>${p.errors.map((e) => `<li>${esc(e.message)}</li>`).join('')}</ul></div>`;
+    }
+    if (p.warnings.length) {
+      html += `<div class="notice warn"><b>Check before applying:</b>${p.warnings.map((w) => `<label class="check" style="font-weight:400"><input type="checkbox" class="ack" value="${w.code}"> ${esc(w.message)}</label>`).join('')}</div>`;
+    }
+    html += list('New', d.added.map((a) => `<li>${esc(a.name)} <span class="small muted">${esc(a.categoryPath.join(' › '))} · ${a.prices.map((x) => (x.label ? esc(x.label) + ' ' : '') + money(x.minor)).join(' · ')}</span></li>`), true);
+    html += list('Changed', d.changed.map((c) => `<li>${esc(c.name)}${c.renamedFrom ? ` <span class="small muted">renamed from ${esc(c.renamedFrom)}</span>` : ''}${c.restored ? ' <span class="pill ok">back on the menu</span>' : ''}${c.movedTo ? ` <span class="small muted">moved to ${esc(c.movedTo.join(' › '))}</span>` : ''}<br>${c.prices.map((x) => `<span class="small">${x.label ? esc(x.label) + ': ' : ''}<span class="from">${money(x.from)}</span> → <b>${money(x.to)}</b></span>`).join(' · ')}</li>`), true);
+    html += list(`Will be archived (missing twice in a row): ${archiving.length}`, archiving.map((m) => `<li>${esc(m.name)}</li>`), true);
+    html += list(`Missing from this file (kept for now, archived if missing next time too): ${firstMiss.length}`, firstMiss.map((m) => `<li>${esc(m.name)}</li>`));
+    if (p.photoUrls) html += `<p class="small muted">${p.photoUrls} rows have a photo URL. After applying you can fetch the photos for dishes that have none.</p>`;
+    $('preview').innerHTML = html;
+    const update = () => {
+      const acked = [...(Array.from(document.querySelectorAll('.ack:checked')) as unknown as HTMLInputElement[])].map((x) => x.value);
+      $<HTMLButtonElement>('btn-apply').disabled = p.errors.length > 0 || !ackRequired.every((c) => acked.includes(c));
+    };
+    document.querySelectorAll('.ack').forEach((x) => x.addEventListener('change', update));
+    update();
+  }
+
+  $('btn-apply').addEventListener('click', async () => {
+    const btn = $<HTMLButtonElement>('btn-apply');
+    btn.disabled = true; btn.textContent = 'Applying…';
+    const acknowledged = [...(Array.from(document.querySelectorAll('.ack:checked')) as unknown as HTMLInputElement[])].map((x) => x.value);
+    try {
+      const r = await post<{ added: number; changed: number; archived: number; photosKept: number; photoTasks: { itemId: string; name: string; url: string }[] }>('/api/admin/import/apply', { runId, acknowledged });
+      $('step-preview').hidden = true;
+      $('done').innerHTML = `<p class="notice ok" role="status">The menu is updated: ${r.added} new, ${r.changed} changed, ${r.archived} archived. ${r.photosKept} photos kept. Guests see it now.</p>` +
+        (r.photoTasks.length ? `<p>${r.photoTasks.length} dishes have a photo URL in the file but no photo yet.</p><button class="btn secondary" type="button" id="btn-photos">Fetch ${r.photoTasks.length} photos</button><p class="small" id="photo-progress"></p>` : '') +
+        `<p><a href="/admin/import">Import another file</a> · <a href="/admin">Back to the menu</a></p>`;
+      $('step-done').hidden = false;
+      const pb = document.getElementById('btn-photos');
+      if (pb) pb.addEventListener('click', async () => {
+        pb.setAttribute('disabled', '');
+        let ok = 0, failed = 0;
+        for (const t of r.photoTasks) {
+          $('photo-progress').textContent = `${ok + failed + 1} of ${r.photoTasks.length}: ${t.name}`;
+          try { const qm = (window as unknown as { qmImage: { fromUrl(u: string): Promise<Blob>; uploadItemPhoto(i: string, b: Blob): Promise<unknown> } }).qmImage; await qm.uploadItemPhoto(t.itemId, await qm.fromUrl(t.url)); ok++; } catch { failed++; }
+        }
+        $('photo-progress').textContent = `${ok} photos added${failed ? `, ${failed} could not be fetched` : ''}.`;
+      });
+    } catch (e) {
+      const data = (e as Error & { data?: { errors?: Issue[] } }).data;
+      alertIn('preview', (ERR[(e as Error).message] ?? (e as Error).message) + (data?.errors?.length ? ' ' + data.errors.map((x) => x.message).join(' ') : ''));
+      btn.disabled = false; btn.textContent = 'Apply to the menu';
+    }
+  });
+
+  (Array.from(document.querySelectorAll('[data-rollback]')) as unknown as HTMLButtonElement[]).forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to roll back'; b.classList.add('danger'); return; }
+    b.disabled = true; b.textContent = 'Rolling back…';
+    try {
+      const r = await post<{ restored: number; archived: number }>('/api/admin/import/rollback', { snapshotId: b.dataset.rollback });
+      b.textContent = `Restored ${r.restored} items`;
+      setTimeout(() => location.reload(), 800);
+    } catch (e) { b.textContent = 'Failed: ' + (e as Error).message; }
+  }));
+</script>

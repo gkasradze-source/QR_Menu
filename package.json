@@ -1,0 +1,36 @@
+{
+  "name": "qrmenu",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler dev",
+    "check": "astro check && tsc --noEmit -p tests/tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:seed:local": "node scripts/build-seed.mjs && wrangler d1 execute DB --local --file=seed/seed.sql",
+    "e2e:server": "npm run build && npm run db:migrate:local && npm run db:seed:local && wrangler dev --port 8787 --ip 127.0.0.1"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "12.6.13",
+    "astro": "5.18.2",
+    "fflate": "0.8.2",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@cloudflare/workers-types": "5.20261201.1",
+    "@fontsource-variable/inter-tight": "5.3.0",
+    "@fontsource-variable/manrope": "5.3.0",
+    "@fontsource-variable/noto-sans": "5.3.0",
+    "@fontsource-variable/noto-sans-georgian": "5.3.0",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7",
+    "wrangler": "4.170.0"
+  }
+}

@@ -1,0 +1,144 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { ctx, published } from '../../../lib/http/admin';
+import { categoryPath, loadAdminMenu, saveItem, type ItemEdit } from '../../../lib/db/admin';
+import { LANGS, TAGS, type Lang, type Tag } from '../../../lib/db/menu';
+import { TAG_LABELS } from '../../../lib/i18n';
+import { formatMinor, parsePrice } from '../../../lib/money';
+import imageJs from '../../../scripts/admin-image.js?raw';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+const id = Astro.params.id ?? '';
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const get = (k: string) => String(f.get(k) ?? '');
+  const priceOverrides: Record<string, number | null> = {};
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith('price:')) continue;
+    const raw = String(v).trim();
+    if (!raw) { priceOverrides[k.slice(6)] = null; continue; }
+    const p = parsePrice(raw);
+    if (!p.ok) { error = `“${raw}” is not a price. Use a number like 12 or 12.50.`; break; }
+    priceOverrides[k.slice(6)] = p.minor;
+  }
+  if (!error) {
+    const edit: ItemEdit = {
+      nameOverride: get('name'),
+      names: Object.fromEntries(LANGS.map((l) => [l, get(`name:${l}`)])) as Record<Lang, string>,
+      description: Object.fromEntries(LANGS.map((l) => [l, get(`desc:${l}`)])) as Record<Lang, string>,
+      priceOverrides, tags: f.getAll('tag').map(String).filter((t): t is Tag => (TAGS as readonly string[]).includes(t)),
+      availability: (['pos', 'soldout', 'available'].includes(get('availability')) ? get('availability') : 'pos') as ItemEdit['availability'],
+      visible: f.get('visible') === 'on',
+    };
+    await saveItem(db, venueId, userId, id, edit);
+    await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect(`/admin/item/${id}?saved=1`, 303);
+  }
+}
+const menu = await loadAdminMenu(db, venueId);
+const item = menu.items.find((i) => i.id === id);
+if (!item) return new Response('Not found', { status: 404 });
+const src = menu.venue.defaultLang;
+const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
+const others = LANGS.filter((l) => l !== src);
+const fromPos = item.source === 'pos';
+const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the source text changed'], missing: ['bad', 'Missing'], source: ['', ''] } as const;
+---
+<Admin title={item.name} back={`/admin#i-${item.id}`} nav="menu">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  <p class="small muted">{categoryPath(menu, item.categoryId).join(' › ')}{item.posId && <> · POS ID <code>{item.posId}</code></>}</p>
+
+  <section class="card" aria-labelledby="h-photo">
+    <h2 id="h-photo">Photo</h2>
+    <div class="photo-box">
+      <img id="photo" src={item.photoKey ? `/media/p/${item.photoKey}-400.webp` : 'data:,'} alt="" hidden={!item.photoKey} />
+      <div class="grow">
+        <label class="btn secondary" for="photo-file" style="margin:0">{item.photoKey ? 'Replace photo' : 'Add photo'}</label>
+        <input id="photo-file" type="file" accept="image/*" class="sr-only" data-item={item.id} />
+        {item.photoKey && <button type="button" class="btn small danger" id="photo-remove" data-item={item.id} style="margin-left:6px">Remove</button>}
+        <p class="small muted" id="photo-status">Resized on your phone to 400 and 800 px before upload. Imports never replace it.</p>
+      </div>
+    </div>
+  </section>
+
+  <form method="post">
+    <section class="card" aria-labelledby="h-text">
+      <h2 id="h-text">Name and description</h2>
+      <label for="name">Name in {LN[src]} {fromPos && <span class="src-tag">{item.nameOverridden ? '· overridden' : '· from POS'}</span>}</label>
+      <input id="name" name="name" value={item.name} required />
+      {fromPos && <p class="small muted">The POS sends “{item.posName}”. {item.nameOverridden ? 'Clear this field or type the POS name to follow the POS again.' : 'Changing it here keeps your version after imports.'}</p>}
+      <label for={`desc-${src}`}>Description in {LN[src]}</label>
+      <textarea id={`desc-${src}`} name={`desc:${src}`}>{item.description}</textarea>
+      {others.map((l) => {
+        const t = item.translations[l];
+        const [cls, text] = trState[item.tr[l]];
+        return (
+          <fieldset style="border:0;padding:0;margin:14px 0 0">
+            <legend style="font-weight:700">{LN[l]} {text && <span class={`pill ${cls}`}>{text}</span>}</legend>
+            <label for={`name-${l}`}>Name</label>
+            <input id={`name-${l}`} name={`name:${l}`} value={t?.name ?? ''} lang={l} />
+            <label for={`desc-${l}`}>Description</label>
+            <textarea id={`desc-${l}`} name={`desc:${l}`} lang={l}>{t?.description ?? ''}</textarea>
+          </fieldset>
+        );
+      })}
+      <p class="small muted">Saving marks these translations as reviewed. Guests only see a translation that was reviewed against the current {LN[src]} text; otherwise they see {LN[src]}.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-price">
+      <h2 id="h-price">Prices</h2>
+      <div class="scroll-x"><table>
+        <thead><tr><th>Size</th><th class="num">{fromPos ? 'From POS' : 'Price'}</th><th class="num">Override</th></tr></thead>
+        <tbody>
+          {item.prices.map((p) => (
+            <tr>
+              <td>{p.label || '—'}</td>
+              <td class="num">{formatMinor(p.minor)} ₾</td>
+              <td class="num" style="width:40%"><input aria-label={`Override price ${p.label}`} name={`price:${p.id}`} inputmode="decimal" value={p.overrideMinor !== null ? formatMinor(p.overrideMinor) : ''} placeholder="—" /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      <p class="small muted">Leave Override empty to follow the POS. An override stays until you clear it, even after imports.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-state">
+      <h2 id="h-state">On the menu</h2>
+      <label for="availability">Availability</label>
+      <select id="availability" name="availability">
+        <option value="pos" selected={item.availableOverride === null}>Follow the POS ({item.isAvailable ? 'available' : 'sold out'})</option>
+        <option value="soldout" selected={item.availableOverride === 0}>Sold out</option>
+        <option value="available" selected={item.availableOverride === 1}>Available</option>
+      </select>
+      <label class="check"><input type="checkbox" name="visible" checked={item.visible} /> Show on the menu</label>
+      <fieldset style="border:0;padding:0;margin:8px 0 0">
+        <legend style="font-weight:600;font-size:14px">Tags</legend>
+        {TAGS.map((t) => <label class="check"><input type="checkbox" name="tag" value={t} checked={item.tags.includes(t)} /> {TAG_LABELS[t]?.en}</label>)}
+      </fieldset>
+    </section>
+    <div class="sticky-actions"><button class="btn block" type="submit">Save</button></div>
+  </form>
+<script is:inline set:html={imageJs}></script>
+<script is:inline>
+(function () {
+  var input = document.getElementById('photo-file'), status = document.getElementById('photo-status'), img = document.getElementById('photo');
+  input.addEventListener('change', async function () {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    status.textContent = 'Resizing and uploading…';
+    try {
+      var r = await window.qmImage.uploadItemPhoto(input.getAttribute('data-item'), file);
+      img.src = '/media/p/' + r.key + '-400.webp'; img.hidden = false;
+      status.textContent = 'Photo saved.';
+    } catch (e) { status.textContent = 'Upload failed (' + e.message + '). Try a JPEG or PNG under 20 MB.'; }
+  });
+  var rm = document.getElementById('photo-remove');
+  if (rm) rm.addEventListener('click', async function () {
+    var r = await fetch('/api/admin/photo?item=' + encodeURIComponent(rm.getAttribute('data-item')), { method: 'DELETE' });
+    if (r.ok) { img.hidden = true; rm.remove(); status.textContent = 'Photo removed.'; }
+  });
+})();
+</script>
+</Admin>

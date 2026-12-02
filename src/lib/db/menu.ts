@@ -1,0 +1,132 @@
+import { sourceHash } from '../hash';
+import { labelTexts } from '../i18n';
+import type { Db } from './types';
+
+export const LANGS = ['ka', 'en', 'ru'] as const;
+export type Lang = (typeof LANGS)[number];
+export const TAGS = ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature'] as const;
+export type Tag = (typeof TAGS)[number];
+
+export type ThemeStyle = 'typeset' | 'night' | 'compass';
+export interface VenueTheme { style: ThemeStyle; accent: string; photos: boolean; logoKey?: string }
+export interface VenueInfo { hours?: string; address?: string; phone?: string; wifi?: string; wifiPassword?: string; mapUrl?: string }
+
+export interface VenueRow {
+  id: string; slug: string; name: string; currency: string; default_lang: string;
+  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null;
+}
+
+export function parseTheme(json: string): VenueTheme {
+  const t = safeJson<Partial<VenueTheme>>(json, {});
+  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' ? t.style : 'typeset';
+  return { style, accent: /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? t.accent! : '#0b3d91', photos: t.photos !== false, ...(t.logoKey ? { logoKey: t.logoKey } : {}) };
+}
+export function parseInfo(json: string): VenueInfo { return safeJson<VenueInfo>(json, {}); }
+export function safeJson<T>(s: string | null | undefined, fallback: T): T {
+  try { return s ? (JSON.parse(s) as T) : fallback; } catch { return fallback; }
+}
+
+/** Text per language. Missing or stale languages fall back to the source language. */
+export type Texts = Record<Lang, string>;
+
+export interface PublicPrice { label: Texts; minor: number }
+export interface PublicItem {
+  id: string; name: Texts; description: Texts; prices: PublicPrice[]; tags: Tag[];
+  photo: string | null; soldOut: boolean;
+}
+export interface PublicCategory { id: string; name: Texts; items: PublicItem[]; children: PublicCategory[]; count: number }
+export interface PublicMenu {
+  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo };
+  sections: PublicCategory[];
+  itemCount: number;
+}
+
+interface TrRow { id: string; lang: string; name: string; name_override: string | null; description: string; source_hash: string; reviewed: number }
+
+/**
+ * Builds the guest menu. A translation is served only if a person reviewed it
+ * and it was made from the current source text; otherwise the source shows.
+ */
+export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu | null> {
+  const v = await db.prepare('SELECT * FROM venues WHERE slug = ?').bind(slug).first<VenueRow>();
+  if (!v) return null;
+  const src = (LANGS as readonly string[]).includes(v.default_lang) ? (v.default_lang as Lang) : 'ka';
+  const [cats, catTr, items, itemTr, prices, tags] = await Promise.all([
+    db.prepare('SELECT id, parent_id, position FROM categories WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id).all<{ id: string; parent_id: string | null; position: number }>(),
+    db.prepare('SELECT category_id AS id, lang, name, NULL AS name_override, description, source_hash, reviewed FROM category_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
+    db.prepare(`SELECT id, category_id, is_available, available_override, photo_key, position FROM items
+                 WHERE venue_id = ? AND is_visible = 1 AND is_archived = 0 ORDER BY position`).bind(v.id)
+      .all<{ id: string; category_id: string; is_available: number; available_override: number | null; photo_key: string | null; position: number }>(),
+    db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
+    db.prepare('SELECT item_id, label, price_minor, override_minor FROM item_prices WHERE venue_id = ? ORDER BY position').bind(v.id)
+      .all<{ item_id: string; label: string; price_minor: number; override_minor: number | null }>(),
+    db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(v.id).all<{ item_id: string; tag: Tag }>(),
+  ]);
+
+  const texts = async (rows: TrRow[] | undefined): Promise<{ name: Texts; description: Texts }> => {
+    const by = new Map((rows ?? []).map((r) => [r.lang, r]));
+    const s = by.get(src) ?? rows?.[0];
+    const srcName = s ? (s.name_override || s.name) : '';
+    const srcDesc = s?.description ?? '';
+    const hash = await sourceHash(srcName, srcDesc);
+    const name = {} as Texts; const description = {} as Texts;
+    for (const l of LANGS) {
+      const r = by.get(l);
+      const fresh = l === src || (r && r.reviewed === 1 && r.source_hash === hash);
+      name[l] = fresh && r ? (r.name_override || r.name) : srcName;
+      description[l] = fresh && r && r.description ? r.description : srcDesc;
+    }
+    return { name, description };
+  };
+  const group = <T extends { id: string }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) m.set(r.id, [...(m.get(r.id) ?? []), r]);
+    return m;
+  };
+  const catTexts = group(catTr.results);
+  const itemTexts = group(itemTr.results);
+  const pricesBy = new Map<string, PublicPrice[]>();
+  for (const p of prices.results) {
+    const label = p.label;
+    pricesBy.set(p.item_id, [...(pricesBy.get(p.item_id) ?? []), { label: labelTexts(label), minor: p.override_minor ?? p.price_minor }]);
+  }
+  const tagsBy = new Map<string, Tag[]>();
+  for (const t of tags.results) tagsBy.set(t.item_id, [...(tagsBy.get(t.item_id) ?? []), t.tag]);
+
+  const itemsByCat = new Map<string, PublicItem[]>();
+  for (const i of items.results) {
+    const ps = pricesBy.get(i.id) ?? [];
+    if (!ps.length) continue; // an item with no price is not shown to guests
+    const t = await texts(itemTexts.get(i.id));
+    const avail = i.available_override ?? i.is_available;
+    itemsByCat.set(i.category_id, [...(itemsByCat.get(i.category_id) ?? []), {
+      id: i.id, name: t.name, description: t.description, prices: ps, tags: tagsBy.get(i.id) ?? [],
+      photo: i.photo_key, soldOut: !avail,
+    }]);
+  }
+
+  const nodes = new Map<string, PublicCategory & { parent: string | null; position: number }>();
+  for (const c of cats.results) {
+    const t = await texts(catTexts.get(c.id));
+    nodes.set(c.id, { id: c.id, name: t.name, items: itemsByCat.get(c.id) ?? [], children: [], count: 0, parent: c.parent_id, position: c.position });
+  }
+  const roots: (PublicCategory & { parent: string | null })[] = [];
+  for (const n of nodes.values()) {
+    const p = n.parent ? nodes.get(n.parent) : undefined;
+    if (p) p.children.push(n); else if (!n.parent) roots.push(n);
+  }
+  const count = (c: PublicCategory): number => (c.count = c.items.length + c.children.reduce((s, ch) => s + count(ch), 0));
+  roots.forEach(count);
+  const strip = (c: PublicCategory): PublicCategory => ({ id: c.id, name: c.name, items: c.items, count: c.count, children: c.children.filter((x) => x.count > 0 || x.children.length > 0).map(strip) });
+  // empty sections stay visible (as "coming soon") so the opening screen matches the restaurant's own menu
+  const sections = roots.map(strip);
+  const theme = parseTheme(v.theme_json);
+  return {
+    venue: {
+      id: v.id, slug: v.slug, name: v.name, currency: v.currency, defaultLang: src, priceNote: v.price_note,
+      updatedAt: v.menu_updated_at, theme, info: parseInfo(v.info_json),
+    },
+    sections,
+    itemCount: sections.reduce((s, c) => s + c.count, 0),
+  };
+}

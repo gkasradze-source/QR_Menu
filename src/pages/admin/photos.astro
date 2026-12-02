@@ -1,0 +1,76 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx } from '../../lib/http/admin';
+import { categoryPath, loadAdminMenu } from '../../lib/db/admin';
+import imageJs from '../../scripts/admin-image.js?raw';
+
+const { db, venueId } = ctx(Astro.locals);
+const menu = await loadAdminMenu(db, venueId);
+const items = menu.items.map((i) => ({ id: i.id, posId: i.posId, name: i.name, names: Object.values(i.translations).map((t) => t?.name ?? '').filter(Boolean), where: categoryPath(menu, i.categoryId).slice(-1)[0] ?? '', hasPhoto: !!i.photoKey }));
+const json = JSON.stringify(items).replace(/</g, '\\u003c');
+---
+<Admin title="Photos from a zip" back="/admin/more" nav="more">
+  <section class="card">
+    <p class="small muted">Name each photo after the dish's POS ID (for example <code>1042.jpg</code>) or the dish name (<code>khachapuri adjarian.jpg</code>). We match them, you check the matches, then they are resized on this phone and uploaded.</p>
+    <label for="zip">Zip of photos</label>
+    <input id="zip" type="file" accept=".zip,application/zip" />
+    <p class="small" id="zip-status" role="status"></p>
+  </section>
+  <section class="card" id="matches-card" hidden>
+    <h2 id="matches-title">Matches</h2>
+    <ul class="diff-list" id="matches"></ul>
+    <div class="sticky-actions"><button class="btn block" id="upload" type="button">Upload checked photos</button></div>
+  </section>
+  <script type="application/json" id="items" set:html={json}></script>
+  <script is:inline set:html={imageJs}></script>
+</Admin>
+<script>
+  import { unzipSync } from 'fflate';
+  import { normName } from '../../lib/hash';
+  type It = { id: string; posId: string | null; name: string; names: string[]; where: string; hasPhoto: boolean };
+  const items = JSON.parse(document.getElementById('items')!.textContent!) as It[];
+  const byPos = new Map(items.filter((i) => i.posId).map((i) => [String(i.posId).toLowerCase(), i]));
+  const byName = new Map<string, It>();
+  for (const i of items) for (const n of i.names) byName.set(normName(n), i);
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  let files: { name: string; blob: Blob }[] = [];
+  const status = document.getElementById('zip-status')!;
+  document.getElementById('zip')!.addEventListener('change', async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    status.textContent = 'Opening ' + f.name + '…';
+    try {
+      const entries = unzipSync(new Uint8Array(await f.arrayBuffer()), { filter: (x) => /\.(jpe?g|png|webp)$/i.test(x.name) && !x.name.startsWith('__MACOSX') });
+      files = Object.entries(entries).map(([name, data]) => ({ name, blob: new Blob([data as unknown as BlobPart], { type: /\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg' }) }));
+    } catch { status.textContent = 'That is not a zip file we can open.'; return; }
+    const options = items.map((i) => `<option value="${i.id}">${esc(i.name)} · ${esc(i.where)}</option>`).join('');
+    let matched = 0;
+    document.getElementById('matches')!.innerHTML = files.map((fl, n) => {
+      const base = fl.name.split('/').pop()!.replace(/\.[^.]+$/, '');
+      const hit = byPos.get(base.toLowerCase()) ?? byName.get(normName(base));
+      if (hit) matched++;
+      return `<li class="row"><img src="${URL.createObjectURL(fl.blob)}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px">
+        <span class="grow"><span class="small muted">${esc(base)}</span><br>
+        <select data-n="${n}" aria-label="Dish for ${esc(base)}"><option value="">— not matched —</option>${options.replace(`value="${hit?.id}"`, `value="${hit?.id}" selected`)}</select>
+        ${hit?.hasPhoto ? '<span class="small muted">replaces the current photo</span>' : ''}</span>
+        <input type="checkbox" data-c="${n}" ${hit ? 'checked' : ''} aria-label="Upload ${esc(base)}" style="width:22px;height:22px"></li>`;
+    }).join('');
+    (Array.from(document.querySelectorAll('select[data-n]')) as unknown as HTMLSelectElement[]).forEach((s) => s.addEventListener('change', () => {
+      (document.querySelector(`input[data-c="${s.dataset.n}"]`) as HTMLInputElement).checked = !!s.value;
+    }));
+    status.textContent = `${files.length} photos, ${matched} matched to dishes. Check the matches below.`;
+    document.getElementById('matches-card')!.hidden = false;
+  });
+  document.getElementById('upload')!.addEventListener('click', async () => {
+    const jobs = [...(Array.from(document.querySelectorAll('select[data-n]')) as unknown as HTMLSelectElement[])]
+      .map((s) => ({ n: Number(s.dataset.n), item: s.value, on: (document.querySelector(`input[data-c="${s.dataset.n}"]`) as HTMLInputElement).checked }))
+      .filter((j) => j.on && j.item);
+    let ok = 0, bad = 0;
+    for (const j of jobs) {
+      status.textContent = `Uploading ${ok + bad + 1} of ${jobs.length}…`;
+      try { await (window as unknown as { qmImage: { uploadItemPhoto(i: string, b: Blob): Promise<unknown> } }).qmImage.uploadItemPhoto(j.item, files[j.n]!.blob); ok++; } catch { bad++; }
+    }
+    status.textContent = `${ok} photos uploaded${bad ? `, ${bad} failed` : ''}.`;
+    status.scrollIntoView({ behavior: 'smooth' });
+  });
+</script>

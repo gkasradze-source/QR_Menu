@@ -1,0 +1,5 @@
+{
+  "extends": "astro/tsconfigs/strictest",
+  "include": ["./**/*", "../e2e/**/*"],
+  "compilerOptions": { "types": ["node"], "noPropertyAccessFromIndexSignature": false, "lib": ["ES2022", "DOM"] }
+}

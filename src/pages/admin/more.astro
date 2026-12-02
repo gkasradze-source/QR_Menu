@@ -1,0 +1,16 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx } from '../../lib/http/admin';
+const { role } = ctx(Astro.locals);
+---
+<Admin title="More" nav="more">
+  <nav class="card" aria-label="More">
+    <ul class="diff-list">
+      <li><a href="/admin/settings">Venue settings and info sheet</a></li>
+      <li><a href="/admin/photos">Add photos from a zip</a></li>
+      <li><a href="/admin/bulk">Prices and stock table</a></li>
+      {role === 'owner' && <li><a href="/admin/team">Team</a></li>}
+    </ul>
+  </nav>
+  <form method="post" action="/admin/logout"><button class="btn secondary" type="submit">Sign out {Astro.locals.user?.email}</button></form>
+</Admin>
