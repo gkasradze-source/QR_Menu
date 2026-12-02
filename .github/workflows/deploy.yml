@@ -47,13 +47,14 @@ jobs:
       - run: npm ci
       - name: Create the D1 database and R2 bucket if they don't exist
         run: |
-          id=$(npx wrangler d1 list --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s).find(d=>d.name==='qr-menu');process.stdout.write(r?r.uuid:'')})")
-          if [ -z "$id" ]; then
-            npx wrangler d1 create qr-menu
-            id=$(npx wrangler d1 list --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).find(d=>d.name==='qr-menu').uuid))")
-          fi
+          id=$(node scripts/ensure-d1.mjs)
           sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.jsonc
-          npx wrangler r2 bucket list | grep -q "qr-menu-media" || npx wrangler r2 bucket create qr-menu-media
+          if ! npx wrangler r2 bucket list > r2.txt 2>&1; then
+            cat r2.txt
+            echo "::error::R2 is not enabled on this Cloudflare account. Enable it once in the dashboard (R2 Object Storage, free tier), then re-run this job."
+            exit 1
+          fi
+          grep -q "qr-menu-media" r2.txt || npx wrangler r2 bucket create qr-menu-media --location weur
       - run: npm run build
       - run: npx wrangler d1 migrations apply DB --remote
       - name: Seed Erdinger Batumi on first deploy only (later deploys never overwrite imported data)

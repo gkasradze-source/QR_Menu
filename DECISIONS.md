@@ -62,3 +62,6 @@ Routine technical calls made while building, so they can be reviewed later.
 
 ## Not built (by design, per the brief)
 Spacem and Poster API connections (Poster adapter is a tested stub), ordering, payments, waiter call, guest accounts.
+
+## D1 and R2 placed in Western Europe
+The first deploy created D1 in WNAM (North America) because no location hint was given. `scripts/ensure-d1.mjs` now creates it with `--location weur`, and recreates it only if it exists, is outside Europe and still has no tables. A database with tables is never deleted. The R2 bucket is created with the same hint. If R2 isn't enabled on the account, the job stops with a plain message saying so.
