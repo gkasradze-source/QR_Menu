@@ -87,3 +87,17 @@ jobs:
           npx wrangler deploy | tee deploy.log
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "### Preview: $url/erdinger-batumi" >> "$GITHUB_STEP_SUMMARY"
+      - name: Erdinger dish photos (once; only dishes with no photo, never replaces an owner's photo)
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          q() { npx wrangler d1 execute DB --remote --json --command "$1"; }
+          V="v_$(printf %s erdinger-batumi | sha256sum | cut -c1-12)"
+          done=$(q "SELECT COUNT(*) AS n FROM audit_log WHERE venue_id = '$V' AND action = 'photos.seeded'" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(String(JSON.parse(s)[0].results[0].n)))")
+          if [ "$done" != "0" ]; then echo "Photos already seeded, skipped."; exit 0; fi
+          q "SELECT id FROM items WHERE venue_id = '$V' AND photo_key IS NULL AND is_archived = 0" > no-photo.json
+          npm install --no-save --no-audit --no-fund sharp@0.34.5
+          node scripts/seed-photos.mjs no-photo.json photos-out
+          ls photos-out/p | xargs -P 8 -I{} npx wrangler r2 object put "qr-menu-media/p/{}" --file "photos-out/p/{}" --content-type image/webp --cache-control "public, max-age=31536000, immutable" --remote
+          npx wrangler d1 execute DB --remote --file=photos-out/photos.sql
+          echo "Dish photos added: $(grep -c '^UPDATE' photos-out/photos.sql)" >> "$GITHUB_STEP_SUMMARY"
