@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { ctx, json, published } from '../../../../lib/http/admin';
+import { ctx, json, published, translateLater } from '../../../../lib/http/admin';
 import { applySnapshot, loadState } from '../../../../lib/import/apply';
 import { canApply, validate } from '../../../../lib/import/validate';
 import { normName } from '../../../../lib/hash';
@@ -29,6 +29,7 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
   try {
     const r = await applySnapshot(db, media as unknown as Blobs, { venueId, snapshot, syncRunId: run.id, userId });
     await published(locals, url.origin);
+    translateLater(locals, url.origin);
     // dishes whose file row has a photo URL and that have no photo yet: the browser fetches, resizes and uploads them
     const noPhoto = (await db.prepare(
       `SELECT i.id, i.pos_id, t.name FROM items i JOIN venues v ON v.id = i.venue_id JOIN item_translations t ON t.item_id = i.id AND t.lang = v.default_lang

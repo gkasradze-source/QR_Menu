@@ -1,6 +1,6 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { ctx, published } from '../../../lib/http/admin';
+import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
 import { deleteCategory, saveCategory } from '../../../lib/db/categories';
 import { LANGS, type Lang } from '../../../lib/db/menu';
@@ -26,6 +26,7 @@ if (Astro.request.method === 'POST') {
         parentId: get('parent') || null,
       });
       await published(Astro.locals, Astro.url.origin);
+      translateLater(Astro.locals, Astro.url.origin, { categories: [id] });
       return Astro.redirect(`/admin/category/${id}?saved=1`, 303);
     } catch (e) {
       const m = (e as Error).message;

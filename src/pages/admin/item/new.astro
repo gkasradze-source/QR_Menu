@@ -1,6 +1,6 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { ctx, published } from '../../../lib/http/admin';
+import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, createManualItem, loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
 import { parsePrice } from '../../../lib/money';
 import SizePresets from '../../../components/SizePresets.astro';
@@ -38,6 +38,7 @@ if (Astro.request.method === 'POST') {
     const id = await createManualItem(db, venueId, userId, { categoryId: form.category, name: form.name, description: form.description, prices });
     await learnSizes(db, venueId, prices.map((p) => p.label));
     await published(Astro.locals, Astro.url.origin);
+    translateLater(Astro.locals, Astro.url.origin, { items: [id] });
     return Astro.redirect(`/admin/item/${id}?created=1`, 303);
   }
 }

@@ -1,6 +1,6 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { ctx, published } from '../../../lib/http/admin';
+import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, loadAdminMenu, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
 import SizePresets from '../../../components/SizePresets.astro';
 import { LANGS, TAGS, type Lang, type Tag } from '../../../lib/db/menu';
@@ -61,6 +61,7 @@ if (Astro.request.method === 'POST') {
       const cat = get('category');
       if (cat && cat !== get('category_was')) await moveItem(db, venueId, userId, id, cat);
       await published(Astro.locals, Astro.url.origin);
+      translateLater(Astro.locals, Astro.url.origin, { items: [id] });
       return Astro.redirect(`/admin/item/${id}?saved=1`, 303);
     } catch (e) {
       const m = (e as Error).message;
@@ -80,7 +81,7 @@ const fromPos = item.source === 'pos';
 const catOptions: { id: string; label: string }[] = [];
 const listCats = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { catOptions.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); listCats(c.children, depth + 1); });
 listCats(menu.roots, 0);
-const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the source text changed'], missing: ['bad', 'Missing'], source: ['', ''] } as const;
+const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests see it; saving marks it reviewed'], stale: ['warn', 'Needs review: the source text changed'], missing: ['bad', 'Missing'], source: ['', ''] } as const;
 ---
 <Admin title={item.name} back={`/admin#i-${item.id}`} nav="menu">
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}

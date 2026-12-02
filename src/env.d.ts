@@ -14,6 +14,8 @@ interface Env {
   RESEND_API_KEY?: string;
   /** Optional sender, e.g. "Menu <menu@your-domain.ge>"; the domain must be verified in Resend. */
   MAIL_FROM?: string;
+  /** Optional secret: machine translation of dish and category names with Claude. */
+  ANTHROPIC_API_KEY?: string;
   /** Local e2e only: "r2" writes email to R2 instead of sending it. */
   MAIL_OUTBOX?: string;
 }

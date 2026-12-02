@@ -1,6 +1,6 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { ctx, published } from '../../../lib/http/admin';
+import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
 import { createCategory } from '../../../lib/db/categories';
 
@@ -15,6 +15,7 @@ if (Astro.request.method === 'POST') {
   try {
     const id = await createCategory(db, venueId, userId, name, parent || null);
     await published(Astro.locals, Astro.url.origin);
+    translateLater(Astro.locals, Astro.url.origin, { categories: [id] });
     return Astro.redirect(`/admin/category/${id}?created=1`, 303);
   } catch (e) {
     const m = (e as Error).message;

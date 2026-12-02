@@ -54,10 +54,12 @@ export async function saveCategory(db: Db, venueId: string, userId: string | nul
   if (!cat) throw new Error('not_found');
   if (!(await parentOk(db, venueId, edit.parentId, id))) throw new Error('bad_parent');
   const lang = await srcLang(db, venueId);
-  const rows = (await db.prepare('SELECT lang, name FROM category_translations WHERE category_id = ?').bind(id).all<{ lang: string; name: string }>()).results;
+  const rows = (await db.prepare('SELECT lang, name, name_override, reviewed FROM category_translations WHERE category_id = ?').bind(id).all<{ lang: string; name: string; name_override: string | null; reviewed: number }>()).results;
   const posName = rows.find((r) => r.lang === lang)?.name ?? '';
   const srcName = edit.names[lang].trim().slice(0, 80) || posName;
   if (!srcName) throw new Error('name_required');
+  const cur = rows.find((r) => r.lang === lang);
+  const srcChanged = srcName !== (cur ? (cur.name_override || cur.name) : '');
   const hash = await sourceHash(srcName, '');
   const stmts: Stmt[] = [];
   if (cat.source === 'pos' && posName) {
@@ -72,6 +74,9 @@ export async function saveCategory(db: Db, venueId: string, userId: string | nul
   for (const l of LANGS) {
     if (l === lang) continue;
     const n = edit.names[l].trim().slice(0, 80);
+    const had = rows.find((r) => r.lang === l);
+    // untouched: a machine translation stays "auto", and one whose source just changed is translated again
+    if (n && had && had.name === n && (had.reviewed === 2 || srcChanged)) continue;
     if (n) {
       stmts.push(db.prepare(`INSERT INTO category_translations (category_id, venue_id, lang, name, source_hash, reviewed) VALUES (?, ?, ?, ?, ?, 1)
         ON CONFLICT(category_id, lang) DO UPDATE SET name = excluded.name, source_hash = excluded.source_hash, reviewed = 1`).bind(id, venueId, l, n, hash));

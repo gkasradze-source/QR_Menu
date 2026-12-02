@@ -41,8 +41,8 @@ export interface AdminItem {
   name: string; posName: string; nameOverridden: boolean; description: string;
   photoKey: string | null; visible: boolean; soldOut: boolean; availableOverride: number | null; isAvailable: boolean;
   prices: AdminPrice[]; tags: Tag[];
-  /** per non-source language: 'ok' | 'stale' (source changed since review) | 'missing' */
-  tr: Record<Lang, 'ok' | 'stale' | 'missing' | 'source'>;
+  /** per non-source language: 'ok' (reviewed) | 'auto' (machine translation of the current text) | 'stale' (source changed) | 'missing' */
+  tr: Record<Lang, 'ok' | 'auto' | 'stale' | 'missing' | 'source'>;
   translations: Record<Lang, { name: string; description: string; reviewed: boolean } | null>;
 }
 export interface AdminCategory { id: string; parentId: string | null; name: string; photoKey: string | null; names: Record<Lang, string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
@@ -94,7 +94,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
     for (const l of LANGS) {
       const r = rows.find((x) => x.lang === l);
       translations[l] = r ? { name: r.name_override || r.name, description: r.description, reviewed: !!r.reviewed } : null;
-      tr[l] = l === src ? 'source' : !r || !r.name ? 'missing' : r.reviewed && r.source_hash === hash ? 'ok' : 'stale';
+      tr[l] = l === src ? 'source' : !r || !r.name ? 'missing' : r.source_hash !== hash || !r.reviewed ? 'stale' : r.reviewed === 2 ? 'auto' : 'ok';
     }
     const item: AdminItem = {
       id: i.id, categoryId: i.category_id, posId: i.pos_id, source: i.source, position: i.position,
@@ -126,7 +126,7 @@ export interface Health { total: number; withDescription: number; withPhoto: num
 export async function menuHealth(db: Db, menu: AdminMenu): Promise<Health> {
   const live = menu.items;
   const otherLangs = LANGS.filter((l) => l !== menu.venue.defaultLang);
-  const translated = Object.fromEntries(LANGS.map((l) => [l, live.filter((i) => i.tr[l] === 'ok' || i.tr[l] === 'source').length])) as Record<Lang, number>;
+  const translated = Object.fromEntries(LANGS.map((l) => [l, live.filter((i) => i.tr[l] === 'ok' || i.tr[l] === 'auto' || i.tr[l] === 'source').length])) as Record<Lang, number>;
   const last = await db.prepare(`SELECT MAX(applied_at) AS at FROM sync_runs WHERE venue_id = ? AND kind = 'import' AND status = 'applied'`).bind(menu.venue.id).first<{ at: string | null }>();
   const lastImportAt = last?.at ?? null;
   return {
@@ -147,7 +147,7 @@ export function filterItems(items: AdminItem[], f: string | null): AdminItem[] {
   if (f === 'hidden') return items.filter((i) => !i.visible);
   if (f === 'overridden') return items.filter((i) => i.nameOverridden || i.prices.some((p) => p.overrideMinor !== null || p.labelOverride !== null));
   const m = /^notr-(ka|en|ru)$/.exec(f);
-  if (m) return items.filter((i) => i.tr[m[1] as Lang] !== 'ok' && i.tr[m[1] as Lang] !== 'source');
+  if (m) return items.filter((i) => i.tr[m[1] as Lang] === 'stale' || i.tr[m[1] as Lang] === 'missing');
   return items;
 }
 
@@ -195,6 +195,11 @@ export async function saveItem(db: Db, venueId: string, userId: string, itemId: 
     if (l === src) continue;
     const n = (edit.names[l] ?? '').trim(); const d = (edit.description[l] ?? '').trim();
     if (!n && !d) { stmts.push(db.prepare('DELETE FROM item_translations WHERE item_id = ? AND lang = ? AND venue_id = ?').bind(itemId, l, venueId)); continue; }
+    const had = item.translations[l];
+    const untouched = !!had && had.name === n && had.description.trim() === d;
+    // an untouched machine translation stays "auto"; an untouched one whose source text changed in this save is
+    // left out of date, so it gets translated again instead of being marked reviewed against text it doesn't match
+    if (untouched && (item.tr[l] === 'auto' || srcName !== item.name || edit.description[src].trim() !== item.description.trim())) continue;
     // saving a translation here is the review: it is marked against the current source text
     stmts.push(db.prepare(`INSERT INTO item_translations (item_id, venue_id, lang, name, description, source_hash, reviewed) VALUES (?, ?, ?, ?, ?, ?, 1)
       ON CONFLICT(item_id, lang) DO UPDATE SET name = excluded.name, name_override = NULL, description = excluded.description, source_hash = excluded.source_hash, reviewed = 1`)

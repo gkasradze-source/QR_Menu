@@ -78,7 +78,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
     const name = {} as Texts; const description = {} as Texts;
     for (const l of LANGS) {
       const r = by.get(l);
-      const fresh = l === src || (r && r.reviewed === 1 && r.source_hash === hash);
+      const fresh = l === src || (r && r.reviewed >= 1 && r.source_hash === hash);
       name[l] = fresh && r ? (r.name_override || r.name) : srcName;
       description[l] = fresh && r && r.description ? r.description : srcDesc;
     }

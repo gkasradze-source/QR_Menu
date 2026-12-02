@@ -5,11 +5,17 @@ import { audit, categoryPath, filterItems, loadAdminMenu, menuHealth, moveRow, s
 import { formatPrice } from '../../lib/money';
 import { formatDate } from '../../lib/i18n';
 import { removeItem } from '../../lib/db/admin';
+import { machineTranslate, mtEnabled } from '../../lib/translate';
 
-const { db, venueId, userId } = ctx(Astro.locals);
+const { db, venueId, userId, env } = ctx(Astro.locals);
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const act = String(f.get('act') ?? '');
+  if (act === 'translate') {
+    const r = await machineTranslate(db, env, venueId, undefined, { maxBatches: 4 });
+    if (r.done) await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect(`/admin?translated=${r.done}&failed=${r.failed}&left=${r.left}#h-health`, 303);
+  }
   const id = String(f.get('id') ?? '');
   const own = await db.prepare(`SELECT 1 AS ok FROM ${act.startsWith('cat') ? 'categories' : 'items'} WHERE id = ? AND venue_id = ?`).bind(id, venueId).first();
   if (own) {
@@ -132,6 +138,12 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
         <a href={`/admin?filter=notr-${l}`}><b>{pct(health.translated[l])}%</b><span class="small muted">in {langName[l]}</span><div class="bar"><span style={`width:${pct(health.translated[l])}%`}></span></div></a>
       ))}
     </div>
+    {Astro.url.searchParams.has('translated') && (
+      <p class="notice ok" role="status">Translated {Astro.url.searchParams.get('translated')} dishes and categories automatically. Guests see them now{Number(Astro.url.searchParams.get('left')) > 0 ? '. Some are still waiting: tap the button again.' : '.'}{Number(Astro.url.searchParams.get('failed')) > 0 ? ` ${Astro.url.searchParams.get('failed')} could not be translated this time.` : ''}</p>
+    )}
+    {health.otherLangs.some((l) => health.translated[l] < health.total) && (mtEnabled(env)
+      ? <form method="post" class="row" style="margin:8px 0"><input type="hidden" name="act" value="translate" /><button class="btn secondary" type="submit">Translate the missing ones automatically</button><span class="small muted">Done by AI; marked “auto” until you check them.</span></form>
+      : <p class="small muted">New and renamed dishes are translated automatically once the ANTHROPIC_API_KEY secret is added.</p>)}
     <p class="small muted">{health.total} dishes and drinks on the menu. Updated {formatDate(menu.venue.menuUpdatedAt, 'en') || 'never'}. Tap a number to see what is missing.</p>
   </section>
 
