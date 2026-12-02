@@ -37,6 +37,7 @@ export type IssueCode =
   | 'price_zero'
   | 'count_drop'
   | 'missing_pos_ids'
+  | 'sizes_from_names'
   | 'empty_file';
 
 export interface Issue {

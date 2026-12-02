@@ -58,7 +58,8 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
                  WHERE venue_id = ? AND is_visible = 1 AND is_archived = 0 ORDER BY position`).bind(v.id)
       .all<{ id: string; category_id: string; is_available: number; available_override: number | null; photo_key: string | null; position: number }>(),
     db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
-    db.prepare('SELECT item_id, label, price_minor, override_minor FROM item_prices WHERE venue_id = ? ORDER BY position').bind(v.id)
+    // a size the owner took off the menu isn't sent; a dish with every size off isn't shown
+    db.prepare('SELECT item_id, COALESCE(label_override, label) AS label, price_minor, override_minor FROM item_prices WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id)
       .all<{ item_id: string; label: string; price_minor: number; override_minor: number | null }>(),
     db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(v.id).all<{ item_id: string; tag: Tag }>(),
   ]);

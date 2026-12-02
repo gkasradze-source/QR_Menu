@@ -70,4 +70,9 @@ test.describe.serial('import from a POS export', () => {
     await expect(row).not.toContainText('კლასიკური');
     await expect(row.locator('img.thumb')).toBeVisible(); // photos are admin-owned and survive rollback
   });
+
+  test('a dish added by hand survives every import and the rollback', async ({ page }) => {
+    const row = await guestRow(page, 'ხინკალი', 'სადღეისო ხინკალი');
+    await expect(row.locator('.item-price')).toHaveText('2.50 ₾');
+  });
 });

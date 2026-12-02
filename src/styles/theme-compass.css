@@ -6,10 +6,10 @@
 .tile-n{font-size:12px}
 .sub-head{border-bottom:3px double var(--fg);padding-bottom:6px;margin-bottom:0}
 .list-bar{box-shadow:0 1px 0 var(--line)}
-.sec-switch{display:flex;padding-bottom:6px}
-.sec-chip{min-height:34px;font-size:14px;font-weight:600;border-radius:8px}
+.sec-switch{display:flex;padding-bottom:2px}
+.sec-chip{min-height:44px;font-size:14px;font-weight:600;border-radius:8px}
 .chips{display:none}
-.now{display:flex;align-items:baseline;gap:8px;min-height:36px;padding:6px 0 4px;color:var(--fg);text-decoration:none;font-size:15px;border-top:1px solid var(--line)}
+.now{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;color:var(--fg);text-decoration:none;font-size:15px;border-top:1px solid var(--line)}
 .now-label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 :lang(ka) .now-label{text-transform:none;letter-spacing:0}
 .now-name{font-weight:700;color:var(--accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

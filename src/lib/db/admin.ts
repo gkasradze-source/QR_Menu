@@ -1,5 +1,6 @@
 /** Queries behind the admin screens. Every function takes the venue id from the session, never from the request. */
 import { sourceHash } from '../hash';
+import { newId } from '../ids';
 import type { Db, Stmt } from './types';
 import { LANGS, TAGS, parseInfo, parseTheme, type Lang, type Tag, type VenueInfo, type VenueTheme } from './menu';
 
@@ -27,7 +28,14 @@ export function audit(db: Db, venueId: string, userId: string | null, action: st
 
 /* ---------- the admin's view of the menu ---------- */
 
-export interface AdminPrice { id: string; label: string; minor: number; overrideMinor: number | null }
+export interface AdminPrice {
+  id: string;
+  /** what guests see: the owner's display label, else the POS label */
+  label: string;
+  posLabel: string; labelOverride: string | null;
+  minor: number; overrideMinor: number | null;
+  source: 'pos' | 'admin'; visible: boolean;
+}
 export interface AdminItem {
   id: string; categoryId: string; posId: string | null; source: 'pos' | 'admin'; position: number;
   name: string; posName: string; nameOverridden: boolean; description: string;
@@ -51,15 +59,20 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
       .all<{ id: string; category_id: string; pos_id: string | null; source: 'pos' | 'admin'; position: number; photo_key: string | null; is_visible: number; is_available: number; available_override: number | null }>(),
     db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(venueId)
       .all<{ id: string; lang: string; name: string; name_override: string | null; description: string; source_hash: string; reviewed: number }>(),
-    db.prepare('SELECT id, item_id, label, price_minor, override_minor FROM item_prices WHERE venue_id = ? ORDER BY position').bind(venueId)
-      .all<{ id: string; item_id: string; label: string; price_minor: number; override_minor: number | null }>(),
+    db.prepare('SELECT id, item_id, label, label_override, price_minor, override_minor, source, is_visible FROM item_prices WHERE venue_id = ? ORDER BY position').bind(venueId)
+      .all<{ id: string; item_id: string; label: string; label_override: string | null; price_minor: number; override_minor: number | null; source: 'pos' | 'admin'; is_visible: number }>(),
     db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(venueId).all<{ item_id: string; tag: Tag }>(),
   ]);
   const group = <T extends { id: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) m.set(r.id, [...(m.get(r.id) ?? []), r]); return m; };
   const trBy = group(itemTr.results);
   const catTrBy = group(catTr.results);
   const priceBy = new Map<string, AdminPrice[]>();
-  for (const p of prices.results) priceBy.set(p.item_id, [...(priceBy.get(p.item_id) ?? []), { id: p.id, label: p.label, minor: p.price_minor, overrideMinor: p.override_minor }]);
+  for (const p of prices.results) {
+    priceBy.set(p.item_id, [...(priceBy.get(p.item_id) ?? []), {
+      id: p.id, label: p.label_override ?? p.label, posLabel: p.label, labelOverride: p.label_override,
+      minor: p.price_minor, overrideMinor: p.override_minor, source: p.source, visible: !!p.is_visible,
+    }]);
+  }
   const tagBy = new Map<string, Tag[]>();
   for (const t of tags.results) tagBy.set(t.item_id, [...(tagBy.get(t.item_id) ?? []), t.tag]);
 
@@ -132,7 +145,7 @@ export function filterItems(items: AdminItem[], f: string | null): AdminItem[] {
   if (f === 'nophoto') return items.filter((i) => !i.photoKey);
   if (f === 'soldout') return items.filter((i) => i.soldOut);
   if (f === 'hidden') return items.filter((i) => !i.visible);
-  if (f === 'overridden') return items.filter((i) => i.nameOverridden || i.prices.some((p) => p.overrideMinor !== null));
+  if (f === 'overridden') return items.filter((i) => i.nameOverridden || i.prices.some((p) => p.overrideMinor !== null || p.labelOverride !== null));
   const m = /^notr-(ka|en|ru)$/.exec(f);
   if (m) return items.filter((i) => i.tr[m[1] as Lang] !== 'ok' && i.tr[m[1] as Lang] !== 'source');
   return items;
@@ -144,13 +157,20 @@ export interface ItemEdit {
   nameOverride: string;          // source language; '' or equal to the POS name clears the override
   description: Record<Lang, string>;
   names: Record<Lang, string>;   // non-source languages
-  priceOverrides: Record<string, number | null>; // price id -> override (null clears)
+  /**
+   * Existing sizes, by price id. For a POS size, `label` is the display label ('' or the POS label follows the POS)
+   * and `price` the override (null follows the POS). For a size the owner added, they are its own label and price,
+   * and a null price removes it. Sizes not listed are left as they are.
+   */
+  sizes?: Record<string, { label: string; price: number | null; visible: boolean }>;
+  /** sizes the owner adds now */
+  newSizes?: { label: string; minor: number }[];
   tags: Tag[];
   availability: 'pos' | 'soldout' | 'available';
   visible: boolean;
 }
 
-export async function saveItem(db: Db, venueId: string, userId: string, itemId: string, edit: ItemEdit): Promise<void> {
+export async function saveItem(db: Db, venueId: string, userId: string, itemId: string, edit: ItemEdit, extra: Stmt[] = []): Promise<void> {
   const menu = await loadAdminMenu(db, venueId);
   const item = menu.items.find((i) => i.id === itemId);
   if (!item) throw new Error('item_not_found');
@@ -180,17 +200,50 @@ export async function saveItem(db: Db, venueId: string, userId: string, itemId: 
       ON CONFLICT(item_id, lang) DO UPDATE SET name = excluded.name, name_override = NULL, description = excluded.description, source_hash = excluded.source_hash, reviewed = 1`)
       .bind(itemId, venueId, l, n || srcName, d, hash));
   }
-  for (const p of item.prices) {
-    if (!(p.id in edit.priceOverrides)) continue;
-    const ov = edit.priceOverrides[p.id] ?? null;
-    stmts.push(db.prepare('UPDATE item_prices SET override_minor = ? WHERE id = ? AND item_id = ? AND venue_id = ?').bind(ov === p.minor ? null : ov, p.id, itemId, venueId));
-  }
+  stmts.push(...sizeStatements(db, venueId, item, edit));
   stmts.push(db.prepare('DELETE FROM item_tags WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId));
   for (const t of edit.tags) if ((TAGS as readonly string[]).includes(t)) stmts.push(db.prepare('INSERT INTO item_tags (item_id, venue_id, tag) VALUES (?, ?, ?)').bind(itemId, venueId, t));
   const av = edit.availability === 'pos' ? null : edit.availability === 'soldout' ? 0 : 1;
   stmts.push(db.prepare('UPDATE items SET available_override = ?, is_visible = ?, updated_at = ? WHERE id = ? AND venue_id = ?').bind(av, edit.visible ? 1 : 0, now, itemId, venueId));
   stmts.push(audit(db, venueId, userId, 'item.edit', 'item', itemId, { nameOverride: nameOv, availability: edit.availability, visible: edit.visible, tags: edit.tags }));
-  await db.batch(stmts);
+  await db.batch([...stmts, ...extra]);
+}
+
+/** The statements that save a dish's sizes from the editor. Throws price_required if none would be left. */
+export function sizeStatements(db: Db, venueId: string, item: Pick<AdminItem, 'id' | 'prices'>, edit: Pick<ItemEdit, 'sizes' | 'newSizes'>): Stmt[] {
+  const stmts: Stmt[] = [];
+  let left = 0;
+  for (const p of item.prices) {
+    const e = edit.sizes?.[p.id];
+    if (!e) { left++; continue; }
+    const label = e.label.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (p.source === 'pos') {
+      const ov = e.price === null || e.price === p.minor ? null : e.price;
+      const lov = label && label !== p.posLabel ? label : null;
+      stmts.push(db.prepare('UPDATE item_prices SET override_minor = ?, label_override = ?, is_visible = ? WHERE id = ? AND item_id = ? AND venue_id = ?')
+        .bind(ov, lov, e.visible ? 1 : 0, p.id, item.id, venueId));
+      left++;
+    } else if (e.price === null) {
+      stmts.push(db.prepare(`DELETE FROM item_prices WHERE id = ? AND item_id = ? AND venue_id = ? AND source = 'admin'`).bind(p.id, item.id, venueId));
+    } else {
+      stmts.push(db.prepare(`UPDATE item_prices SET label = ?, label_override = NULL, price_minor = ?, override_minor = NULL, is_visible = ? WHERE id = ? AND item_id = ? AND venue_id = ? AND source = 'admin'`)
+        .bind(label, e.price, e.visible ? 1 : 0, p.id, item.id, venueId));
+      left++;
+    }
+  }
+  const fresh = (edit.newSizes ?? []).filter((n) => Number.isInteger(n.minor) && n.minor >= 0);
+  const taken = new Set(item.prices.filter((p) => edit.sizes?.[p.id]?.price !== null || p.source === 'pos').map((p) => p.label.trim().toLowerCase()));
+  let pos = item.prices.length;
+  for (const n of fresh) {
+    const label = n.label.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (taken.has(label.toLowerCase())) throw new Error('size_exists');
+    taken.add(label.toLowerCase());
+    stmts.push(db.prepare(`INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, position, source) VALUES (?, ?, ?, NULL, ?, ?, ?, 'admin')`)
+      .bind(newId('p_'), item.id, venueId, label, n.minor, pos++));
+    left++;
+  }
+  if (!left) throw new Error('price_required');
+  return stmts;
 }
 
 /** Move a row one step within its siblings by swapping positions with its neighbour. */
@@ -206,4 +259,167 @@ export async function moveRow(db: Db, venueId: string, table: 'items' | 'categor
   [sibs[idx], sibs[j]] = [sibs[j]!, sibs[idx]!];
   // renumber the whole sibling list so equal positions can't stall a move
   await db.batch(sibs.map((s, n) => db.prepare(`UPDATE ${table} SET position = ? WHERE id = ? AND venue_id = ?`).bind(n, s.id, venueId)));
+}
+
+/* ---------- dishes added by hand ---------- */
+
+export interface ManualItem {
+  categoryId: string;
+  name: string;                  // in the venue's main language
+  description: string;
+  prices: { label: string; minor: number }[];
+}
+
+/**
+ * A dish the owner adds by hand (no POS export, or the POS doesn't have it yet). It is marked source = 'admin':
+ * imports never match, change or archive it, and a rollback leaves it as it is (see DECISIONS.md).
+ */
+export async function createManualItem(db: Db, venueId: string, userId: string | null, m: ManualItem): Promise<string> {
+  const name = m.name.trim().slice(0, 160);
+  if (!name) throw new Error('name_required');
+  const prices = m.prices.filter((p) => Number.isInteger(p.minor) && p.minor >= 0);
+  if (!prices.length) throw new Error('price_required');
+  const cat = await db.prepare('SELECT id FROM categories WHERE id = ? AND venue_id = ?').bind(m.categoryId, venueId).first<{ id: string }>();
+  if (!cat) throw new Error('category_not_found');
+  const venue = await getVenue(db, venueId);
+  const pos = await db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM items WHERE venue_id = ? AND category_id = ?').bind(venueId, cat.id).first<{ n: number }>();
+  const id = newId('i_');
+  const stmts: Stmt[] = [
+    db.prepare(`INSERT INTO items (id, venue_id, category_id, pos_id, is_available, is_visible, is_archived, missing_syncs, position, source)
+      VALUES (?, ?, ?, NULL, 1, 1, 0, 0, ?, 'admin')`).bind(id, venueId, cat.id, pos?.n ?? 0),
+    db.prepare(`INSERT INTO item_translations (item_id, venue_id, lang, name, description, source_hash, reviewed) VALUES (?, ?, ?, ?, ?, '', 1)`)
+      .bind(id, venueId, venue.defaultLang, name, m.description.trim().slice(0, 1000)),
+    ...prices.map((p, n) => db.prepare(`INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, position, source) VALUES (?, ?, ?, NULL, ?, ?, ?, 'admin')`)
+      .bind(newId('p_'), id, venueId, p.label.trim().slice(0, 40), p.minor, n)),
+    db.prepare('UPDATE venues SET menu_updated_at = ? WHERE id = ?').bind(new Date().toISOString(), venueId),
+    audit(db, venueId, userId, 'item.create', 'item', id, { name, prices }),
+  ];
+  await db.batch(stmts);
+  return id;
+}
+
+/** Prices of a hand-added dish are the owner's own, so they are edited directly (there is no POS value to override). */
+export async function setManualPrices(db: Db, venueId: string, itemId: string, prices: { id?: string | undefined; label: string; minor: number }[], userId: string | null = null): Promise<void> {
+  await db.batch(await manualPriceStatements(db, venueId, userId, itemId, prices));
+}
+
+/** The statements behind setManualPrices, so the dish editor can save them in the same batch as the rest. */
+export async function manualPriceStatements(db: Db, venueId: string, userId: string | null, itemId: string, prices: { id?: string | undefined; label: string; minor: number }[]): Promise<Stmt[]> {
+  const it = await db.prepare(`SELECT source FROM items WHERE id = ? AND venue_id = ?`).bind(itemId, venueId).first<{ source: string }>();
+  if (it?.source !== 'admin') throw new Error('not_manual');
+  const clean = prices.filter((p) => Number.isInteger(p.minor) && p.minor >= 0);
+  if (!clean.length) throw new Error('price_required');
+  // keep a price's id only if it already belongs to this dish (ids come back from the form)
+  const own = new Set((await db.prepare('SELECT id FROM item_prices WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId).all<{ id: string }>()).results.map((r) => r.id));
+  return [
+    db.prepare('DELETE FROM item_prices WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId),
+    ...clean.map((p, n) => db.prepare(`INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, position, source) VALUES (?, ?, ?, NULL, ?, ?, ?, 'admin')`)
+      .bind(p.id && own.has(p.id) ? p.id : newId('p_'), itemId, venueId, p.label.trim().slice(0, 40), p.minor, n)),
+    db.prepare('UPDATE venues SET menu_updated_at = ? WHERE id = ?').bind(new Date().toISOString(), venueId),
+    audit(db, venueId, userId, 'item.prices', 'item', itemId, { prices: clean.map((p) => ({ label: p.label, minor: p.minor })) }),
+  ];
+}
+
+/**
+ * Removing a dish takes it off the menu and marks it as removed by the owner. It works for any dish: an import
+ * that still has a removed POS dish leaves it off the menu, and a rollback doesn't bring it back. The owner can
+ * restore it from Removed dishes. Nothing is deleted, so history and rollback stay intact.
+ */
+export async function removeItem(db: Db, venueId: string, userId: string | null, itemId: string): Promise<boolean> {
+  const it = await db.prepare(`SELECT id FROM items WHERE id = ? AND venue_id = ? AND is_archived = 0`).bind(itemId, venueId).first<{ id: string }>();
+  if (!it) return false;
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare('UPDATE items SET is_archived = 1, removed_at = ?, updated_at = ? WHERE id = ? AND venue_id = ?').bind(now, now, itemId, venueId),
+    db.prepare('UPDATE venues SET menu_updated_at = ? WHERE id = ?').bind(now, venueId),
+    audit(db, venueId, userId, 'item.delete', 'item', itemId),
+  ]);
+  return true;
+}
+
+/** Kept for callers that only remove dishes added by hand. */
+export async function archiveManualItem(db: Db, venueId: string, userId: string | null, itemId: string): Promise<boolean> {
+  const it = await db.prepare(`SELECT source FROM items WHERE id = ? AND venue_id = ? AND is_archived = 0`).bind(itemId, venueId).first<{ source: string }>();
+  if (it?.source !== 'admin') return false;
+  return removeItem(db, venueId, userId, itemId);
+}
+
+/** Puts a dish the owner removed back on the menu, where it was. */
+export async function restoreItem(db: Db, venueId: string, userId: string | null, itemId: string): Promise<boolean> {
+  const it = await db.prepare(`SELECT id FROM items WHERE id = ? AND venue_id = ? AND removed_at IS NOT NULL`).bind(itemId, venueId).first<{ id: string }>();
+  if (!it) return false;
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare('UPDATE items SET is_archived = 0, removed_at = NULL, missing_syncs = 0, updated_at = ? WHERE id = ? AND venue_id = ?').bind(now, itemId, venueId),
+    db.prepare('UPDATE venues SET menu_updated_at = ? WHERE id = ?').bind(now, venueId),
+    audit(db, venueId, userId, 'item.restore', 'item', itemId),
+  ]);
+  return true;
+}
+
+export interface RemovedItem { id: string; name: string; categoryId: string; source: 'pos' | 'admin'; removedAt: string }
+
+/** Dishes the owner removed, newest first. */
+export async function removedItems(db: Db, venueId: string, lang: Lang): Promise<RemovedItem[]> {
+  const rows = await db.prepare(
+    `SELECT i.id, i.category_id, i.source, i.removed_at, COALESCE(t.name_override, t.name, '') AS name
+       FROM items i LEFT JOIN item_translations t ON t.item_id = i.id AND t.lang = ?
+      WHERE i.venue_id = ? AND i.removed_at IS NOT NULL ORDER BY i.removed_at DESC LIMIT 500`,
+  ).bind(lang, venueId).all<{ id: string; category_id: string; source: 'pos' | 'admin'; removed_at: string; name: string }>();
+  return rows.results.map((r) => ({ id: r.id, name: r.name, categoryId: r.category_id, source: r.source, removedAt: r.removed_at }));
+}
+
+/* ---------- scans ---------- */
+
+export interface ScanOverview {
+  days: { day: string; n: number }[];          // oldest first, every day in the window (zeros included)
+  total: number;
+  previousTotal: number;                       // the window before, for a simple trend
+  byLang: { lang: string; n: number }[];
+  byTable: { label: string | null; n: number }[];   // '' = the venue-wide code, null = a deleted code
+}
+
+/** Georgia is UTC+4 all year; scan days are stored in that zone (see /t/[code]). */
+export const georgiaDay = (d: Date) => new Date(d.getTime() + 4 * 3600_000).toISOString().slice(0, 10);
+
+export async function scanOverview(db: Db, venueId: string, windowDays = 14, now = new Date()): Promise<ScanOverview> {
+  const today = georgiaDay(now);
+  const dayAt = (k: number) => georgiaDay(new Date(now.getTime() - k * 86400_000));
+  const from = dayAt(windowDays - 1), prevFrom = dayAt(windowDays * 2 - 1), prevTo = dayAt(windowDays);
+  const [perDay, prev, langs, tables] = await Promise.all([
+    db.prepare('SELECT day, COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= ? AND day <= ? GROUP BY day').bind(venueId, from, today).all<{ day: string; n: number }>(),
+    db.prepare('SELECT COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= ? AND day <= ?').bind(venueId, prevFrom, prevTo).first<{ n: number }>(),
+    db.prepare('SELECT lang, COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= ? AND day <= ? GROUP BY lang ORDER BY n DESC').bind(venueId, from, today).all<{ lang: string; n: number }>(),
+    db.prepare(`SELECT CASE WHEN t.id IS NULL THEN NULL ELSE t.label END AS label, COUNT(*) AS n FROM scan_events s LEFT JOIN tables t ON t.id = s.table_id
+      WHERE s.venue_id = ? AND s.day >= ? AND s.day <= ? GROUP BY s.table_id ORDER BY n DESC LIMIT 5`).bind(venueId, from, today).all<{ label: string | null; n: number }>(),
+  ]);
+  const by = new Map(perDay.results.map((r) => [r.day, r.n]));
+  const days = Array.from({ length: windowDays }, (_, k) => { const d = dayAt(windowDays - 1 - k); return { day: d, n: by.get(d) ?? 0 }; });
+  return {
+    days, total: days.reduce((s, d) => s + d.n, 0), previousTotal: prev?.n ?? 0,
+    byLang: langs.results.filter((r) => r.n > 0), byTable: tables.results,
+  };
+}
+
+/* ---------- getting started ---------- */
+
+export interface SetupStep { id: 'menu' | 'photos' | 'info' | 'look' | 'qr'; done: boolean }
+
+/** What a new owner should do first, worked out from the venue's own data, so the list empties itself. */
+export async function setupSteps(db: Db, venueId: string, health: Health, venue: AdminVenue): Promise<SetupStep[]> {
+  const [imports, manual, tables, scans] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS n FROM sync_runs WHERE venue_id = ? AND kind = 'import' AND status = 'applied'`).bind(venueId).first<{ n: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM items WHERE venue_id = ? AND source = 'admin' AND is_archived = 0`).bind(venueId).first<{ n: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM tables WHERE venue_id = ?`).bind(venueId).first<{ n: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM scan_events WHERE venue_id = ?`).bind(venueId).first<{ n: number }>(),
+  ]);
+  const look = await db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE venue_id = ? AND action IN ('venue.look', 'venue.logo')`).bind(venueId).first<{ n: number }>();
+  const i = venue.info;
+  return [
+    { id: 'menu', done: (imports?.n ?? 0) > 0 || (manual?.n ?? 0) > 0 },
+    { id: 'photos', done: health.total > 0 && health.withPhoto / health.total >= 0.25 },
+    { id: 'info', done: !!(i.hours || i.address || i.phone || i.wifi) },
+    { id: 'look', done: (look?.n ?? 0) > 0 || !!venue.theme.logoKey },
+    { id: 'qr', done: (tables?.n ?? 0) > 0 && (scans?.n ?? 0) > 0 },
+  ];
 }

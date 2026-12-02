@@ -4,6 +4,7 @@ import { ctx } from '../../lib/http/admin';
 import { audit } from '../../lib/db/admin';
 import { hashPassword } from '../../lib/auth/password';
 import { newId } from '../../lib/ids';
+import { MIN_PASSWORD, ownerSetsPassword } from '../../lib/auth/account';
 
 const { db, venueId, userId, role } = ctx(Astro.locals);
 if (role !== 'owner') return new Response('Only the owner can manage the team.', { status: 403 });
@@ -17,7 +18,7 @@ if (Astro.request.method === 'POST') {
     const r = f.get('role') === 'owner' ? 'owner' : 'editor';
     const pw = String(f.get('password') ?? '');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) error = 'Enter a valid email.';
-    else if (pw.length < 10) error = 'The first password needs at least 10 characters.';
+    else if (pw.length < MIN_PASSWORD) error = `The first password needs at least ${MIN_PASSWORD} characters.`;
     else {
       const existing = await db.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
       const uid = existing?.id ?? newId('u_');
@@ -28,6 +29,14 @@ if (Astro.request.method === 'POST') {
       await db.batch(stmts);
       notice = existing ? `${email} already had an account and now has access. Their password is unchanged.` : `Added ${email}. Share the first password with them in person.`;
     }
+  } else if (act === 'password') {
+    const uid = String(f.get('user') ?? '');
+    const r = await ownerSetsPassword(db, venueId, userId, uid, String(f.get('password') ?? ''));
+    if (r.ok) {
+      await audit(db, venueId, userId, 'team.password', 'user', uid).run();
+      const who = await db.prepare('SELECT email FROM users WHERE id = ?').bind(uid).first<{ email: string }>();
+      notice = `New password set for ${who?.email ?? 'them'}. They have been signed out everywhere; give them the new password in person.`;
+    } else error = r.error;
   } else if (act === 'remove') {
     const uid = String(f.get('user'));
     if (uid === userId) error = 'You can’t remove yourself.';
@@ -47,11 +56,26 @@ const members = (await db.prepare('SELECT u.id, u.email, u.name, m.role FROM mem
 <Admin title="Team" back="/admin/more" nav="more">
   {notice && <p class="notice ok" role="status">{notice}</p>}
   {error && <p class="notice bad" role="alert">{error}</p>}
-  <section class="card">
+  <section class="card" aria-labelledby="h-team">
+    <h2 id="h-team">People who can edit this menu</h2>
     <ul class="diff-list">
       {members.map((m) => (
-        <li class="row"><span class="grow"><b>{m.name || m.email}</b><br /><span class="small muted">{m.email} · {m.role}</span></span>
-          {m.id !== userId && <form method="post"><input type="hidden" name="act" value="remove" /><input type="hidden" name="user" value={m.id} /><button class="btn small danger">Remove</button></form>}
+        <li>
+          <div class="row"><span class="grow"><b>{m.name || m.email}</b>{m.id === userId && <span class="small muted"> (you)</span>}<br /><span class="small muted">{m.email} · {m.role === 'owner' ? 'Owner' : 'Editor'}</span></span>
+            {m.id !== userId && <form method="post"><input type="hidden" name="act" value="remove" /><input type="hidden" name="user" value={m.id} /><button class="btn small danger" aria-label={`Remove ${m.email}`}>Remove</button></form>}
+          </div>
+          {m.id !== userId ? (
+            <details class="reset">
+              <summary>Set a new password for {m.name || m.email}</summary>
+              <form method="post">
+                <input type="hidden" name="act" value="password" /><input type="hidden" name="user" value={m.id} />
+                <label for={`pw-${m.id}`}>New password</label>
+                <input id={`pw-${m.id}`} name="password" type="text" minlength={MIN_PASSWORD} autocomplete="new-password" required />
+                <p class="hint">Use this when they forgot theirs. They are signed out everywhere and use this password next time.</p>
+                <p><button class="btn small" type="submit">Set password</button></p>
+              </form>
+            </details>
+          ) : <p class="hint"><a href="/admin/account">Change your own password</a></p>}
         </li>
       ))}
     </ul>
@@ -62,7 +86,8 @@ const members = (await db.prepare('SELECT u.id, u.email, u.name, m.role FROM mem
     <label for="email">Email</label><input id="email" name="email" type="email" required />
     <label for="name">Name</label><input id="name" name="name" />
     <label for="role">Role</label><select id="role" name="role"><option value="editor">Editor: menu, photos, imports</option><option value="owner">Owner: also team and main language</option></select>
-    <label for="password">First password</label><input id="password" name="password" type="text" minlength="10" autocomplete="new-password" required />
+    <label for="password">First password</label><input id="password" name="password" type="text" minlength={MIN_PASSWORD} autocomplete="new-password" required aria-describedby="password-hint" />
+    <p class="hint" id="password-hint">At least {MIN_PASSWORD} characters. Give it to them in person; they can change it under Your account.</p>
     <p><button class="btn" type="submit">Add</button></p>
   </form>
 </Admin>

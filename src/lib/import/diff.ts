@@ -22,6 +22,8 @@ export interface MenuDiff {
   changed: DiffChanged[];
   unchanged: number;
   missing: DiffMissing[];
+  /** in the file, but the owner removed them: they stay off the menu */
+  keptRemoved: { itemId: string; name: string }[];
   photosKept: number;
   /** snapshot item key -> existing item id */
   matches: Record<string, string>;
@@ -37,7 +39,9 @@ const priceKey = (label: string) => normName(label);
 export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string, StateItem> {
   const out = new Map<string, StateItem>();
   const taken = new Set<string>();
-  const byPos = new Map(state.items.filter((i) => i.posId).map((i) => [i.posId!, i]));
+  // dishes the owner added by hand (admin, no POS ID) belong to the owner: an import never adopts, renames or reprices them
+  const pool = state.items.filter((i) => !(i.source === 'admin' && !i.posId));
+  const byPos = new Map(pool.filter((i) => i.posId).map((i) => [i.posId!, i]));
   if (snapshot.stableIds) {
     for (const s of snapshot.items) {
       const hit = s.posId ? byPos.get(s.posId) : undefined;
@@ -47,7 +51,7 @@ export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string
   const pathKey = (p: string[]) => p.map(normName).join('>');
   const byPathName = new Map<string, StateItem[]>();
   const byName = new Map<string, StateItem[]>();
-  for (const i of state.items) {
+  for (const i of pool) {
     const k1 = `${pathKey(categoryPathOf(state, i.categoryId))}::${normName(i.name)}`;
     const k2 = normName(i.name);
     byPathName.set(k1, [...(byPathName.get(k1) ?? []), i]);
@@ -73,7 +77,9 @@ export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string
 
 function priceChanges(s: SnapshotItem, live: StateItem): PriceChange[] {
   const changes: PriceChange[] = [];
-  const liveBy = new Map(live.prices.map((p) => [priceKey(p.label), p]));
+  // sizes the owner added aren't the POS's, so they are neither changed nor removed by a file
+  const pos = live.prices.filter((p) => p.source !== 'admin');
+  const liveBy = new Map(pos.map((p) => [priceKey(p.label), p]));
   const seen = new Set<string>();
   for (const p of s.prices) {
     const k = priceKey(p.label);
@@ -82,13 +88,13 @@ function priceChanges(s: SnapshotItem, live: StateItem): PriceChange[] {
     if (!l) changes.push({ label: p.label, from: null, to: p.minor });
     else if (l.minor !== p.minor) changes.push({ label: p.label, from: l.minor, to: p.minor });
   }
-  for (const l of live.prices) if (!seen.has(priceKey(l.label))) changes.push({ label: l.label, from: l.minor, to: null });
+  for (const l of pos) if (!seen.has(priceKey(l.label))) changes.push({ label: l.label, from: l.minor, to: null });
   return changes;
 }
 
 export function diffMenu(snapshot: MenuSnapshot, state: MenuState): MenuDiff {
   const matches = matchItems(snapshot, state);
-  const diff: MenuDiff = { added: [], changed: [], unchanged: 0, missing: [], photosKept: 0, matches: {} };
+  const diff: MenuDiff = { added: [], changed: [], unchanged: 0, missing: [], keptRemoved: [], photosKept: 0, matches: {} };
   for (const s of snapshot.items) {
     const live = matches.get(s.key);
     if (!live) {
@@ -97,6 +103,7 @@ export function diffMenu(snapshot: MenuSnapshot, state: MenuState): MenuDiff {
     }
     diff.matches[s.key] = live.id;
     if (live.photoKey) diff.photosKept++;
+    if (live.removedByOwner) { diff.keptRemoved.push({ itemId: live.id, name: live.name }); continue; }
     const prices = priceChanges(s, live);
     const renamed = live.name.trim() !== s.name.trim();
     const livePath = categoryPathOf(state, live.categoryId);

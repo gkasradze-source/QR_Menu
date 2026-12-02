@@ -1,7 +1,7 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
-import { audit, categoryPath, filterItems, loadAdminMenu, menuHealth, moveRow, type AdminCategory } from '../../lib/db/admin';
+import { audit, categoryPath, filterItems, loadAdminMenu, menuHealth, moveRow, scanOverview, setupSteps, type AdminCategory } from '../../lib/db/admin';
 import { formatPrice } from '../../lib/money';
 import { formatDate } from '../../lib/i18n';
 
@@ -30,17 +30,32 @@ if (Astro.request.method === 'POST') {
     }
     await published(Astro.locals, Astro.url.origin);
   }
-  return Astro.redirect(`/admin${Astro.url.search}#${act.startsWith('cat') ? 'c' : 'i'}-${id}`, 303);
+  const back = new URLSearchParams(Astro.url.search); back.delete('removed');
+  const qs = back.toString();
+  return Astro.redirect(`/admin${qs ? '?' + qs : ''}#${act.startsWith('cat') ? 'c' : 'i'}-${id}`, 303);
 }
 
 const menu = await loadAdminMenu(db, venueId);
 const health = await menuHealth(db, menu);
 const filter = Astro.url.searchParams.get('filter');
+const [steps, scans] = filter ? [[], null] : await Promise.all([setupSteps(db, venueId, health, menu.venue), scanOverview(db, venueId, 14)]);
+const todo = steps.filter((s) => !s.done).length;
+const STEP_TEXT = {
+  menu: { title: 'Put your real menu in', body: 'Upload the export from your POS, or add dishes by hand if your POS can’t export.', href: '/admin/import', cta: 'Import a POS export' },
+  photos: { title: 'Add photos of your best dishes', body: 'Open a dish and tap Add photo, or upload a zip of photos at once.', href: '/admin/photos', cta: 'Add photos' },
+  info: { title: 'Fill in hours, address and Wi-Fi', body: 'Guests see them behind the i button on the menu.', href: '/admin/settings', cta: 'Edit venue info' },
+  look: { title: 'Choose the look', body: 'Pick one of three versions, your colour and your logo.', href: '/admin/look', cta: 'Choose the look' },
+  qr: { title: 'Print the table codes', body: 'Print a code per table; scans appear here from the first guest.', href: '/admin/qr', cta: 'Print QR codes' },
+} as const;
+const LANG_LABEL: Record<string, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
+const maxDay = scans ? Math.max(1, ...scans.days.map((d) => d.n)) : 1;
+const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const trend = scans && scans.previousTotal > 0 ? Math.round(((scans.total - scans.previousTotal) / scans.previousTotal) * 100) : null;
 const filtered = filter ? filterItems(menu.items, filter) : null;
 const pct = (n: number) => (health.total ? Math.round((n / health.total) * 100) : 0);
 const langName = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
 const FILTER_NAMES: Record<string, string> = { nodesc: 'without a description', nophoto: 'without a photo', 'notr-ka': 'missing Georgian', 'notr-en': 'missing English', 'notr-ru': 'missing Russian', soldout: 'sold out', hidden: 'hidden', overridden: 'overriding the POS' };
-const price = (i: (typeof menu.items)[number]) => i.prices.map((p) => (p.label ? p.label + ' ' : '') + formatPrice(p.overrideMinor ?? p.minor, menu.venue.currency)).join(' · ');
+const price = (i: (typeof menu.items)[number]) => i.prices.map((p) => (p.label ? p.label + ' ' : '') + formatPrice(p.overrideMinor ?? p.minor, menu.venue.currency) + (p.visible ? '' : ' (off)')).join(' · ');
 const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.lastImportAt).getTime()) / 86400_000) : null;
 ---
 <Admin title={menu.venue.name} nav="menu">
@@ -50,6 +65,56 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
       {days === null ? 'No POS export has been imported yet, so prices come from the seed menu.' : `The last import was ${days} days ago.`}
       {' '}<a href="/admin/import">Import the latest export</a> so prices stay right.
     </p>
+  )}
+  {Astro.url.searchParams.has('removed') && <p class="notice ok" role="status">Dish removed from the menu. <a href="/admin/removed">Undo</a></p>}
+  {todo > 0 && (
+    <section class="card" aria-labelledby="h-start">
+      <h2 id="h-start">Getting started <span class="small muted">{steps.length - todo} of {steps.length} done</span></h2>
+      <ol class="steps">
+        {steps.map((st) => {
+          const t = STEP_TEXT[st.id];
+          return (
+            <li class:list={{ done: st.done }}>
+              <span class="mark" aria-hidden="true"></span>
+              <div class="grow"><b>{t.title}</b><span class="sr-only">{st.done ? ' (done)' : ''}</span>
+                {!st.done && <><p class="small muted">{t.body}</p><p><a class="btn small secondary" href={t.href}>{t.cta}</a>{st.id === 'menu' && <> <a class="btn small secondary" href="/admin/item/new">Add a dish by hand</a></>}</p></>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  )}
+  {scans && (
+    <section class="card" aria-labelledby="h-scans">
+      <div class="row"><h2 id="h-scans" class="grow" style="margin:0">Menu scans, last 14 days</h2><a class="small" href="/admin/qr">Per table</a></div>
+      {scans.total === 0 ? (
+        <p class="muted">No scans yet. They appear here when guests scan a printed table code. <a href="/admin/qr">Print QR codes</a></p>
+      ) : (
+        <div class="scans">
+          <div>
+            <p class="big">{scans.total}</p>
+            <p class="small muted" style="margin:2px 0 0">{trend === null ? 'scans' : `scans, ${trend >= 0 ? 'up' : 'down'} ${Math.abs(trend)}% on the 14 days before`}</p>
+            <ol class="spark" aria-label="Scans per day">
+              {scans.days.map((d) => <li class:list={{ zero: d.n === 0 }} title={`${dayName(d.day)}: ${d.n}`}><span style={`height:${Math.max(3, Math.round((d.n / maxDay) * 100))}%`}></span><span class="sr-only">{dayName(d.day)}: {d.n}</span></li>)}
+            </ol>
+            <div class="spark-axis" aria-hidden="true"><span>{dayName(scans.days[0]!.day)}</span><span>Today</span></div>
+          </div>
+          <div>
+            <h3 class="small muted" style="margin:0 0 4px">By language</h3>
+            <ul class="split">
+              {scans.byLang.map((l) => <li><span>{LANG_LABEL[l.lang] ?? (l.lang || 'Unknown')}</span><b>{Math.round((l.n / scans.total) * 100)}%</b><div class="bar"><span style={`width:${(l.n / scans.total) * 100}%`}></span></div></li>)}
+            </ul>
+          </div>
+          <div>
+            <h3 class="small muted" style="margin:0 0 4px">Busiest codes</h3>
+            <ul class="split">
+              {scans.byTable.map((t) => <li><span>{t.label === null ? 'A deleted code' : t.label || 'Whole venue'}</span><b>{t.n}</b></li>)}
+            </ul>
+          </div>
+        </div>
+      )}
+    </section>
   )}
   <section class="card" aria-labelledby="h-health">
     <h2 id="h-health">Menu health</h2>
@@ -78,20 +143,18 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
   ) : (
     <>
       <div class="row" style="margin:0 0 10px">
+        <a class="btn small" href="/admin/item/new">Add a dish</a>
         <a class="btn small secondary" href="/admin/bulk">Edit prices and stock in a table</a>
         <a class="btn small secondary" href="/admin?filter=soldout">Sold out</a>
         <a class="btn small secondary" href="/admin?filter=hidden">Hidden</a>
+        <a class="btn small secondary" href="/admin/removed">Removed</a>
       </div>
       {menu.roots.map(function render(c: AdminCategory, n: number, all: AdminCategory[]) {
         return (
-          <details class="cat" id={`c-${c.id}`} open={!c.parentId && n === 0}>
+          <div class="cat-wrap" id={`c-${c.id}`}>
+          <details class="cat" open={!c.parentId && n === 0}>
             <summary>
               <span class="grow">{c.name} <span class="small muted">{c.items.length + c.children.reduce((s, x) => s + x.items.length, 0)}</span>{!c.visible && <span class="pill warn">hidden</span>}</span>
-              <span class="tools">
-                <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-up" aria-label={`Move ${c.name} up`} disabled={n === 0}>↑</button></form>
-                <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-down" aria-label={`Move ${c.name} down`} disabled={n === all.length - 1}>↓</button></form>
-                <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-hide" aria-label={c.visible ? `Hide ${c.name}` : `Show ${c.name}`}>{c.visible ? '◉' : '○'}</button></form>
-              </span>
             </summary>
             <div class="cat-body">
               {c.items.length > 0 && (
@@ -99,7 +162,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
                   {c.items.map((i, k) => (
                     <li class:list={['it', { off: !i.visible || i.soldOut }]} id={`i-${i.id}`}>
                       {i.photoKey ? <img class="thumb" src={`/media/p/${i.photoKey}-400.webp`} alt="" loading="lazy" /> : <span class="thumb"></span>}
-                      <a class="nm" href={`/admin/item/${i.id}`}><b>{i.name}</b><span>{price(i)}{i.soldOut && ' · sold out'}{!i.visible && ' · hidden'}</span></a>
+                      <a class="nm" href={`/admin/item/${i.id}`}><b>{i.name}</b><span>{price(i)}{i.soldOut && ' · sold out'}{!i.visible && ' · hidden'}{i.source === 'admin' && ' · added by hand'}</span></a>
                       <span class="tools">
                         <form method="post"><input type="hidden" name="id" value={i.id} /><button class="icon-btn" name="act" value="up" aria-label={`Move ${i.name} up`} disabled={k === 0}>↑</button></form>
                         <form method="post"><input type="hidden" name="id" value={i.id} /><button class="icon-btn" name="act" value="soldout" aria-label={i.soldOut ? `Mark ${i.name} available` : `Mark ${i.name} sold out`} title="Sold out">{i.soldOut ? '✕' : '✓'}</button></form>
@@ -109,11 +172,28 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
                 </ul>
               )}
               {c.children.map((ch, k, arr) => render(ch, k, arr))}
+              {c.children.length === 0 && <div class="add-row"><a class="small" href={`/admin/item/new?category=${c.id}`}>Add a dish to {c.name}</a></div>}
             </div>
           </details>
+          {/* outside the summary: buttons inside a summary are a nested control that screen readers can't reach */}
+          <span class="tools cat-tools">
+            <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-up" aria-label={`Move ${c.name} up`} disabled={n === 0}>↑</button></form>
+            <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-down" aria-label={`Move ${c.name} down`} disabled={n === all.length - 1}>↓</button></form>
+            <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-hide" aria-label={c.visible ? `Hide ${c.name}` : `Show ${c.name}`}>{c.visible ? '◉' : '○'}</button></form>
+          </span>
+          </div>
         );
       })}
     </>
   )}
+  <script is:inline>
+    // after a change the page reloads at the dish or section: open the sections around it so it stays in view
+    (function () {
+      var t = location.hash && document.getElementById(location.hash.slice(1));
+      if (!t) return;
+      for (var d = t.parentElement && t.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+      t.scrollIntoView({ block: 'center' });
+    })();
+  </script>
   <form method="post" action="/admin/logout" style="margin-top:20px"><button class="btn secondary small" type="submit">Sign out {Astro.locals.user?.email}</button></form>
 </Admin>

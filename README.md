@@ -20,7 +20,11 @@ npx wrangler d1 execute DB --local --file=.wrangler/owner.sql
 npm run build && npm run preview  # wrangler dev on http://127.0.0.1:8787
 ```
 
-Open `http://127.0.0.1:8787/erdinger-batumi` for the guest menu and `/admin` to sign in.
+Open `http://127.0.0.1:8787/erdinger-batumi` for the guest menu and `/admin` (or "Restaurant sign-in" on `/`) to sign in.
+
+In the admin: Menu (getting started, scans overview, menu health, every dish), Import, QR, Look, and More (add a
+dish by hand, venue info, photos from a zip, prices table, Team, Your account). A forgotten password is reset by an
+owner from Team; owners and staff change their own under Your account.
 Add `?theme=typeset|night|compass` to preview any of the three versions, and `?lang=ka|en|ru` to force a language.
 
 ## Tests

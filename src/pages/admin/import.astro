@@ -77,7 +77,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     diff: {
       added: { name: string; categoryPath: string[]; prices: { label: string; minor: number }[] }[];
       changed: { name: string; renamedFrom?: string; movedTo?: string[]; prices: { label: string; from: number | null; to: number | null }[]; restored: boolean }[];
-      unchanged: number; missing: { name: string; missesAfter: number; willArchive: boolean }[]; photosKept: number;
+      unchanged: number; missing: { name: string; missesAfter: number; willArchive: boolean }[]; keptRemoved?: { name: string }[]; photosKept: number;
     };
   };
   const FIELD_LABELS: Record<string, string> = { name: 'Dish name', category: 'Category', subcategory: 'Subcategory', price: 'Price', sizeLabel: 'Size or portion', posId: 'POS ID (article / code)', description: 'Description', photoUrl: 'Photo URL' };
@@ -151,12 +151,13 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
       html += `<div class="notice bad" role="alert"><b>Fix these in the file, then upload it again:</b><ul>${p.errors.map((e) => `<li>${esc(e.message)}</li>`).join('')}</ul></div>`;
     }
     if (p.warnings.length) {
-      html += `<div class="notice warn"><b>Check before applying:</b>${p.warnings.map((w) => `<label class="check" style="font-weight:400"><input type="checkbox" class="ack" value="${w.code}"> ${esc(w.message)}</label>`).join('')}</div>`;
+      html += `<div class="notice warn"><b>Check before applying:</b>${p.warnings.map((w) => p.ackRequired.includes(w.code) ? `<label class="check" style="font-weight:400"><input type="checkbox" class="ack" value="${w.code}"> ${esc(w.message)}</label>` : `<p class="small" style="margin:8px 0">${esc(w.message)}</p>`).join('')}</div>`;
     }
     html += list('New', d.added.map((a) => `<li>${esc(a.name)} <span class="small muted">${esc(a.categoryPath.join(' › '))} · ${a.prices.map((x) => (x.label ? esc(x.label) + ' ' : '') + money(x.minor)).join(' · ')}</span></li>`), true);
     html += list('Changed', d.changed.map((c) => `<li>${esc(c.name)}${c.renamedFrom ? ` <span class="small muted">renamed from ${esc(c.renamedFrom)}</span>` : ''}${c.restored ? ' <span class="pill ok">back on the menu</span>' : ''}${c.movedTo ? ` <span class="small muted">moved to ${esc(c.movedTo.join(' › '))}</span>` : ''}<br>${c.prices.map((x) => `<span class="small">${x.label ? esc(x.label) + ': ' : ''}<span class="from">${money(x.from)}</span> → <b>${money(x.to)}</b></span>`).join(' · ')}</li>`), true);
     html += list(`Will be archived (missing twice in a row): ${archiving.length}`, archiving.map((m) => `<li>${esc(m.name)}</li>`), true);
     html += list(`Missing from this file (kept for now, archived if missing next time too): ${firstMiss.length}`, firstMiss.map((m) => `<li>${esc(m.name)}</li>`));
+    html += list(`In the file, but you removed them, so they stay off the menu: ${(d.keptRemoved ?? []).length}`, (d.keptRemoved ?? []).map((m) => `<li>${esc(m.name)}</li>`));
     if (p.photoUrls) html += `<p class="small muted">${p.photoUrls} rows have a photo URL. After applying you can fetch the photos for dishes that have none.</p>`;
     $('preview').innerHTML = html;
     const update = () => {

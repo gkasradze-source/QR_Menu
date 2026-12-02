@@ -54,7 +54,7 @@ for (const i of menu.items) groups.set(i.categoryId, [...(groups.get(i.categoryI
         <thead><tr><th>Dish</th><th class="num">Price</th><th>Sold out</th><th>Shown</th></tr></thead>
         {[...groups.entries()].map(([cat, items]) => (
           <tbody>
-            <tr><th colspan="4" style="background:#f0f0ec;color:var(--fg)">{categoryPath(menu, cat).join(' › ')}</th></tr>
+            <tr><th colspan="4" class="group-row">{categoryPath(menu, cat).join(' › ')}</th></tr>
             {items.map((i) => (
               <tr>
                 <td><input type="hidden" name={`seen:${i.id}`} value="1" /><a href={`/admin/item/${i.id}`}>{i.name}</a></td>

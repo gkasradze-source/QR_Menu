@@ -60,8 +60,51 @@ Routine technical calls made while building, so they can be reviewed later.
 - The first deploy seeds Erdinger; later deploys skip the seed so imported data is never overwritten.
 - Without `ADMIN_PASSWORD`, the first deploy creates an owner with a random password shown once in the job summary.
 
+## Admin tools (December 2026 UX pass)
+- **Dishes added by hand** use the existing `items.source = 'admin'` with no POS ID; no schema change. (An admin
+  row that already carries a POS ID is still matched by imports, so nothing adopted earlier gets duplicated.) The importer never adopts
+  them (they are left out of POS-ID and name matching, so a POS dish with the same name is added beside the manual one
+  and the owner hides whichever they don't want), never counts them as missing, and a rollback leaves a manual dish
+  that still exists as it is today. Their prices are the owner's own and are edited directly (no POS value to
+  override); they are saved in the same batch as the rest of the dish. Removing one asks for a tick and archives it.
+- **Passwords without email:** a user changes their own password by entering the current one (their other sessions
+  end, this one stays); an owner sets a new password for a teammate from Team (all the teammate's sessions end). That
+  is refused when the teammate also belongs to a venue this owner doesn't own, because accounts are shared across
+  venues. Co-owners can reset each other, since they can already remove each other from the team. Wrong guesses at
+  the current password count against the same per-IP limit as sign-in. No email provider was added; that needs an
+  account and costs money.
+- **Scans overview** reads `scan_events` (venue, table, day, language) for the last 14 Georgian days and the 14 before.
+- **Getting started** is derived from data (applied imports or manual dishes, photo share ≥ 25%, venue info, a look
+  or logo saved, a table code that has been scanned), so it needs no stored state.
+- **Admin layout:** phone keeps the bottom bar; from 960 px the same nav becomes a left sidebar. Dark mode follows the
+  device. No webfonts in the admin.
+- **Guest inline script and CSS are minified at build time** by a small Vite plugin in `astro.config.mjs` (esbuild),
+  so the sources keep their comments while the page stays small.
+- **Front page `/`** explains the product and holds the only "Restaurant sign-in" entry; guest menus never link to the admin.
+
 ## Not built (by design, per the brief)
 Spacem and Poster API connections (Poster adapter is a tested stub), ordering, payments, waiter call, guest accounts.
 
 ## D1 and R2 placed in Western Europe
 The first deploy created D1 `qr-menu` in WNAM (North America) because no location hint was given. The app now uses `qr-menu-weur`, created by `scripts/ensure-d1.mjs` with `--location weur`, the D1 region closest to Georgia. The script never deletes a database; the unused `qr-menu` can be deleted by hand in the dashboard. The R2 bucket was created with the WEUR hint. `public/.assetsignore` keeps the server bundle out of the public assets, and the deploy step uses `pipefail` so a failed `wrangler deploy` fails the job.
+
+## Sizes and removing dishes (December 2026)
+- **Removing works for every dish.** `items.removed_at` marks a dish the owner removed (it is also archived). An import
+  that still has it matches it as usual but leaves it off the menu and lists it in the preview as "you removed these";
+  a rollback skips it. Removed dishes are listed at /admin/removed and can be put back. Nothing is deleted.
+- **Sizes have an owner side.** `item_prices` gains `source` (`pos`/`admin`), `label_override` and `is_visible`.
+  The POS still owns a POS size's label and price; the owner owns its display label, price override and whether it
+  shows, and any size they add. Imports remove only POS sizes that left the file. When the POS starts sending a label
+  the owner had added, the POS size takes it over and the owner's price stays as an override, so guests see no change.
+  A dish whose sizes are all hidden is not shown to guests.
+- **Size presets** (src/lib/sizes.ts) are English labels built from words and units the guest page already
+  translates, so a preset shows in Georgian and Russian without anyone typing a translation. Sets ("glass + bottle",
+  "0.33 + 0.4 + 0.5 L") fill several rows in one tap. Size labels typed in Georgian or Russian are now recognised too
+  ("ბოთლი" shows as "Bottle"), units can be written without a space ("500ml"), and Russian gets a decimal comma.
+  Wine glass 150 ml and bottle 0.75 L, beer 0.3/0.33/0.4/0.5 L, spirits 50 ml, khinkali per piece, food by
+  weight in grams and pizza/khachapuri small/medium/large follow common Georgian menu practice.
+- **Sizes in dish names.** When the size column is empty, the importer reads a size off the end of the name
+  ("Saperavi glass", "Kindzmarauli (ბოთლი)", "Erdinger 0.5", "Khinkali 5 pcs"), but only joins rows when at least two
+  rows in the same category then share a name, so a lone "Borjomi 0.5" keeps its POS name. This is shown in the
+  preview without needing a tick. A venue whose earlier imports made "Saperavi glass" and "Saperavi bottle" separate
+  dishes will see them become one dish; the second one is reported missing and archived after two imports.

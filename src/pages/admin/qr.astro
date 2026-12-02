@@ -70,7 +70,7 @@ const print = Astro.url.searchParams.has('print');
           {t.label ? (
             <form method="post" class="row" style="flex-wrap:nowrap">
               <input type="hidden" name="act" value="rename" /><input type="hidden" name="id" value={t.id} />
-              <input name="label" value={t.label} aria-label="Table name" style="min-height:36px" />
+              <input name="label" value={t.label} aria-label="Table name" />
               <button class="icon-btn" aria-label="Save name">✓</button>
             </form>
           ) : <p><b>Whole venue</b></p>}

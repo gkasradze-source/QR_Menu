@@ -9,6 +9,12 @@ const items = [
   { id: 'look', href: '/admin/look', label: 'Look', icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16"/>' },
   { id: 'more', href: '/admin/more', label: 'More', icon: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>' },
 ];
+const user = Astro.locals.user;
+// the sidebar names the venue; only signed-in pages have one
+const venue = nav !== undefined && Astro.locals.venueId
+  ? await Astro.locals.runtime.env.DB.prepare('SELECT name, slug FROM venues WHERE id = ?').bind(Astro.locals.venueId).first<{ name: string; slug: string }>()
+  : null;
+const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>';
 ---
 <!doctype html>
 <html lang="en">
@@ -16,22 +22,31 @@ const items = [
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="robots" content="noindex" />
+<meta name="color-scheme" content="light dark" />
 <title>{title} · Menu admin</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <style is:inline set:html={css}></style>
 </head>
-<body>
+<body class:list={{ 'no-nav': nav === undefined }}>
 <header class="top">
   {back && <a class="back" href={back} aria-label="Back">‹</a>}
   <h1>{title}</h1>
   <slot name="top" />
+  {user && nav !== undefined && <a class="me" href="/admin/account" aria-label="Your account" title="Your account"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={personIcon}></svg></a>}
 </header>
 <main><slot /></main>
 {nav !== undefined && (
   <nav class="nav" aria-label="Admin">
+    {venue && <div class="side-head"><b>{venue.name}</b><a href={`/${venue.slug}`} target="_blank" rel="noopener">Open the guest menu</a></div>}
     {items.map((i) => (
       <a href={i.href} aria-current={i.id === nav ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true" set:html={i.icon}></svg>{i.label}</a>
     ))}
+    {user && (
+      <div class="side-foot">
+        <a href="/admin/account"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={personIcon}></svg>Your account</a>
+        <p class="who">{user.email}</p>
+      </div>
+    )}
   </nav>
 )}
 </body>
