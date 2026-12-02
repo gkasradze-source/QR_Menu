@@ -120,7 +120,7 @@ Astro.response.headers.set('Content-Language', lang);
           const ph = firstPhoto(s);
           return (
             <li class:list={['tile-li', { empty: s.count === 0 }]}>
-              <button type="button" class="tile" data-section={s.id} aria-pressed={s.id === firstWithItems ? 'true' : 'false'} aria-controls={`subs-${s.id}`} disabled={s.count === 0}>
+              <button type="button" class="tile" data-section={s.id} aria-pressed={s.id === firstWithItems ? 'true' : 'false'} aria-controls={s.count > 0 ? `subs-${s.id}` : undefined} disabled={s.count === 0}>
                 {style === 'night' && ph && <img class="tile-img" src={`/media/p/${ph}-800.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
                 <span class="tile-n" aria-hidden="true">{pad(n + 1)}</span>
                 <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang]}</span>
