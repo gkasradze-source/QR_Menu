@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { OWNER } from './global-setup';
 
 test.describe('admin', () => {
   test('health panel links to filtered lists', async ({ page }) => {
@@ -74,5 +75,134 @@ test.describe('admin', () => {
   test('writes from another origin are refused', async ({ page }) => {
     const res = await page.request.post('/api/admin/import/rollback', { headers: { Origin: 'https://evil.example' }, data: { snapshotId: 'x' } });
     expect(res.status()).toBe(403);
+  });
+  test('a dish added by hand appears for guests, can be edited and removed', async ({ page }) => {
+    await page.goto('/admin');
+    await page.getByRole('link', { name: 'Add a dish', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/item\/new/);
+    await page.getByLabel('Where it goes').selectOption({ label: 'კერძები › ხინკალი' });
+    await page.getByLabel('Name in Georgian').fill('სადღეისო ხინკალი');
+    await page.getByLabel(/Price 1/).fill('2,40');
+    await page.getByRole('button', { name: 'Add to the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Added to the menu');
+    await expect(page.getByText('added by hand')).toBeVisible();
+    // its own price, edited directly; an English name
+    await page.getByLabel(/Price 1/).fill('2.50');
+    await page.locator('#name-en').fill('Khinkali of the day');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    await page.goto('/erdinger-batumi?lang=en');
+    await page.locator('.tile', { hasText: 'Dishes' }).click();
+    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    await expect(page.locator('.view:not([hidden]) .item', { hasText: 'Khinkali of the day' }).locator('.item-price')).toHaveText('2.50 ₾');
+
+    // a second one, removed again
+    await page.goto('/admin/item/new');
+    await page.getByLabel('Where it goes').selectOption({ label: 'კერძები › ხინკალი' });
+    await page.getByLabel('Name in Georgian').fill('დროებითი');
+    await page.getByLabel(/Price 1/).fill('1');
+    await page.getByRole('button', { name: 'Add to the menu' }).click();
+    await page.getByLabel('Yes, remove this dish').check();
+    await page.getByRole('button', { name: 'Remove from the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Dish removed');
+    await page.goto('/erdinger-batumi?lang=ka');
+    await expect(page.locator('#d')).not.toContainText('დროებითი', { useInnerText: false });
+  });
+
+  test('scans overview on the admin home counts table scans by day and language', async ({ page, browser }) => {
+    await page.goto('/admin/qr');
+    const href = (await page.locator('.qr-card a').first().getAttribute('href'))!;
+    const guest = await browser.newContext({ locale: 'ru-RU' });
+    await guest.request.get(href, { maxRedirects: 0, headers: { 'Accept-Language': 'ru-RU,ru;q=0.9' } });
+    await guest.close();
+    await page.goto('/admin');
+    const scans = page.locator('section', { has: page.getByRole('heading', { name: 'Menu scans, last 14 days' }) });
+    await expect(scans).toBeVisible();
+    await expect(scans.locator('.big')).not.toHaveText('0');
+    await expect(scans.locator('.split').first()).toContainText('Russian');
+    await expect(scans.locator('.spark li')).toHaveCount(14);
+  });
+
+  test('getting started lists what a new owner should do first', async ({ page }) => {
+    await page.goto('/admin');
+    const start = page.locator('section', { has: page.getByRole('heading', { name: /Getting started/ }) });
+    await expect(start).toBeVisible();
+    await expect(start.getByRole('link', { name: 'Choose the look' })).toHaveAttribute('href', '/admin/look');
+  });
+
+  test('a user changes their own password; the old one stops working', async ({ page, browser }) => {
+    const NEW = 'a-brand-new-password-1';
+    await page.goto('/admin/more');
+    await page.getByRole('link', { name: 'Your account', exact: true }).click();
+    await page.getByLabel('Current password').fill('wrong-password');
+    await page.getByLabel('New password', { exact: true }).fill(NEW);
+    await page.getByLabel('New password again').fill(NEW);
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page.getByRole('alert')).toContainText('current password is not right');
+    await page.getByLabel('Current password').fill(OWNER.password);
+    await page.getByLabel('New password', { exact: true }).fill(NEW);
+    await page.getByLabel('New password again').fill(NEW);
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page.getByRole('status')).toContainText('Password changed');
+    // this session stays signed in
+    await page.goto('/admin');
+    await expect(page).toHaveURL(/\/admin$/);
+    // a fresh phone: the old password fails, the new one works
+    const other = await browser.newContext();
+    const p2 = await other.newPage();
+    await p2.goto('/admin/login');
+    await p2.getByLabel('Email').fill(OWNER.email);
+    await p2.getByLabel('Password').fill(OWNER.password);
+    await p2.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p2.getByRole('alert')).toContainText('don’t match');
+    await other.close();
+    // the new one is the password now: it is accepted as the current one to put the old one back
+    // (sign-ins are rate limited per IP, so the suite keeps them few)
+    await page.goto('/admin/account');
+    await page.getByLabel('Current password').fill(NEW);
+    await page.getByLabel('New password', { exact: true }).fill(OWNER.password);
+    await page.getByLabel('New password again').fill(OWNER.password);
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page.getByRole('status')).toContainText('Password changed');
+  });
+
+  test('an owner sets a new password for a teammate who forgot theirs', async ({ page, browser }) => {
+    const EMAIL = `editor-${Date.now()}@example.test`;
+    await page.goto('/admin/team');
+    await page.getByLabel('Email').fill(EMAIL);
+    await page.getByLabel('Name').fill('Nino');
+    await page.getByLabel('First password').fill('first-password-1');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText(`Added ${EMAIL}`);
+    await page.getByText('Set a new password for Nino').click();
+    const form = page.locator('details[open] form');
+    await form.getByLabel('New password').fill('reset-password-22');
+    await form.getByRole('button', { name: 'Set password' }).click();
+    await expect(page.getByRole('status')).toContainText(`New password set for ${EMAIL}`);
+    const other = await browser.newContext();
+    const p2 = await other.newPage();
+    await p2.goto('/admin/login');
+    await p2.getByLabel('Email').fill(EMAIL);
+    await p2.getByLabel('Password').fill('reset-password-22');
+    await p2.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p2).toHaveURL(/\/admin$/);
+    // editors don't manage the team
+    await p2.goto('/admin/more');
+    await expect(p2.getByRole('link', { name: /^Team/ })).toHaveCount(0);
+    await other.close();
+  });
+
+  test('the home page explains the product and leads staff to sign in', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Restaurant sign-in' }).first().click();
+    await expect(page).toHaveURL(/\/admin/);
+  });
+
+  test('the guest menu never links to the admin', async ({ page }) => {
+    for (const t of ['typeset', 'night', 'compass']) {
+      await page.goto(`/erdinger-batumi?theme=${t}`);
+      await expect(page.locator('a[href*="admin"]')).toHaveCount(0);
+    }
   });
 });

@@ -60,6 +60,28 @@ Routine technical calls made while building, so they can be reviewed later.
 - The first deploy seeds Erdinger; later deploys skip the seed so imported data is never overwritten.
 - Without `ADMIN_PASSWORD`, the first deploy creates an owner with a random password shown once in the job summary.
 
+## Admin tools (December 2026 UX pass)
+- **Dishes added by hand** use the existing `items.source = 'admin'` with no POS ID; no schema change. (An admin
+  row that already carries a POS ID is still matched by imports, so nothing adopted earlier gets duplicated.) The importer never adopts
+  them (they are left out of POS-ID and name matching, so a POS dish with the same name is added beside the manual one
+  and the owner hides whichever they don't want), never counts them as missing, and a rollback leaves a manual dish
+  that still exists as it is today. Their prices are the owner's own and are edited directly (no POS value to
+  override); they are saved in the same batch as the rest of the dish. Removing one asks for a tick and archives it.
+- **Passwords without email:** a user changes their own password by entering the current one (their other sessions
+  end, this one stays); an owner sets a new password for a teammate from Team (all the teammate's sessions end). That
+  is refused when the teammate also belongs to a venue this owner doesn't own, because accounts are shared across
+  venues. Co-owners can reset each other, since they can already remove each other from the team. Wrong guesses at
+  the current password count against the same per-IP limit as sign-in. No email provider was added; that needs an
+  account and costs money.
+- **Scans overview** reads `scan_events` (venue, table, day, language) for the last 14 Georgian days and the 14 before.
+- **Getting started** is derived from data (applied imports or manual dishes, photo share ≥ 25%, venue info, a look
+  or logo saved, a table code that has been scanned), so it needs no stored state.
+- **Admin layout:** phone keeps the bottom bar; from 960 px the same nav becomes a left sidebar. Dark mode follows the
+  device. No webfonts in the admin.
+- **Guest inline script and CSS are minified at build time** by a small Vite plugin in `astro.config.mjs` (esbuild),
+  so the sources keep their comments while the page stays small.
+- **Front page `/`** explains the product and holds the only "Restaurant sign-in" entry; guest menus never link to the admin.
+
 ## Not built (by design, per the brief)
 Spacem and Poster API connections (Poster adapter is a tested stub), ordering, payments, waiter call, guest accounts.
 

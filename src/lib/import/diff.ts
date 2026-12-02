@@ -37,7 +37,9 @@ const priceKey = (label: string) => normName(label);
 export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string, StateItem> {
   const out = new Map<string, StateItem>();
   const taken = new Set<string>();
-  const byPos = new Map(state.items.filter((i) => i.posId).map((i) => [i.posId!, i]));
+  // dishes the owner added by hand (admin, no POS ID) belong to the owner: an import never adopts, renames or reprices them
+  const pool = state.items.filter((i) => !(i.source === 'admin' && !i.posId));
+  const byPos = new Map(pool.filter((i) => i.posId).map((i) => [i.posId!, i]));
   if (snapshot.stableIds) {
     for (const s of snapshot.items) {
       const hit = s.posId ? byPos.get(s.posId) : undefined;
@@ -47,7 +49,7 @@ export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string
   const pathKey = (p: string[]) => p.map(normName).join('>');
   const byPathName = new Map<string, StateItem[]>();
   const byName = new Map<string, StateItem[]>();
-  for (const i of state.items) {
+  for (const i of pool) {
     const k1 = `${pathKey(categoryPathOf(state, i.categoryId))}::${normName(i.name)}`;
     const k2 = normName(i.name);
     byPathName.set(k1, [...(byPathName.get(k1) ?? []), i]);

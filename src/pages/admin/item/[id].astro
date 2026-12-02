@@ -1,7 +1,7 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import { ctx, published } from '../../../lib/http/admin';
-import { categoryPath, loadAdminMenu, saveItem, type ItemEdit } from '../../../lib/db/admin';
+import { archiveManualItem, categoryPath, loadAdminMenu, manualPriceStatements, saveItem, type ItemEdit } from '../../../lib/db/admin';
 import { LANGS, TAGS, type Lang, type Tag } from '../../../lib/db/menu';
 import { TAG_LABELS } from '../../../lib/i18n';
 import { formatMinor, parsePrice } from '../../../lib/money';
@@ -13,6 +13,22 @@ let error = '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const get = (k: string) => String(f.get(k) ?? '');
+  const item0 = await db.prepare('SELECT source FROM items WHERE id = ? AND venue_id = ?').bind(id, venueId).first<{ source: string }>();
+  if (get('act') === 'delete') {
+    if (f.get('confirm') !== 'on') return Astro.redirect(`/admin/item/${id}?confirm=1#h-remove`, 303);
+    if (await archiveManualItem(db, venueId, userId, id)) { await published(Astro.locals, Astro.url.origin); return Astro.redirect('/admin?removed=1', 303); }
+    return new Response('Only a dish added by hand can be removed here.', { status: 400 });
+  }
+  // a dish added by hand has its own prices (no POS value to override)
+  const manualPrices: { id: string; label: string; minor: number }[] = [];
+  const mIds = f.getAll('mid').map(String), mLabels = f.getAll('mlabel').map(String), mPrices = f.getAll('mprice').map(String);
+  mPrices.forEach((raw, n) => {
+    if (error || !raw.trim()) return;
+    const p = parsePrice(raw);
+    if (!p.ok) error = `“${raw}” is not a price. Use a number like 12 or 12.50.`;
+    else manualPrices.push({ id: mIds[n] ?? '', label: mLabels[n] ?? '', minor: p.minor });
+  });
+  if (!error && mPrices.length && !manualPrices.length) error = 'Keep at least one price.';
   const priceOverrides: Record<string, number | null> = {};
   for (const [k, v] of f.entries()) {
     if (!k.startsWith('price:')) continue;
@@ -31,7 +47,9 @@ if (Astro.request.method === 'POST') {
       availability: (['pos', 'soldout', 'available'].includes(get('availability')) ? get('availability') : 'pos') as ItemEdit['availability'],
       visible: f.get('visible') === 'on',
     };
-    await saveItem(db, venueId, userId, id, edit);
+    // one batch: a hand-added dish's prices are saved together with the rest, or not at all
+    const extra = manualPrices.length && item0?.source === 'admin' ? await manualPriceStatements(db, venueId, userId, id, manualPrices) : [];
+    await saveItem(db, venueId, userId, id, edit, extra);
     await published(Astro.locals, Astro.url.origin);
     return Astro.redirect(`/admin/item/${id}?saved=1`, 303);
   }
@@ -47,8 +65,9 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
 ---
 <Admin title={item.name} back={`/admin#i-${item.id}`} nav="menu">
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
+  {Astro.url.searchParams.has('created') && <p class="notice ok" role="status">Added to the menu. Guests see it now. Add a photo or the other languages below.</p>}
   {error && <p class="notice bad" role="alert">{error}</p>}
-  <p class="small muted">{categoryPath(menu, item.categoryId).join(' › ')}{item.posId && <> · POS ID <code>{item.posId}</code></>}</p>
+  <p class="small muted">{categoryPath(menu, item.categoryId).join(' › ')}{item.posId && <> · POS ID <code>{item.posId}</code></>}{!fromPos && <> · <span class="pill">added by hand</span></>}</p>
 
   <section class="card" aria-labelledby="h-photo">
     <h2 id="h-photo">Photo</h2>
@@ -89,19 +108,34 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
 
     <section class="card" aria-labelledby="h-price">
       <h2 id="h-price">Prices</h2>
-      <div class="scroll-x"><table>
-        <thead><tr><th>Size</th><th class="num">{fromPos ? 'From POS' : 'Price'}</th><th class="num">Override</th></tr></thead>
-        <tbody>
-          {item.prices.map((p) => (
-            <tr>
-              <td>{p.label || '—'}</td>
-              <td class="num">{formatMinor(p.minor)} ₾</td>
-              <td class="num" style="width:40%"><input aria-label={`Override price ${p.label}`} name={`price:${p.id}`} inputmode="decimal" value={p.overrideMinor !== null ? formatMinor(p.overrideMinor) : ''} placeholder="—" /></td>
-            </tr>
+      {fromPos ? (
+        <>
+          <div class="scroll-x"><table>
+            <thead><tr><th>Size</th><th class="num">From POS</th><th class="num">Override</th></tr></thead>
+            <tbody>
+              {item.prices.map((p) => (
+                <tr>
+                  <td>{p.label || '—'}</td>
+                  <td class="num">{formatMinor(p.minor)} ₾</td>
+                  <td class="num" style="width:40%"><input aria-label={`Override price ${p.label}`} name={`price:${p.id}`} inputmode="decimal" value={p.overrideMinor !== null ? formatMinor(p.overrideMinor) : ''} placeholder="—" /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          <p class="small muted">Leave Override empty to follow the POS. An override stays until you clear it, even after imports.</p>
+        </>
+      ) : (
+        <div class="price-rows">
+          {[...item.prices.map((p) => ({ id: p.id, label: p.label, v: formatMinor(p.minor) })), { id: '', label: '', v: '' }].map((p, n) => (
+            <div class="row">
+              <input type="hidden" name="mid" value={p.id} />
+              <div class="grow"><label for={`ml-${n}`} class={n ? 'sr-only' : ''}>Size {n + 1} <span class="muted small">(optional)</span></label><input id={`ml-${n}`} name="mlabel" value={p.label} maxlength="40" /></div>
+              <div style="width:40%"><label for={`mp-${n}`} class={n ? 'sr-only' : ''}>Price {n + 1}, ₾</label><input id={`mp-${n}`} name="mprice" value={p.v} inputmode="decimal" /></div>
+            </div>
           ))}
-        </tbody>
-      </table></div>
-      <p class="small muted">Leave Override empty to follow the POS. An override stays until you clear it, even after imports.</p>
+          <p class="small muted">You added this dish, so its prices are yours to set. Empty a price to remove that size; fill the last row to add one.</p>
+        </div>
+      )}
     </section>
 
     <section class="card" aria-labelledby="h-state">
@@ -120,6 +154,16 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
     </section>
     <div class="sticky-actions"><button class="btn block" type="submit">Save</button></div>
   </form>
+  {!fromPos && (
+    <form method="post" class="card" aria-labelledby="h-remove">
+      <h2 id="h-remove">Remove this dish</h2>
+      <p class="small muted">It leaves the menu at once. It stays in the history, so rolling back to an import from before today doesn’t bring it back.</p>
+      <input type="hidden" name="act" value="delete" />
+      {Astro.url.searchParams.has('confirm') && <p class="notice warn" role="alert">Tick the box to confirm.</p>}
+      <label class="check"><input type="checkbox" name="confirm" required /> Yes, remove this dish</label>
+      <button class="btn danger" type="submit">Remove from the menu</button>
+    </form>
+  )}
 <script is:inline set:html={imageJs}></script>
 <script is:inline>
 (function () {

@@ -297,13 +297,32 @@
       return { id: id, names: names, rest: rest };
     });
   }
+  function wordAt(hay, t) {
+    var at = -1;
+    while ((at = hay.indexOf(t, at + 1)) >= 0) if (at === 0 || hay.charAt(at - 1) === ' ') return at;
+    return -1;
+  }
+  function plural(n, forms) {
+    var f = String(forms).split('|');
+    if (f.length < 2) return f[0];
+    var cat = n === 1 ? 'one' : 'other';
+    try { cat = new Intl.PluralRules(document.documentElement.lang).select(n); } catch (e) { /* keep the simple rule */ }
+    var at = { one: 0, few: 1, many: 2 }[cat];
+    return f[at === undefined ? f.length - 1 : Math.min(at, f.length - 1)];
+  }
+  function noResults(box) {
+    box.appendChild(el('p', 'empty-results', tx(D.ui.noResults)));
+    var a = el('button', 'browse-all', tx(D.ui.browseAll)); a.type = 'button'; a.setAttribute('data-go', 'home');
+    box.appendChild(a);
+  }
   function score(entry, toks) {
     var s = 0;
     for (var i = 0; i < toks.length; i++) {
       var t = toks[i];
-      var ni = entry.names.indexOf(t);
+      // a two-letter token (often what is left of a typo once letters fold) only counts at the start of a word
+      var ni = t.length > 2 ? entry.names.indexOf(t) : wordAt(entry.names, t);
       if (ni >= 0) s += ni === 0 || entry.names.charAt(ni - 1) === ' ' ? 3 : 2;
-      else if (entry.rest.indexOf(t) >= 0) s += 1;
+      else if ((t.length > 2 ? entry.rest.indexOf(t) : wordAt(entry.rest, t)) >= 0) s += 1;
       else return 0;
     }
     return s;
@@ -314,13 +333,13 @@
     box.textContent = '';
     var toks = fold(q).split(' ').filter(function (t) { return t.length > 1; });
     if (q.trim().length < 2) { meta.textContent = ''; return; }
-    if (!toks.length) { meta.textContent = ''; box.appendChild(el('p', 'empty-results', tx(D.ui.noResults))); return; }
+    if (!toks.length) { meta.textContent = ''; noResults(box); return; }
     if (!index) buildIndex();
     var hits = [];
     index.forEach(function (e, n) { var s = score(e, toks); if (s) hits.push({ id: e.id, s: s, n: n }); });
     hits.sort(function (a, b) { return b.s - a.s || a.n - b.n; });
-    meta.textContent = hits.length + ' ' + tx(D.ui.results);
-    if (!hits.length) { box.appendChild(el('p', 'empty-results', tx(D.ui.noResults))); return; }
+    meta.textContent = hits.length ? hits.length + ' ' + plural(hits.length, tx(D.ui.results)) : '';
+    if (!hits.length) { noResults(box); return; }
     var ul = el('ul', 'items');
     hits.slice(0, 80).forEach(function (h) { ul.appendChild(rowFor(h.id, q)); });
     box.appendChild(ul);
@@ -335,6 +354,7 @@
     m.appendChild(name);
     var where = tx(D.cats[it.s]) + (it.c !== it.s ? ' › ' + tx(D.cats[it.c]) : '');
     m.appendChild(el('span', 'item-desc', where));
+    if (it.so) m.appendChild(el('span', 'item-flag', tx(D.ui.soldOut)));
     b.appendChild(m);
     var single = it.p.length === 1 && !tx(it.p[0][0]);
     if (single) b.appendChild(el('span', 'item-price', fmt(it.p[0][1])));

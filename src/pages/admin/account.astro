@@ -1,0 +1,51 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx } from '../../lib/http/admin';
+import { audit } from '../../lib/db/admin';
+import { MIN_PASSWORD, changeOwnPassword } from '../../lib/auth/account';
+import { SESSION_COOKIE, loginAllowed, recordAttempt } from '../../lib/auth/session';
+
+const { db, venueId, userId, role } = ctx(Astro.locals);
+let error = '';
+if (Astro.request.method === 'POST') {
+  // guessing the current password counts against the same per-IP limit as signing in
+  const ip = Astro.request.headers.get('CF-Connecting-IP') ?? Astro.clientAddress ?? 'unknown';
+  if (!(await loginAllowed(db, ip))) {
+    error = 'Too many attempts. Wait 15 minutes and try again.';
+  } else {
+    const f = await Astro.request.formData();
+    const r = await changeOwnPassword(db, userId, Astro.cookies.get(SESSION_COOKIE)?.value,
+      String(f.get('current') ?? ''), String(f.get('next') ?? ''), String(f.get('confirm') ?? ''));
+    if (r.ok) {
+      await audit(db, venueId, userId, 'user.password', 'user', userId).run();
+      return Astro.redirect('/admin/account?changed=1', 303);
+    }
+    if (r.wrongCurrent) await recordAttempt(db, ip);
+    error = r.error;
+  }
+}
+const u = Astro.locals.user!;
+---
+<Admin title="Your account" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('changed') && <p class="notice ok" role="status">Password changed. You stay signed in here; any other phone or computer signed in as you has been signed out.</p>}
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  <div class="wide">
+    <section class="card" aria-labelledby="h-me">
+      <h2 id="h-me">{u.name || u.email}</h2>
+      <p class="muted">{u.email}<br />{role === 'owner' ? 'Owner: menu, imports, look, QR codes and the team.' : 'Editor: menu, photos, imports, look and QR codes.'}</p>
+      <form method="post" action="/admin/logout"><button class="btn secondary" type="submit">Sign out</button></form>
+    </section>
+    <form method="post" class="card" aria-labelledby="h-pw">
+      <h2 id="h-pw">Change your password</h2>
+      <label for="current">Current password</label>
+      <input id="current" name="current" type="password" autocomplete="current-password" required />
+      <label for="next">New password</label>
+      <input id="next" name="next" type="password" autocomplete="new-password" minlength={MIN_PASSWORD} required aria-describedby="next-hint" />
+      <p class="hint" id="next-hint">At least {MIN_PASSWORD} characters. A short sentence is easy to remember.</p>
+      <label for="confirm">New password again</label>
+      <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength={MIN_PASSWORD} required />
+      <p><button class="btn" type="submit">Change password</button></p>
+      <p class="hint">Forgot it? {role === 'owner' ? 'Another owner of this restaurant can set a new one for you in Team.' : 'An owner of this restaurant can set a new one for you in Team.'}</p>
+    </form>
+  </div>
+</Admin>

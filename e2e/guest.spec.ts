@@ -36,6 +36,14 @@ test.describe('guest menu', () => {
     await expect(page.locator('#results .item').first()).toContainText('Khachapuri');
     await page.locator('#q').fill('zzzz');
     await expect(page.locator('#results')).toContainText('Nothing found');
+    // letters that fold down to two (zzzzqq -> "zk") must not match inside a word like Danzka
+    await page.locator('#q').fill('zzzzqq');
+    await expect(page.locator('#results .item')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Browse the whole menu' })).toBeVisible();
+    await page.locator('#q').fill('Danzka');
+    await expect(page.locator('#results-meta')).toHaveText('1 result');
+    await page.locator('#q').fill('hinkali');
+    await expect(page.locator('#results-meta')).toHaveText('3 results');
   });
 
   test('dish sheet opens, the back gesture closes it and keeps the scroll position', async ({ page }) => {

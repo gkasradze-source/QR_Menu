@@ -239,6 +239,8 @@ export async function rollbackTo(db: Db, blobs: Blobs, args: { venueId: string; 
   const live = new Map(state.items.map((i) => [i.id, i]));
   let restored = 0, archived = 0;
   for (const it of payload.items) {
+    // a dish added by hand that still exists is the owner's, not the snapshot's: leave it as it is today
+    if (live.get(it.id)?.source === 'admin') continue;
     if (!live.has(it.id)) {
       stmts.push(db.prepare(`INSERT INTO items (id, venue_id, category_id, pos_id, is_available, is_visible, is_archived, missing_syncs, position, source)
         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`).bind(it.id, venueId, it.categoryId, it.posId, it.isAvailable ? 1 : 0, it.isArchived ? 1 : 0, it.missingSyncs, it.position, it.source));

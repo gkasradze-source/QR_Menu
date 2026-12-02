@@ -13,7 +13,9 @@ export const UI = {
   updated: { ka: 'მენიუ განახლდა', en: 'Menu updated', ru: 'Меню обновлено' },
   soldOut: { ka: 'ამოიწურა', en: 'Sold out', ru: 'Нет в наличии' },
   noResults: { ka: 'ვერაფერი მოიძებნა', en: 'Nothing found', ru: 'Ничего не найдено' },
-  results: { ka: 'შედეგი', en: 'results', ru: 'результатов' },
+  // plural forms, picked with Intl.PluralRules: en one|other, ru one|few|many; Georgian doesn't inflect after a number
+  results: { ka: 'შედეგი', en: 'result|results', ru: 'результат|результата|результатов' },
+  browseAll: { ka: 'მთელი მენიუს ნახვა', en: 'Browse the whole menu', ru: 'Смотреть всё меню' },
   hours: { ka: 'სამუშაო საათები', en: 'Hours', ru: 'Часы работы' },
   address: { ka: 'მისამართი', en: 'Address', ru: 'Адрес' },
   phone: { ka: 'ტელეფონი', en: 'Phone', ru: 'Телефон' },
