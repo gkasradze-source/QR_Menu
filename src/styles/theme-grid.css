@@ -41,12 +41,18 @@
 .list .item-desc{color:inherit;opacity:.82;font-size:13px;-webkit-line-clamp:1}
 .list .item-flag{color:inherit}
 .list .photo-mark{display:none}
-.list .item-price,.list .item-prices{position:absolute;top:10px;right:10px;margin:0;padding:3px 9px;border-radius:8px;background:#fff;color:var(--fg);font-size:15px;font-weight:700;max-width:calc(100% - 20px)}
-.list .item-prices{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;column-gap:4px;font-size:14px}
-.list .item-prices .vl{display:none}
-.list .item-prices .sep{display:inline;color:var(--muted)}
+.list .item-price{position:absolute;top:10px;right:10px;margin:0;padding:3px 9px;border-radius:8px;background:#fff;color:var(--fg);font-size:15px;font-weight:700;max-width:calc(100% - 20px)}
+/* A dish with sizes lists each size and price under its name, so the guest sees both without opening it */
+.list .item-prices{order:2;display:flex;flex-direction:column;align-items:stretch;gap:1px;max-width:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid rgba(255,255,255,.35);color:inherit;text-align:left;font-size:13px;font-weight:600}
+.list .item-prices .v{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+.list .item-prices .vl{min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit;opacity:.85;font-size:13px;font-weight:400}
+.list .item-prices .vp{font-weight:700}
+.list .item-btn:has(.item-prices) .item-name{-webkit-line-clamp:2}
+.list .item-btn:has(.item-prices) .item-desc{display:none}
+.list .has-photo .item-btn:has(.item-prices)::after{background:linear-gradient(180deg,rgba(0,0,0,0) 10%,rgba(0,0,0,.88) 55%)}
 .list .sold-out .item-name{color:inherit;opacity:.7}
-.list .sold-out .item-price,.list .sold-out .vp{color:var(--muted)}
+.list .sold-out .item-price{color:var(--muted)}
+.list .sold-out .vp{color:inherit;opacity:.7}
 @media (min-width:560px){.list .items{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .sheet-photo{background:#000;object-fit:contain}

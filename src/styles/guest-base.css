@@ -114,8 +114,8 @@ mark{background:none;color:inherit;font-weight:700;text-decoration:underline;tex
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:40;animation:fade .18s ease-out}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:640px;margin:0 auto;max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--sheet);color:var(--fg);border-radius:18px 18px 0 0;padding:10px var(--pad) calc(24px + env(safe-area-inset-bottom));animation:rise .22s cubic-bezier(.2,.8,.2,1);outline:none}
 .sheet-grip{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 6px}
-.sheet-close{position:absolute;right:6px;top:6px}
-.sheet-photo{margin:6px calc(var(--pad) * -1) 14px;aspect-ratio:4/3;width:calc(100% + var(--pad) * 2);max-width:none;object-fit:cover;background:var(--surface)}
+.sheet-close{position:absolute;right:6px;top:6px;z-index:1;background:var(--sheet)}
+.sheet-photo{margin:6px calc(var(--pad) * -1) 14px;aspect-ratio:4/3;width:calc(100% + var(--pad) * 2);max-width:none;height:auto;object-fit:cover;background:var(--surface)}
 .sheet-where{font-size:13px;color:var(--muted);margin:8px 48px 4px 0}
 .sheet-title{font-size:26px;line-height:1.15;font-weight:var(--title-weight);letter-spacing:-.015em;margin:4px 48px 8px 0;overflow-wrap:anywhere}
 .sheet-desc{margin:0 0 14px;font-size:16px;color:var(--fg)}
