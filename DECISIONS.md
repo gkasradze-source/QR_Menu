@@ -39,6 +39,15 @@ Routine technical calls made while building, so they can be reviewed later.
 - Fonts: Inter Tight (A), Manrope (B), Noto Sans (C), each with Noto Sans Georgian for Georgian and a tiny
   Lari-sign subset, split by unicode-range so a page only downloads the scripts it shows. FiraGO was considered for C
   but has no Georgian subset in fontsource.
+- Black plate (D, added 2 Dec 2026 after a review of award-winning restaurant sites): Erdinger's photos are dishes cut
+  out on pure black, so this version uses #000 as the page colour and shows photos uncropped (`object-fit: contain`),
+  which makes them float without a box. Names and prices are set in Noto Serif with Noto Serif Georgian (fontsource
+  variable files, OFL); body text stays Noto Sans. The home screen opens on one dish: the priciest one with a photo in
+  the first section, picked on the server so it costs no script.
+- Plate grid (E, same review): every dish in a section list is a square tile, two to a row. A dish with a photo shows
+  it (black behind it, so cut-outs sit on black); one without shows the accent colour with its name, so the grid never
+  has grey placeholder boxes. Search results stay a plain list. Golos Text for Latin and Cyrillic, Noto Sans Georgian
+  for Georgian.
 - Owner accent colours are adjusted for 4.5:1 contrast against each version's background.
 - Empty sections (Hookah, Sparkling wine) show as "soon" rather than disappearing, to match the restaurant's menu.
 

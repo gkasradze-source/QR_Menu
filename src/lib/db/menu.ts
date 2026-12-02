@@ -7,7 +7,7 @@ export type Lang = (typeof LANGS)[number];
 export const TAGS = ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature'] as const;
 export type Tag = (typeof TAGS)[number];
 
-export type ThemeStyle = 'typeset' | 'night' | 'compass';
+export type ThemeStyle = 'typeset' | 'night' | 'compass' | 'plate' | 'grid';
 export interface VenueTheme { style: ThemeStyle; accent: string; photos: boolean; logoKey?: string }
 export interface VenueInfo { hours?: string; address?: string; phone?: string; wifi?: string; wifiPassword?: string; mapUrl?: string }
 
@@ -18,7 +18,7 @@ export interface VenueRow {
 
 export function parseTheme(json: string): VenueTheme {
   const t = safeJson<Partial<VenueTheme>>(json, {});
-  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' ? t.style : 'typeset';
+  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' || t.style === 'plate' || t.style === 'grid' ? t.style : 'typeset';
   return { style, accent: /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? t.accent! : '#0b3d91', photos: t.photos !== false, ...(t.logoKey ? { logoKey: t.logoKey } : {}) };
 }
 export function parseInfo(json: string): VenueInfo { return safeJson<VenueInfo>(json, {}); }

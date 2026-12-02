@@ -95,12 +95,22 @@ test.describe('guest menu', () => {
     await expect(page.locator('.tile').first()).toContainText('კერძები');
   });
 
-  test('all three themes render the same menu', async ({ page }) => {
-    for (const theme of ['typeset', 'night', 'compass']) {
+  test('all five themes render the same menu', async ({ page }) => {
+    for (const theme of ['typeset', 'night', 'compass', 'plate', 'grid']) {
       await page.goto(`${MENU}?theme=${theme}`);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('.tile')).toHaveCount(5);
     }
+  });
+
+  test('Black plate is true black and Plate grid lays dishes out two to a row', async ({ page }) => {
+    await page.goto(`${MENU}?theme=plate`);
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)');
+    await page.goto(`${MENU}?theme=grid`);
+    await page.locator('.sub').first().click();
+    const items = page.locator('.list:not([hidden]) .items').first();
+    await expect(items).toBeVisible();
+    expect(await items.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);
   });
 
   test('info sheet shows hours, address and phone', async ({ page }) => {

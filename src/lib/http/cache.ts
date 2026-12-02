@@ -6,7 +6,7 @@ import { pickLang } from '../i18n';
 
 const FRESH_S = 60;
 const STALE_S = 86_400;
-const THEMES = ['', 'typeset', 'night', 'compass'];
+const THEMES = ['', 'typeset', 'night', 'compass', 'plate', 'grid'];
 const LANG_KEYS = ['', 'ka', 'en', 'ru'];
 
 /** One cache entry per page, language and theme preview; nothing else about the request matters. */

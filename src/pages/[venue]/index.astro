@@ -3,10 +3,13 @@ import { LANGS, loadPublicMenu, type Lang, type PublicCategory, type PublicItem,
 import { THEMES, accentVars } from '../../lib/themes';
 import { UI, TAG_LABELS, formatDate, pickLang } from '../../lib/i18n';
 import ItemRow from '../../components/ItemRow.astro';
+import { formatPrice } from '../../lib/money';
 import baseCss from '../../styles/guest-base.css?raw';
 import typesetCss from '../../styles/theme-typeset.css?raw';
 import nightCss from '../../styles/theme-night.css?raw';
 import compassCss from '../../styles/theme-compass.css?raw';
+import plateCss from '../../styles/theme-plate.css?raw';
+import gridCss from '../../styles/theme-grid.css?raw';
 import guestJs from '../../scripts/guest.js?raw';
 
 const { venue: slug } = Astro.params;
@@ -18,11 +21,11 @@ const url = Astro.url;
 const qLang = url.searchParams.get('lang');
 const lang: Lang = (LANGS as readonly string[]).includes(qLang ?? '') ? (qLang as Lang) : pickLang(Astro.request.headers.get('accept-language'), menu.venue.defaultLang);
 const qTheme = url.searchParams.get('theme');
-const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme === 'compass' ? qTheme : menu.venue.theme.style;
+const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme === 'compass' || qTheme === 'plate' || qTheme === 'grid' ? qTheme : menu.venue.theme.style;
 const theme = THEMES[style];
 const accent = qTheme && qTheme !== menu.venue.theme.style ? theme.defaultAccent : menu.venue.theme.accent;
 const photos = menu.venue.theme.photos;
-const css = baseCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss } as const)[style];
+const css = baseCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const v = menu.venue;
 const sections = menu.sections;
 const firstWithItems = sections.find((s) => s.count > 0)?.id ?? sections[0]?.id;
@@ -54,6 +57,23 @@ const json = JSON.stringify(data).replace(/</g, '\\u003c');
 const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
 const firstPhoto = (c: PublicCategory) => (photos ? allItems(c).find((i) => i.photo)?.photo ?? null : null);
+// Black plate opens on one dish: the priciest one with a photo in the first section that has dishes.
+const featured = (() => {
+  if (style !== 'plate' || !photos) return null;
+  const first = sections.find((s) => s.count > 0);
+  if (!first) return null;
+  let best: { item: PublicItem; cat: PublicCategory } | null = null;
+  const visit = (c: PublicCategory) => {
+    for (const i of c.items) {
+      if (!i.photo || i.soldOut) continue;
+      const top = Math.max(...i.prices.map((p) => p.minor));
+      if (!best || top > Math.max(...best.item.prices.map((p) => p.minor))) best = { item: i, cat: c };
+    }
+    c.children.forEach(visit);
+  };
+  visit(first);
+  return best as { item: PublicItem; cat: PublicCategory } | null;
+})();
 const info = v.info;
 const hasInfo = !!(info.hours || info.address || info.phone || info.wifi || info.mapUrl);
 const LANG_NAMES: Record<Lang, string> = { ka: 'ქართული', en: 'English', ru: 'Русский' };
@@ -75,7 +95,7 @@ Astro.response.headers.set('Content-Language', lang);
 <link rel="manifest" href={`/${v.slug}/manifest.webmanifest`} />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 {theme.preload.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
-{lang === 'ka' && <link rel="preload" href="/fonts/noto-sans-georgian.woff2" as="font" type="font/woff2" crossorigin />}
+{lang === 'ka' && <link rel="preload" href={style === 'plate' ? '/fonts/noto-serif-georgian.woff2' : '/fonts/noto-sans-georgian.woff2'} as="font" type="font/woff2" crossorigin />}
 <style is:inline set:html={theme.fonts + css}></style>
 </head>
 <body>
@@ -108,6 +128,16 @@ Astro.response.headers.set('Content-Language', lang);
 <main id="main">
   <section class="view home" data-view="home" aria-labelledby="venue-title">
     <h1 class="venue-title" id="venue-title">{v.name}</h1>
+    {featured && (
+      <button type="button" class="feature" data-item={featured.item.id} aria-haspopup="dialog">
+        <img class="feature-img" src={`/media/p/${featured.item.photo}-800.webp`} alt="" width="400" height="300" decoding="async" fetchpriority="high" />
+        <span class="feature-text">
+          <span class="feature-where" data-k={`c:${featured.cat.id}`}>{featured.cat.name[lang]}</span>
+          <span class="feature-name" data-k={`i:${featured.item.id}`}>{featured.item.name[lang]}</span>
+        </span>
+        <span class="feature-price">{formatPrice(Math.min(...featured.item.prices.map((p) => p.minor)), v.currency)}</span>
+      </button>
+    )}
     <form class="search" role="search" id="search-form">
       <label class="sr-only" for="q" data-k="u:search">{UI.search[lang]}</label>
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -121,7 +151,7 @@ Astro.response.headers.set('Content-Language', lang);
           return (
             <li class:list={['tile-li', { empty: s.count === 0 }]}>
               <button type="button" class="tile" data-section={s.id} aria-pressed={s.id === firstWithItems ? 'true' : 'false'} aria-controls={s.count > 0 ? `subs-${s.id}` : undefined} disabled={s.count === 0}>
-                {style === 'night' && ph && <img class="tile-img" src={`/media/p/${ph}-800.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
+                {(style === 'night' || style === 'grid') && ph && <img class="tile-img" src={`/media/p/${ph}-${style === 'grid' ? 400 : 800}.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
                 <span class="tile-n" aria-hidden="true">{pad(n + 1)}</span>
                 <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang]}</span>
                 <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{UI.soon[lang]}</span>}</span>

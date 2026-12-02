@@ -1,0 +1,65 @@
+/* D · Black plate: true black so the restaurant's cut-out dish photos float; serif names, photo rows. */
+:root{--font:"Noto Sans";--serif:"Noto Serif","Noto Serif Georgian",Georgia,serif;--bg:#000;--fg:#f4efe6;--muted:#a39b8c;--line:#26231e;--surface:#16140f;--sheet:#0d0c0a;--scrim:rgba(0,0,0,.72);--title-weight:500;--name-weight:400;--radius:25px;color-scheme:dark}
+.venue-name,.venue-title,.tile-name,.list-title,.group-title,.subgroup-title,.item-name,.item-price,.vp,.crumb,.sheet-title,.sheet-prices .p,.feature-name,.feature-price{font-family:var(--serif)}
+.venue-name{font-weight:600}
+.lang-menu{box-shadow:0 10px 30px rgba(0,0,0,.8)}
+.icon-btn:active,.lang-btn[aria-expanded=true]{background:var(--surface)}
+
+/* Home: one dish up top, then the sections as a serif index */
+.venue-title{font-size:clamp(28px,8vw,34px);letter-spacing:-.015em;margin:8px 0 6px}
+.feature{position:relative;display:block;width:calc(100% + var(--pad) * 2);margin:0 calc(var(--pad) * -1) 6px;padding:0 var(--pad) 4px;text-align:left}
+.feature-img{width:100%;height:280px;object-fit:contain;background:#000}
+.feature-text{display:flex;flex-direction:column;gap:2px;padding-right:96px}
+.feature-where{font-size:13px;font-weight:600;color:var(--accent-text)}
+.feature-name{font-size:24px;line-height:1.15}
+.feature-price{position:absolute;right:var(--pad);bottom:6px;font-size:22px;color:var(--accent-text);font-variant-numeric:tabular-nums}
+.feature:active{opacity:.75}
+.search{margin:18px 0 6px}
+#q{border:0;border-radius:var(--radius)}
+.tiles{display:block}
+.tile{flex-direction:row;align-items:baseline;min-height:60px;padding:14px 0 10px;border-radius:0;background:none;border-bottom:1px solid var(--line)}
+.tile-n{display:none}
+.tile-name{flex:1;font-size:28px;font-weight:400;letter-spacing:-.01em}
+.tile-count{font-size:14px}
+.tile[aria-pressed=true]{background:none;color:var(--accent-text)}
+.tile[aria-pressed=true] .tile-count{color:var(--accent-text);opacity:1}
+.subs{margin-top:16px}
+.sub-head{color:var(--muted)}
+.sub{border-bottom-color:var(--line)}
+
+/* Section list */
+.list-bar{border-bottom:1px solid var(--line)}
+.crumb{font-size:21px;font-weight:400}
+.crumb-n{display:none}
+.chips{padding-bottom:10px}
+.chip{background:var(--surface);border-color:transparent;border-radius:22px;padding:0 16px}
+.chip[aria-current=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.list-title{font-size:clamp(30px,8.5vw,38px);font-weight:400;margin:20px 0 4px}
+.group{padding-top:22px}
+.group-title{font-size:26px;font-weight:400;letter-spacing:-.01em;padding:4px 0 8px}
+.subgroup-title{font-size:19px;font-weight:400;color:var(--fg)}
+
+/* Rows: plain lines; a dish with a photo gets a big photo floating on black */
+.item{border-bottom:0;border-top:1px solid var(--line)}
+.group-title + .items > .item:first-child,.list-title + .items > .item:first-child,.subgroup-title + .items > .item:first-child{border-top:0}
+.item-btn{align-items:center;min-height:52px;padding:10px 0}
+.item-btn:active{background:none;opacity:.7}
+.item-name{font-size:18px;line-height:1.25}
+.item-price,.vp{font-weight:400;font-size:18px;color:var(--accent-text)}
+.photo-mark{display:none}
+.has-photo .item-btn{display:grid;grid-template-columns:132px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:14px;row-gap:6px;align-items:start;padding:12px 0}
+.has-photo .thumb{grid-row:1 / 3;width:132px;height:132px;border-radius:0;object-fit:contain;background:#000}
+.has-photo .item-main{align-self:end;padding-top:18px}
+.has-photo .item-name{font-size:21px;line-height:1.2}
+.has-photo .item-price,.has-photo .item-prices{grid-column:2;margin:0;text-align:left;align-items:flex-start;justify-self:start;font-size:20px}
+.has-photo .item-prices{flex-direction:column;gap:2px;max-width:none;font-size:18px}
+.item-prices .vl{color:var(--muted);font-family:var(--font),"Noto Sans Georgian",sans-serif}
+
+/* Sheets */
+.sheet{border-top:1px solid var(--line)}
+.sheet-photo{background:#000;object-fit:contain}
+.sheet-title{font-weight:400;font-size:28px}
+.sheet-tags li{background:var(--surface)}
+.sheet-prices .p{font-weight:400;color:var(--accent-text);font-size:19px}
+code{background:var(--surface)}
+.browse-all{border-color:var(--line)}
