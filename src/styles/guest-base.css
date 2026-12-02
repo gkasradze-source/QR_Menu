@@ -119,7 +119,14 @@ mark{background:none;color:inherit;font-weight:700;text-decoration:underline;tex
 .sheet-title{font-size:26px;line-height:1.15;font-weight:var(--title-weight);letter-spacing:-.015em;margin:4px 48px 8px 0;overflow-wrap:anywhere}
 .sheet-desc{margin:0 0 14px;font-size:16px;color:var(--fg)}
 .sheet-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0;list-style:none}
-.sheet-tags li{font-size:13px;padding:4px 10px;border-radius:12px;background:var(--surface)}
+.sheet-tags li{font-size:14px;font-weight:600;padding:5px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--accent, var(--line))}
+.waiter-btn{display:block;width:100%;margin:16px 0 0;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.waiter-card{margin:12px 0 0;padding:20px 16px;border-radius:14px;background:var(--fg);color:var(--sheet);text-align:center}
+.waiter-name{font-size:34px;line-height:1.15;font-weight:700;margin:0 0 12px;overflow-wrap:anywhere}
+.waiter-prices{margin:0;padding:0;list-style:none}
+.waiter-prices li{display:flex;justify-content:center;gap:14px;font-size:22px;padding:4px 0}
+.waiter-prices .p{font-weight:700;font-variant-numeric:tabular-nums}
+.waiter-on>:not(.waiter-btn):not(.waiter-card){display:none}
 .sheet-prices{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .sheet-prices li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
 .sheet-prices .p{font-weight:700;font-variant-numeric:tabular-nums}

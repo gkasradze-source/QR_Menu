@@ -89,6 +89,19 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
   {error && <p class="notice bad" role="alert">{error}</p>}
   <p class="small muted">{categoryPath(menu, item.categoryId).join(' › ')}{item.posId && <> · POS ID <code>{item.posId}</code></>}{!fromPos && <> · <span class="pill">added by hand</span></>}</p>
 
+  <section class="card guest-preview" aria-labelledby="h-gp" data-src={src}>
+    <h2 id="h-gp" class="small muted" style="margin:0 0 8px">How guests see it</h2>
+    <div class="gp-row">
+      <img class="gp-img" id="gp-img" src={item.photoKey ? `/media/p/${item.photoKey}-400.webp` : 'data:,'} alt="" hidden={!item.photoKey} />
+      <div class="grow">
+        <p class="gp-name" id="gp-name">{item.name}</p>
+        <p class="gp-desc small muted" id="gp-desc">{item.description}</p>
+        <ul class="gp-prices" id="gp-prices"></ul>
+        <p class="gp-flag small" id="gp-flag" hidden></p>
+      </div>
+    </div>
+  </section>
+
   <section class="card" aria-labelledby="h-photo">
     <h2 id="h-photo">Photo</h2>
     <div class="photo-box">
@@ -214,14 +227,45 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
     try {
       var r = await window.qmImage.uploadItemPhoto(input.getAttribute('data-item'), file, 'item', crop);
       img.src = '/media/p/' + r.key + '-400.webp'; img.hidden = false;
+      var gi = document.getElementById('gp-img'); gi.src = img.src; gi.hidden = false;
       status.textContent = 'Photo saved.';
     } catch (e) { status.textContent = 'Upload failed (' + e.message + '). Try a JPEG or PNG under 20 MB.'; }
   });
   var rm = document.getElementById('photo-remove');
   if (rm) rm.addEventListener('click', async function () {
     var r = await fetch('/api/admin/photo?item=' + encodeURIComponent(rm.getAttribute('data-item')), { method: 'DELETE' });
-    if (r.ok) { img.hidden = true; rm.remove(); status.textContent = 'Photo removed.'; }
+    if (r.ok) { img.hidden = true; document.getElementById('gp-img').hidden = true; rm.remove(); status.textContent = 'Photo removed.'; }
   });
+
+  // live preview of the guest row, from what is typed in the form
+  var form = document.querySelector('form[method=post]:not(.card)');
+  var src = document.querySelector('.guest-preview').getAttribute('data-src');
+  var val = function (el) { return el ? (el.value.trim() || ((el.hasAttribute('data-size-pos') && el.placeholder !== 'no size') || /^sprice/.test(el.name) ? el.placeholder.trim() : '')) : ''; };
+  function money(v) { var n = Number(v.replace(',', '.')); return isFinite(n) && v !== '' ? (n % 1 ? n.toFixed(2) : String(n)) + ' ₾' : ''; }
+  function update() {
+    document.getElementById('gp-name').textContent = val(document.getElementById('name'));
+    document.getElementById('gp-desc').textContent = (document.getElementById('desc-' + src) || {}).value || '';
+    var ul = document.getElementById('gp-prices'); ul.textContent = '';
+    form.querySelectorAll('.size-row').forEach(function (row) {
+      if (row.hidden) return;
+      var show = row.querySelector('input[type=checkbox][name^=sshow]');
+      if (show && !show.checked) return;
+      var inputs = row.querySelectorAll('input:not([type=hidden]):not([type=checkbox])');
+      var price = money(val(inputs[1]));
+      if (!price) return;
+      var li = document.createElement('li');
+      var l = document.createElement('span'); l.textContent = val(inputs[0]);
+      var p = document.createElement('b'); p.textContent = price;
+      li.append(l, p); ul.appendChild(li);
+    });
+    var av = document.getElementById('availability'), vis = form.querySelector('input[name=visible]'), flag = document.getElementById('gp-flag');
+    flag.hidden = true;
+    if (vis && !vis.checked) { flag.hidden = false; flag.textContent = 'Hidden: guests do not see this dish.'; }
+    else if (av && /sold/i.test(av.options[av.selectedIndex].text)) { flag.hidden = false; flag.textContent = 'Shown as sold out.'; }
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
 })();
 </script>
 </Admin>

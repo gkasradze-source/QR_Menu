@@ -11,6 +11,8 @@ export const UI = {
   inSection: { ka: 'განყოფილებაში', en: 'In', ru: 'В разделе' },
   nowShowing: { ka: 'ახლა', en: 'Now showing', ru: 'Сейчас' },
   updated: { ka: 'მენიუ განახლდა', en: 'Menu updated', ru: 'Меню обновлено' },
+  showWaiter: { ka: 'ოფიციანტისთვის ჩვენება', en: 'Show to the waiter', ru: 'Показать официанту' },
+  hideWaiter: { ka: 'დახურვა', en: 'Back to the dish', ru: 'Назад к блюду' },
   soldOut: { ka: 'ამოიწურა', en: 'Sold out', ru: 'Нет в наличии' },
   noResults: { ka: 'ვერაფერი მოიძებნა', en: 'Nothing found', ru: 'Ничего не найдено' },
   // plural forms, picked with Intl.PluralRules: en one|other, ru one|few|many; Georgian doesn't inflect after a number

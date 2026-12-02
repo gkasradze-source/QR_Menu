@@ -52,7 +52,7 @@ for (const [k, val] of Object.entries(UI)) ui[k] = tri(val);
 const tags: Record<string, unknown> = {};
 for (const [k, val] of Object.entries(TAG_LABELS)) tags[k] = tri(val);
 const updated = { ka: formatDate(v.updatedAt, 'ka'), en: formatDate(v.updatedAt, 'en'), ru: formatDate(v.updatedAt, 'ru') };
-const data = { lang, langs: LANGS, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style };
+const data = { lang, src: v.defaultLang, langs: LANGS, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style };
 const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
 const pad = (n: number) => String(n).padStart(2, '0');

@@ -199,6 +199,33 @@
       pl.appendChild(li);
     });
     body.appendChild(pl);
+    // a big card in the venue's own language, for pointing at when ordering
+    if (D.src && D.src !== lang) {
+      var si = LANGS.indexOf(D.src);
+      var inSrc = function (v) { return v == null ? '' : typeof v === 'string' ? v : v[si] || v[0]; };
+      var card = el('div', 'waiter-card'); card.hidden = true; card.lang = D.src;
+      var wn = el('p', 'waiter-name', inSrc(it.n)); wn.lang = D.src;
+      card.appendChild(wn);
+      var wl = el('ul', 'waiter-prices');
+      it.p.forEach(function (p) {
+        var li = el('li');
+        if (inSrc(p[0])) li.appendChild(el('span', 'l', inSrc(p[0])));
+        li.appendChild(el('span', 'p', fmt(p[1])));
+        wl.appendChild(li);
+      });
+      card.appendChild(wl);
+      var wb = el('button', 'waiter-btn', tx(D.ui.showWaiter)); wb.type = 'button'; wb.setAttribute('aria-expanded', 'false');
+      wb.addEventListener('click', function () {
+        var on = card.hidden;
+        card.hidden = !on;
+        body.classList.toggle('waiter-on', on);
+        wb.textContent = tx(on ? D.ui.hideWaiter : D.ui.showWaiter);
+        wb.setAttribute('aria-expanded', String(on));
+        if (on) card.scrollIntoView({ block: 'nearest' });
+      });
+      body.appendChild(wb);
+      body.appendChild(card);
+    }
     showSheet($('#sheet'));
   }
   function openInfo() { showSheet($('#info')); }

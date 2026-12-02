@@ -65,6 +65,8 @@ test.describe.serial('import from a POS export', () => {
     await baseline.getByRole('button', { name: 'Roll back' }).click();
     await baseline.getByRole('button', { name: 'Tap again to roll back' }).click();
     await expect(page.locator('#snapshots li', { hasText: 'before the first import' }).locator('.pill.ok')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#snapshots .pill.ok')).toHaveCount(1); // the newer version is no longer "current"
+    await expect(page.locator('#rollback-status')).toContainText('Rolled back');
     const row = await guestRow(page, 'ხინკალი', 'ხინკალი ქალაქური');
     await expect(row.locator('.item-price')).toHaveText('1.90 ₾');
     await expect(row).not.toContainText('კლასიკური');

@@ -79,6 +79,21 @@ test.describe('guest menu', () => {
     expect(page.url()).not.toContain('/i/');
   });
 
+  test('the dish sheet shows the dish in Georgian for the waiter', async ({ page }) => {
+    await page.goto(MENU + '?lang=en');
+    await page.locator('.tile', { hasText: 'Dishes' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Soups' }).click();
+    await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Tatariakhli' }).click();
+    const sheet = page.locator('#sheet');
+    await sheet.getByRole('button', { name: 'Show to the waiter' }).click();
+    await expect(sheet.locator('.waiter-card')).toBeVisible();
+    await expect(sheet.locator('.waiter-name')).toHaveAttribute('lang', 'ka');
+    await expect(sheet.locator('.waiter-name')).not.toHaveText('Tatariakhli');
+    await expect(sheet.locator('.sheet-title')).toBeHidden();
+    await sheet.getByRole('button', { name: 'Back to the dish' }).click();
+    await expect(sheet.locator('.sheet-title')).toBeVisible();
+  });
+
   test('language switch rewrites the page in place, keeps scroll and the open sheet, and is remembered', async ({ page }) => {
     await page.goto(MENU);
     await page.locator('.tile', { hasText: 'Dishes' }).click();

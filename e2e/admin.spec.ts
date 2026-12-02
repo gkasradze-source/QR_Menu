@@ -23,6 +23,9 @@ test.describe('admin', () => {
     await page.locator('#desc-ru').fill('Помидоры, огурцы, фета');
     await page.getByLabel('Vegetarian').check();
     await page.getByLabel(/Your price/).fill('18.50');
+    // the preview at the top follows the form before saving
+    await expect(page.locator('#gp-desc')).toHaveText('პომიდორი, კიტრი, ფეტა');
+    await expect(page.locator('#gp-prices')).toHaveText('18.50 ₾');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toContainText('Saved');
     await expect(page.getByLabel(/Your price/)).toHaveValue('18.50');
