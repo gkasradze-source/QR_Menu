@@ -184,3 +184,12 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .danger-text{color:var(--bad,#b3261e)!important}
 .cat-tools a.icon-btn{text-decoration:none;color:inherit}
 .opts{border:0;padding:0;margin:12px 0 0}.opts legend{font-weight:600;margin-bottom:4px}
+/* photo framing */
+.crop-dialog{border:0;border-radius:var(--r);padding:16px;width:min(452px,calc(100vw - 24px));background:var(--card);color:var(--fg)}
+.crop-dialog::backdrop{background:rgba(0,0,0,.6)}
+.crop-title{font-weight:700;font-size:18px;margin:0 0 4px}.crop-hint{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.crop-stage{position:relative;width:100%;max-width:420px;aspect-ratio:1;margin:0 auto;touch-action:none;background:#000;border-radius:8px;overflow:hidden}
+.crop-stage canvas{display:block;cursor:grab;touch-action:none}
+.crop-frame{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.9);border-radius:8px}
+.crop-zoom{display:flex;align-items:center;gap:10px;margin:12px 0}.crop-zoom input{flex:1}
+.crop-actions{display:flex;justify-content:flex-end;gap:8px}

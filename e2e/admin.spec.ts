@@ -42,6 +42,11 @@ test.describe('admin', () => {
     await page.locator('summary', { hasText: 'ხინკალი' }).click();
     await page.getByRole('link', { name: /ხინკალი ქალაქური/ }).click();
     await page.locator('#photo-file').setInputFiles('e2e/fixtures/khinkali.png');
+    // the owner frames the photo: zoom in a little, then use it
+    const dialog = page.locator('dialog.crop-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('input[type=range]').fill('1.5');
+    await dialog.getByRole('button', { name: 'Use photo' }).click();
     await expect(page.locator('#photo-status')).toHaveText('Photo saved.');
     const src = await page.locator('#photo').getAttribute('src');
     expect(src).toMatch(/^\/media\/p\/[a-f0-9]{24}-400\.webp$/);
