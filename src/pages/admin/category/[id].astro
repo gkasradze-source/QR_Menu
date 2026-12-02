@@ -1,0 +1,125 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { ctx, published } from '../../../lib/http/admin';
+import { categoryPath, loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
+import { deleteCategory, saveCategory } from '../../../lib/db/categories';
+import { LANGS, type Lang } from '../../../lib/db/menu';
+import imageJs from '../../../scripts/admin-image.js?raw';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+const id = Astro.params.id ?? '';
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const get = (k: string) => String(f.get(k) ?? '');
+  if (get('act') === 'delete') {
+    if (f.get('confirm') !== 'on') error = 'Tick the box to confirm.';
+    else {
+      const why = await deleteCategory(db, venueId, userId, id);
+      if (!why) { await published(Astro.locals, Astro.url.origin); return Astro.redirect('/admin?catdeleted=1', 303); }
+      error = why;
+    }
+  } else {
+    try {
+      await saveCategory(db, venueId, userId, id, {
+        names: Object.fromEntries(LANGS.map((l) => [l, get(`name:${l}`)])) as Record<Lang, string>,
+        parentId: get('parent') || null,
+      });
+      await published(Astro.locals, Astro.url.origin);
+      return Astro.redirect(`/admin/category/${id}?saved=1`, 303);
+    } catch (e) {
+      const m = (e as Error).message;
+      if (m === 'name_required') error = 'Give the category a name.';
+      else if (m === 'bad_parent') error = 'A category can’t go inside itself.';
+      else throw e;
+    }
+  }
+}
+const menu = await loadAdminMenu(db, venueId);
+const cat = menu.categories.get(id);
+if (!cat) return new Response('Not found', { status: 404 });
+const src = menu.venue.defaultLang;
+const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
+const order = [src, ...LANGS.filter((l) => l !== src)] as Lang[];
+// where it can go: top level, or under any category that isn't this one or inside it
+const inside = new Set<string>();
+const walk = (c: AdminCategory) => { inside.add(c.id); c.children.forEach(walk); };
+walk(cat);
+const options: { id: string; label: string }[] = [];
+const list = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { if (!inside.has(c.id)) { options.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); list(c.children, depth + 1); } });
+list(menu.roots, 0);
+const dishCount = cat.items.length + cat.children.reduce((s, c) => s + c.items.length, 0);
+const canDelete = cat.children.length === 0 && cat.items.length === 0;
+---
+<Admin title={cat.name} back={`/admin#c-${cat.id}`} nav="menu">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
+  {Astro.url.searchParams.has('created') && <p class="notice ok" role="status">Category added. Add dishes to it from the menu list, or give it a photo below.</p>}
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  <p class="small muted">{categoryPath(menu, cat.id).join(' › ')} · {dishCount} dish{dishCount === 1 ? '' : 'es'}{cat.source === 'pos' && <> · <span class="pill">from POS</span></>}</p>
+
+  <section class="card" aria-labelledby="h-photo">
+    <h2 id="h-photo">Cover photo</h2>
+    <div class="photo-box">
+      <img id="photo" src={cat.photoKey ? `/media/p/${cat.photoKey}-400.webp` : 'data:,'} alt="" hidden={!cat.photoKey} />
+      <div class="grow">
+        <label class="btn secondary" for="photo-file" style="margin:0">{cat.photoKey ? 'Replace photo' : 'Add photo'}</label>
+        <input id="photo-file" type="file" accept="image/*" class="sr-only" data-category={cat.id} />
+        {cat.photoKey && <button type="button" class="btn small danger" id="photo-remove" data-category={cat.id} style="margin-left:6px">Remove</button>}
+        <p class="small muted" id="photo-status">Shown on the section tile in Night table and Plate grid. Without one, the first dish photo is used.</p>
+      </div>
+    </div>
+  </section>
+
+  <form method="post" class="card">
+    <h2>Name and place</h2>
+    {order.map((l) => (
+      <>
+        <label for={`name-${l}`}>Name in {LN[l]}{l === src && ' *'}</label>
+        <input id={`name-${l}`} name={`name:${l}`} value={cat.names[l]} lang={l} required={l === src} maxlength="80" />
+      </>
+    ))}
+    {cat.source === 'pos' && <p class="hint">The POS calls it “{cat.names[src]}”. Imports still find it by that name, so you can rename it freely.</p>}
+    <p class="hint">Saving marks the translations as checked. Leave one empty and guests see the {LN[src]} name.</p>
+    <label for="parent">Inside</label>
+    <select id="parent" name="parent">
+      <option value="" selected={!cat.parentId}>Nothing: it’s a main section</option>
+      {options.map((o) => <option value={o.id} selected={o.id === cat.parentId}>{o.label}</option>)}
+    </select>
+    <p><button class="btn" type="submit">Save</button></p>
+  </form>
+
+  <form method="post" class="card" aria-labelledby="h-del">
+    <h2 id="h-del">Delete this category</h2>
+    {canDelete ? (
+      <>
+        <p class="small muted">It is empty. If a later POS file still has it, the import adds it again.</p>
+        <input type="hidden" name="act" value="delete" />
+        <label class="check"><input type="checkbox" name="confirm" required /> Yes, delete {cat.name}</label>
+        <button class="btn danger" type="submit">Delete category</button>
+      </>
+    ) : (
+      <p class="small muted">Only an empty category can be deleted. Move its dishes to another category (open a dish, then “Category”) or remove them first{cat.children.length > 0 ? ', and move the categories inside it' : ''}. To take it off the menu for now, hide it with ◉ in the menu list.</p>
+    )}
+  </form>
+<script is:inline set:html={imageJs}></script>
+<script is:inline>
+(function () {
+  var input = document.getElementById('photo-file'), status = document.getElementById('photo-status'), img = document.getElementById('photo');
+  input.addEventListener('change', async function () {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    status.textContent = 'Resizing and uploading…';
+    try {
+      var r = await window.qmImage.uploadItemPhoto(input.getAttribute('data-category'), file, 'category');
+      img.src = '/media/p/' + r.key + '-400.webp'; img.hidden = false;
+      status.textContent = 'Photo saved.';
+    } catch (e) { status.textContent = 'Upload failed (' + e.message + '). Try a JPEG or PNG under 20 MB.'; }
+  });
+  var rm = document.getElementById('photo-remove');
+  if (rm) rm.addEventListener('click', async function () {
+    var r = await fetch('/api/admin/photo?category=' + encodeURIComponent(rm.getAttribute('data-category')), { method: 'DELETE' });
+    if (r.ok) { img.hidden = true; rm.remove(); status.textContent = 'Photo removed.'; }
+  });
+})();
+</script>
+</Admin>

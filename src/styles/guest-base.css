@@ -39,7 +39,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #q:focus{outline:2px solid var(--accent-text);outline-offset:0;border-color:transparent}
 #q::-webkit-search-cancel-button{-webkit-appearance:none}
 .tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;min-height:96px;padding:14px;border-radius:var(--tile-radius);background:var(--surface);text-align:left;overflow:hidden;gap:8px}
+.tile{color:inherit;position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;min-height:96px;padding:14px;border-radius:var(--tile-radius);background:var(--surface);text-align:left;overflow:hidden;gap:8px}
 .tile:disabled{cursor:default;opacity:.55}
 .tile-n{font-size:13px;color:var(--muted)}
 .tile-name{font-size:19px;font-weight:var(--title-weight);line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}
@@ -140,7 +140,7 @@ body.locked{overflow:hidden}
 .searching .home .venue-title,.searching .home .sections,.searching .home .subs{display:none}
 .searching .home .search{margin:10px 0 4px}
 .locked .bar{z-index:45}
-a.tile{color:inherit;text-decoration:none}
+:where(a.tile){text-decoration:none}
 /* the venue name shows once: in the bar only after the big title on the home screen has scrolled away */
 .bar .venue{transition:opacity .15s}
 .hero-visible .bar .venue{opacity:0;pointer-events:none}

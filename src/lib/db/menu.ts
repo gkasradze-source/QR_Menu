@@ -39,7 +39,7 @@ export interface PublicItem {
   id: string; name: Texts; description: Texts; prices: PublicPrice[]; tags: Tag[];
   photo: string | null; soldOut: boolean;
 }
-export interface PublicCategory { id: string; name: Texts; items: PublicItem[]; children: PublicCategory[]; count: number }
+export interface PublicCategory { id: string; name: Texts; photo?: string | null; items: PublicItem[]; children: PublicCategory[]; count: number }
 export interface PublicMenu {
   venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo };
   sections: PublicCategory[];
@@ -57,8 +57,8 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   if (!v) return null;
   const src = (LANGS as readonly string[]).includes(v.default_lang) ? (v.default_lang as Lang) : 'ka';
   const [cats, catTr, items, itemTr, prices, tags] = await Promise.all([
-    db.prepare('SELECT id, parent_id, position FROM categories WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id).all<{ id: string; parent_id: string | null; position: number }>(),
-    db.prepare('SELECT category_id AS id, lang, name, NULL AS name_override, description, source_hash, reviewed FROM category_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
+    db.prepare('SELECT id, parent_id, position, photo_key FROM categories WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id).all<{ id: string; parent_id: string | null; position: number; photo_key: string | null }>(),
+    db.prepare('SELECT category_id AS id, lang, name, name_override, description, source_hash, reviewed FROM category_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
     db.prepare(`SELECT id, category_id, is_available, available_override, photo_key, position FROM items
                  WHERE venue_id = ? AND is_visible = 1 AND is_archived = 0 ORDER BY position`).bind(v.id)
       .all<{ id: string; category_id: string; is_available: number; available_override: number | null; photo_key: string | null; position: number }>(),
@@ -114,7 +114,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   const nodes = new Map<string, PublicCategory & { parent: string | null; position: number }>();
   for (const c of cats.results) {
     const t = await texts(catTexts.get(c.id));
-    nodes.set(c.id, { id: c.id, name: t.name, items: itemsByCat.get(c.id) ?? [], children: [], count: 0, parent: c.parent_id, position: c.position });
+    nodes.set(c.id, { id: c.id, name: t.name, photo: c.photo_key, items: itemsByCat.get(c.id) ?? [], children: [], count: 0, parent: c.parent_id, position: c.position });
   }
   const roots: (PublicCategory & { parent: string | null })[] = [];
   for (const n of nodes.values()) {
@@ -123,7 +123,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   }
   const count = (c: PublicCategory): number => (c.count = c.items.length + c.children.reduce((s, ch) => s + count(ch), 0));
   roots.forEach(count);
-  const strip = (c: PublicCategory): PublicCategory => ({ id: c.id, name: c.name, items: c.items, count: c.count, children: c.children.filter((x) => x.count > 0 || x.children.length > 0).map(strip) });
+  const strip = (c: PublicCategory): PublicCategory => ({ id: c.id, name: c.name, photo: c.photo ?? null, items: c.items, count: c.count, children: c.children.filter((x) => x.count > 0 || x.children.length > 0).map(strip) });
   // an empty section is not shown: a "soon" tile reads as broken, and a section left empty by a rollback
   // (or with every dish hidden) would otherwise stay on the opening screen
   const sections = roots.filter((c) => c.count > 0).map(strip);

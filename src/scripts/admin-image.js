@@ -34,10 +34,10 @@ window.qmImage = (function () {
     const bmp = await toBitmap(blob);
     return { f400: await encode(bmp, 400, true), f800: await encode(bmp, 800, false) };
   }
-  async function uploadItemPhoto(itemId, blob) {
+  async function uploadItemPhoto(itemId, blob, field) {
     const v = await variants(blob);
     const fd = new FormData();
-    fd.append('item', itemId);
+    fd.append(field || 'item', itemId);
     fd.append('f400', v.f400, 'p400');
     fd.append('f800', v.f800, 'p800');
     const r = await fetch('/api/admin/photo', { method: 'POST', body: fd });

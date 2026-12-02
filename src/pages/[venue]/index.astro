@@ -57,7 +57,8 @@ const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
-const firstPhoto = (c: PublicCategory) => (photos ? allItems(c).find((i) => i.photo)?.photo ?? null : null);
+// the owner's cover photo for the section, else its first dish photo
+const firstPhoto = (c: PublicCategory) => (photos ? c.photo ?? allItems(c).find((i) => i.photo)?.photo ?? null : null);
 // Black plate opens on one dish: the priciest one with a photo in the first section that has dishes.
 const featured = (() => {
   if (style !== 'plate' || !photos) return null;

@@ -322,3 +322,40 @@ test.describe('admin', () => {
     }
   });
 });
+
+test.describe('categories and quick actions', () => {
+  test('an owner adds a category, names it in three languages and guests see it with a dish', async ({ page }) => {
+    await page.goto('/admin');
+    await page.getByRole('link', { name: 'Add a category', exact: true }).click();
+    await page.getByLabel('Name in Georgian').fill('ცხელი სასმელები');
+    await page.getByRole('button', { name: 'Add category' }).click();
+    await expect(page.getByRole('status')).toContainText('Category added');
+    await page.getByLabel('Name in English').fill('Hot drinks');
+    await page.getByLabel('Name in Russian').fill('Горячие напитки');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    const catUrl = page.url().replace(/\?.*$/, '');
+    // move a dish into it, so guests see the section
+    await page.goto('/admin/item/new');
+    await page.locator('select#category').selectOption({ label: 'ცხელი სასმელები' });
+    await page.locator('#name').fill('ჩაი');
+    await page.locator('#price-0').fill('5');
+    await page.getByRole('button', { name: 'Add to the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Added to the menu');
+    await page.goto('/erdinger-batumi?lang=en');
+    await expect(page.locator('.tile', { hasText: 'Hot drinks' })).toBeVisible();
+    expect(catUrl).toMatch(/\/admin\/category\//);
+  });
+
+  test('the ⋯ menu on a dish row removes it, with undo', async ({ page }) => {
+    await page.goto('/admin');
+    await page.locator('summary', { hasText: 'საუზმე' }).click();
+    const row = page.locator('.it', { hasText: 'ომლეტი' });
+    const name = (await row.locator('.nm b').innerText()).trim();
+    await row.locator('.more-menu summary').click();
+    await row.getByRole('button', { name: 'Remove from the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Dish removed');
+    await page.getByRole('link', { name: 'Undo' }).click();
+    await expect(page.getByText(name).first()).toBeVisible();
+  });
+});

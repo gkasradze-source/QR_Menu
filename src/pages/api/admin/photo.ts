@@ -11,10 +11,13 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
   const { db, media, venueId, userId } = ctx(locals);
   const f = await request.formData();
   const itemId = String(f.get('item') ?? '');
+  const catId = String(f.get('category') ?? '');
   const f400 = f.get('f400'), f800 = f.get('f800');
   if (!(f400 instanceof File) || !(f800 instanceof File)) return json({ error: 'missing_files' }, 400);
   if (f400.size > MAX || f800.size > MAX || !TYPES.includes(f400.type) || !TYPES.includes(f800.type)) return json({ error: 'bad_image' }, 400);
-  const item = await db.prepare('SELECT id, photo_key FROM items WHERE id = ? AND venue_id = ?').bind(itemId, venueId).first<{ id: string; photo_key: string | null }>();
+  const table = catId ? 'categories' : 'items';
+  const targetId = catId || itemId;
+  const item = await db.prepare(`SELECT id, photo_key FROM ${table} WHERE id = ? AND venue_id = ?`).bind(targetId, venueId).first<{ id: string; photo_key: string | null }>();
   if (!item) return json({ error: 'not_found' }, 404);
   const b800 = await f800.arrayBuffer();
   const key = (await sha256Hex(b800)).slice(0, 24);
@@ -24,8 +27,10 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
     media.put(`p/${key}-800.webp`, b800, meta(f800.type)),
   ]);
   await db.batch([
-    db.prepare('UPDATE items SET photo_key = ?, updated_at = ? WHERE id = ? AND venue_id = ?').bind(key, new Date().toISOString(), itemId, venueId),
-    audit(db, venueId, userId, 'item.photo', 'item', itemId, { from: item.photo_key, to: key }),
+    catId
+      ? db.prepare('UPDATE categories SET photo_key = ? WHERE id = ? AND venue_id = ?').bind(key, catId, venueId)
+      : db.prepare('UPDATE items SET photo_key = ?, updated_at = ? WHERE id = ? AND venue_id = ?').bind(key, new Date().toISOString(), itemId, venueId),
+    audit(db, venueId, userId, catId ? 'category.photo' : 'item.photo', catId ? 'category' : 'item', targetId, { from: item.photo_key, to: key }),
   ]);
   await published(locals, url.origin);
   return json({ ok: true, key });
@@ -33,9 +38,10 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
 
 export const DELETE: APIRoute = async ({ locals, url }) => {
   const { db, venueId, userId } = ctx(locals);
-  const itemId = url.searchParams.get('item') ?? '';
-  const r = await db.prepare('UPDATE items SET photo_key = NULL WHERE id = ? AND venue_id = ?').bind(itemId, venueId).run() as { meta?: { changes?: number } };
-  await db.batch([audit(db, venueId, userId, 'item.photo_removed', 'item', itemId)]);
+  const catId = url.searchParams.get('category');
+  const itemId = catId ?? url.searchParams.get('item') ?? '';
+  const r = await db.prepare(`UPDATE ${catId ? 'categories' : 'items'} SET photo_key = NULL WHERE id = ? AND venue_id = ?`).bind(itemId, venueId).run() as { meta?: { changes?: number } };
+  await db.batch([audit(db, venueId, userId, catId ? 'category.photo_removed' : 'item.photo_removed', catId ? 'category' : 'item', itemId)]);
   await published(locals, url.origin);
   return json({ ok: true, changes: r.meta?.changes ?? null });
 };

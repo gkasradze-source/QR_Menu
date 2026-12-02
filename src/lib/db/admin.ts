@@ -45,16 +45,16 @@ export interface AdminItem {
   tr: Record<Lang, 'ok' | 'stale' | 'missing' | 'source'>;
   translations: Record<Lang, { name: string; description: string; reviewed: boolean } | null>;
 }
-export interface AdminCategory { id: string; parentId: string | null; name: string; names: Record<Lang, string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
+export interface AdminCategory { id: string; parentId: string | null; name: string; photoKey: string | null; names: Record<Lang, string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
 export interface AdminMenu { venue: AdminVenue; roots: AdminCategory[]; items: AdminItem[]; categories: Map<string, AdminCategory> }
 
 export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu> {
   const venue = await getVenue(db, venueId);
   const src = venue.defaultLang;
   const [cats, catTr, items, itemTr, prices, tags] = await Promise.all([
-    db.prepare('SELECT id, parent_id, position, is_visible, source FROM categories WHERE venue_id = ? ORDER BY position').bind(venueId)
-      .all<{ id: string; parent_id: string | null; position: number; is_visible: number; source: string }>(),
-    db.prepare('SELECT category_id AS id, lang, name FROM category_translations WHERE venue_id = ?').bind(venueId).all<{ id: string; lang: string; name: string }>(),
+    db.prepare('SELECT id, parent_id, position, is_visible, source, photo_key FROM categories WHERE venue_id = ? ORDER BY position').bind(venueId)
+      .all<{ id: string; parent_id: string | null; position: number; is_visible: number; source: string; photo_key: string | null }>(),
+    db.prepare('SELECT category_id AS id, lang, COALESCE(name_override, name) AS name FROM category_translations WHERE venue_id = ?').bind(venueId).all<{ id: string; lang: string; name: string }>(),
     db.prepare('SELECT id, category_id, pos_id, source, position, photo_key, is_visible, is_available, available_override FROM items WHERE venue_id = ? AND is_archived = 0 ORDER BY position').bind(venueId)
       .all<{ id: string; category_id: string; pos_id: string | null; source: 'pos' | 'admin'; position: number; photo_key: string | null; is_visible: number; is_available: number; available_override: number | null }>(),
     db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(venueId)
@@ -80,7 +80,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
   for (const c of cats.results) {
     const rows = catTrBy.get(c.id) ?? [];
     const names = Object.fromEntries(LANGS.map((l) => [l, rows.find((r) => r.lang === l)?.name ?? ''])) as Record<Lang, string>;
-    categories.set(c.id, { id: c.id, parentId: c.parent_id, name: names[src] || rows[0]?.name || '—', names, position: c.position, visible: !!c.is_visible, source: c.source, children: [], items: [] });
+    categories.set(c.id, { id: c.id, parentId: c.parent_id, photoKey: c.photo_key, name: names[src] || rows[0]?.name || '—', names, position: c.position, visible: !!c.is_visible, source: c.source, children: [], items: [] });
   }
   const all: AdminItem[] = [];
   for (const i of items.results) {

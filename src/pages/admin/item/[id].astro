@@ -7,6 +7,8 @@ import { LANGS, TAGS, type Lang, type Tag } from '../../../lib/db/menu';
 import { TAG_LABELS } from '../../../lib/i18n';
 import { formatMinor, parsePrice } from '../../../lib/money';
 import imageJs from '../../../scripts/admin-image.js?raw';
+import { moveItem } from '../../../lib/db/categories';
+import type { AdminCategory } from '../../../lib/db/admin';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const id = Astro.params.id ?? '';
@@ -54,6 +56,8 @@ if (Astro.request.method === 'POST') {
     // one batch: sizes are saved together with the rest, or not at all
     try {
       await saveItem(db, venueId, userId, id, edit);
+      const cat = get('category');
+      if (cat && cat !== get('category_was')) await moveItem(db, venueId, userId, id, cat);
       await published(Astro.locals, Astro.url.origin);
       return Astro.redirect(`/admin/item/${id}?saved=1`, 303);
     } catch (e) {
@@ -71,6 +75,9 @@ const src = menu.venue.defaultLang;
 const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
 const others = LANGS.filter((l) => l !== src);
 const fromPos = item.source === 'pos';
+const catOptions: { id: string; label: string }[] = [];
+const listCats = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { catOptions.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); listCats(c.children, depth + 1); });
+listCats(menu.roots, 0);
 const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the source text changed'], missing: ['bad', 'Missing'], source: ['', ''] } as const;
 ---
 <Admin title={item.name} back={`/admin#i-${item.id}`} nav="menu">
@@ -161,6 +168,12 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
 
     <section class="card" aria-labelledby="h-state">
       <h2 id="h-state">On the menu</h2>
+      <label for="category">Category</label>
+      <input type="hidden" name="category_was" value={item.categoryId} />
+      <select id="category" name="category">
+        {catOptions.map((o) => <option value={o.id} selected={o.id === item.categoryId}>{o.label}</option>)}
+      </select>
+      {fromPos && <p class="hint">The POS file decides the category again on the next import.</p>}
       <label for="availability">Availability</label>
       <select id="availability" name="availability">
         <option value="pos" selected={item.availableOverride === null}>Follow the POS ({item.isAvailable ? 'available' : 'sold out'})</option>
