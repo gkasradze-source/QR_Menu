@@ -6,6 +6,7 @@ import { fileAdapter } from '../../../../lib/import/adapters/file';
 import { loadState } from '../../../../lib/import/apply';
 import { validate } from '../../../../lib/import/validate';
 import { diffMenu } from '../../../../lib/import/diff';
+import { adoptSizesFromNames, suggestPairs } from '../../../../lib/import/reconcile';
 import { MAPPABLE_FIELDS, type ColumnMap, type ImportProfileConfig } from '../../../../lib/import/types';
 import { newId } from '../../../../lib/ids';
 import { LANGS } from '../../../../lib/db/menu';
@@ -48,10 +49,11 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const lang = (LANGS as readonly string[]).includes(body.lang ?? '') ? body.lang! : venue?.default_lang ?? 'ka';
   const posName = (body.posName ?? 'POS export').trim().slice(0, 60) || 'POS export';
 
-  const snapshot = await fileAdapter.fetch({ csv: body.csv, columns, lang });
   const state = await loadState(db, venueId);
+  const { snapshot, adopted } = adoptSizesFromNames(await fileAdapter.fetch({ csv: body.csv, columns, lang }), state);
   const validation = validate(snapshot, state);
   const diff = diffMenu(snapshot, state);
+  const pairs = suggestPairs(diff, state);
   const runId = newId('run_');
   const previewKey = `imports/${venueId}/${runId}.json`;
   await media.put(previewKey, JSON.stringify(snapshot), { httpMetadata: { contentType: 'application/json' } });
@@ -69,5 +71,6 @@ export const POST: APIRoute = async ({ locals, request }) => {
     errors: validation.errors, warnings: validation.warnings, ackRequired: validation.ackRequired,
     diff: { added: diff.added, changed: diff.changed, unchanged: diff.unchanged, missing: diff.missing, photosKept: diff.photosKept },
     photoUrls: snapshot.items.filter((i) => i.photoUrl).length,
+    adopted, pairs,
   });
 };

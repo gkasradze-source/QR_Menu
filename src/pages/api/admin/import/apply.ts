@@ -9,7 +9,7 @@ import type { Blobs } from '../../../../lib/db/types';
 /** Applies a previewed import: one D1 transaction, then the snapshot goes to R2 and becomes current. */
 export const POST: APIRoute = async ({ locals, request, url }) => {
   const { db, media, venueId, userId } = ctx(locals);
-  const body = await request.json().catch(() => null) as { runId?: string; acknowledged?: string[] } | null;
+  const body = await request.json().catch(() => null) as { runId?: string; acknowledged?: string[]; links?: Record<string, string> } | null;
   const run = await db.prepare(`SELECT id, status, preview_key FROM sync_runs WHERE id = ? AND venue_id = ? AND kind = 'import'`).bind(body?.runId ?? '', venueId)
     .first<{ id: string; status: string; preview_key: string | null }>();
   if (!run || !run.preview_key) return json({ error: 'not_found' }, 404);
@@ -17,6 +17,11 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
   const obj = await media.get(run.preview_key);
   if (!obj) return json({ error: 'preview_expired' }, 410);
   const snapshot = JSON.parse(await obj.text()) as MenuSnapshot;
+  // "same dish" pairs the owner ticked in the preview
+  if (body?.links && typeof body.links === 'object') {
+    const keys = new Set(snapshot.items.map((i) => i.key));
+    snapshot.links = Object.fromEntries(Object.entries(body.links).filter(([k, v]) => keys.has(k) && typeof v === 'string' && /^i_[\w-]{4,40}$/.test(v)).slice(0, 2000));
+  }
   // validate again against the menu as it is now, not as it was at preview time
   const v = validate(snapshot, await loadState(db, venueId));
   const ack = Array.isArray(body?.acknowledged) ? body!.acknowledged.map(String) : [];

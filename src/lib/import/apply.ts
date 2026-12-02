@@ -176,6 +176,10 @@ export async function applySnapshot(
        ON CONFLICT(item_id, lang) DO UPDATE SET name = excluded.name,
          description = CASE WHEN item_translations.description = '' THEN excluded.description ELSE item_translations.description END`)
       .bind(liveId, venueId, lang, s.name, s.description ?? ''));
+    // a pair the owner confirmed as the same dish keeps the name guests know (and so its checked translations)
+    if (snapshot.links?.[s.key] === liveId && normName(live.name) !== normName(s.name)) {
+      stmts.push(db.prepare('UPDATE item_translations SET name_override = COALESCE(name_override, ?) WHERE item_id = ? AND lang = ?').bind(live.name, liveId, lang));
+    }
     // prices: matched by size label. The owner's override, display label and hidden state survive; POS sizes gone
     // from the file go; sizes the owner added stay. A POS size with the label of one the owner added takes it over,
     // and the owner's price is kept as an override so guests see no change.

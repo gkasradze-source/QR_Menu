@@ -42,10 +42,16 @@ export function matchItems(snapshot: MenuSnapshot, state: MenuState): Map<string
   // dishes the owner added by hand (admin, no POS ID) belong to the owner: an import never adopts, renames or reprices them
   const pool = state.items.filter((i) => !(i.source === 'admin' && !i.posId));
   const byPos = new Map(pool.filter((i) => i.posId).map((i) => [i.posId!, i]));
+  // pairs the owner confirmed in the preview come first
+  const poolById = new Map(pool.map((i) => [i.id, i]));
+  for (const [key, id] of Object.entries(snapshot.links ?? {})) {
+    const hit = poolById.get(id);
+    if (hit && !taken.has(hit.id) && snapshot.items.some((s) => s.key === key)) { out.set(key, hit); taken.add(hit.id); }
+  }
   if (snapshot.stableIds) {
     for (const s of snapshot.items) {
       const hit = s.posId ? byPos.get(s.posId) : undefined;
-      if (hit && !taken.has(hit.id)) { out.set(s.key, hit); taken.add(hit.id); }
+      if (!out.has(s.key) && hit && !taken.has(hit.id)) { out.set(s.key, hit); taken.add(hit.id); }
     }
   }
   const pathKey = (p: string[]) => p.map(normName).join('>');
