@@ -64,4 +64,4 @@ Routine technical calls made while building, so they can be reviewed later.
 Spacem and Poster API connections (Poster adapter is a tested stub), ordering, payments, waiter call, guest accounts.
 
 ## D1 and R2 placed in Western Europe
-The first deploy created D1 in WNAM (North America) because no location hint was given. `scripts/ensure-d1.mjs` now creates it with `--location weur`, and recreates it only if it exists, is outside Europe and still has no tables. A database with tables is never deleted. The R2 bucket is created with the same hint. If R2 isn't enabled on the account, the job stops with a plain message saying so.
+The first deploy created D1 `qr-menu` in WNAM (North America) because no location hint was given. The app now uses `qr-menu-weur`, created by `scripts/ensure-d1.mjs` with `--location weur`, the D1 region closest to Georgia. The script never deletes a database; the unused `qr-menu` can be deleted by hand in the dashboard. The R2 bucket was created with the WEUR hint. `public/.assetsignore` keeps the server bundle out of the public assets, and the deploy step uses `pipefail` so a failed `wrangler deploy` fails the job.

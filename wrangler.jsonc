@@ -7,7 +7,7 @@
   "assets": { "binding": "ASSETS", "directory": "./dist" },
   "observability": { "enabled": true },
   "d1_databases": [
-    { "binding": "DB", "database_name": "qr-menu", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "qr-menu-weur", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "qr-menu-media" }],
   "vars": { "PUBLIC_BASE_URL": "" }

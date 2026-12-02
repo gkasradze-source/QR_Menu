@@ -83,6 +83,7 @@ jobs:
           rm -f owner.sql
       - name: Deploy
         run: |
+          set -o pipefail
           npx wrangler deploy | tee deploy.log
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "### Preview: $url/erdinger-batumi" >> "$GITHUB_STEP_SUMMARY"
