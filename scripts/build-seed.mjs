@@ -16,9 +16,9 @@ const LANGS = ['ka', 'en', 'ru'];
 const SHORT = {
   SPIRIT: (b, g) => [['250 ml', b], ['glass 30 ml', g]],
   G30: (p) => [['glass 30 ml', p]],
-  G50: (p) => [['glass 0.05 ml', p]],
-  WINE: (g, b) => [['0.15 ml', g], ['0.75 L', b]],
-  BOTTLE: (p) => [['bottle 0.75 ml', p]],
+  G50: (p) => [['glass 50 ml', p]],
+  WINE: (g, b) => [['glass 150 ml', g], ['bottle 750 ml', b]],
+  BOTTLE: (p) => [['bottle 750 ml', p]],
 };
 function prices(p) {
   if (typeof p === 'number') return [['', p]];

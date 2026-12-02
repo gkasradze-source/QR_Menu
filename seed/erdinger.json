@@ -251,8 +251,8 @@
   "priceShorthands": {
     "SPIRIT:<bottle>:<glass>": "two prices: 250 ML and glass 30 ml",
     "G30:<p>": "one price: glass 30 ml",
-    "G50:<p>": "one price: glass 0.05 ml",
-    "WINE:<glass>:<bottle>": "two prices: 0.15 ml and 0.75 L",
-    "BOTTLE:<p>": "one price: bottle 0.75 ml"
+    "G50:<p>": "one price: glass 50 ml",
+    "WINE:<glass>:<bottle>": "two prices: glass 150 ml and bottle 750 ml",
+    "BOTTLE:<p>": "one price: bottle 750 ml"
   }
 }

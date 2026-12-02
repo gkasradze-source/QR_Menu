@@ -189,3 +189,30 @@ describe('owner controls survive imports', () => {
     expect(await guestPrices(db, 'Lemonade')).toEqual(['Glass 250 ml=550', 'Jug 1 L=1800']);
   });
 });
+
+describe('wine sizes as the restaurant writes them', () => {
+  it('reads glass 150 ml and bottle 750 ml in every language', () => {
+    expect(labelTexts('glass 150 ml')).toEqual({ ka: 'ჭიქა 150 მლ', en: 'Glass 150 ml', ru: 'Бокал 150 мл' });
+    expect(labelTexts('bottle 750 ml')).toEqual({ ka: 'ბოთლი 750 მლ', en: 'Bottle 750 ml', ru: 'Бутылка 750 мл' });
+    expect(SIZE_PRESETS.find((g) => g.id === 'wine')!.sets[0]!.labels).toEqual(['glass 150 ml', 'bottle 750 ml']);
+  });
+  it('the 0004 migration rewrites only Erdinger’s old seed labels', () => {
+    const db = makeDb();
+    const r = db.raw;
+    r.exec(`INSERT INTO venues (id, slug, name) VALUES ('v_e', 'erdinger-batumi', 'E'), ('v_o', 'other', 'O');
+      INSERT INTO categories (id, venue_id) VALUES ('c_e', 'v_e'), ('c_o', 'v_o');
+      INSERT INTO items (id, venue_id, category_id) VALUES ('i_e', 'v_e', 'c_e'), ('i_o', 'v_o', 'c_o');
+      INSERT INTO item_prices (id, item_id, venue_id, label, price_minor, position, label_override) VALUES
+        ('p1', 'i_e', 'v_e', '0.15 ml', 1000, 0, NULL), ('p2', 'i_e', 'v_e', '0.75 L', 4500, 1, NULL),
+        ('p3', 'i_e', 'v_e', 'bottle 0.75 ml', 8500, 2, 'my label'), ('p4', 'i_e', 'v_e', 'glass 0.05 ml', 300, 3, NULL),
+        ('p5', 'i_o', 'v_o', '0.75 L', 4500, 0, NULL);`);
+    r.exec(readFileSync(join(import.meta.dirname, '../../migrations/0004_erdinger_wine_sizes.sql'), 'utf8'));
+    expect(r.prepare('SELECT id, label, label_override FROM item_prices ORDER BY id').all()).toEqual([
+      { id: 'p1', label: 'glass 150 ml', label_override: null },
+      { id: 'p2', label: 'bottle 750 ml', label_override: null },
+      { id: 'p3', label: 'bottle 750 ml', label_override: 'my label' },
+      { id: 'p4', label: 'glass 50 ml', label_override: null },
+      { id: 'p5', label: '0.75 L', label_override: null },
+    ]);
+  });
+});
