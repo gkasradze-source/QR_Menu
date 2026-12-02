@@ -1,0 +1,106 @@
+# QR menu
+
+A fast, calm mobile menu for restaurants in Georgia, filled from the restaurant's own POS export.
+Guests scan a QR code and find a dish and its price in two taps, in Georgian, English or Russian.
+Staff manage the menu from a phone and update it by uploading the POS's Excel or CSV export.
+
+Erdinger Batumi is the first venue: `/erdinger-batumi`.
+
+**Stack:** Astro 5 (server output) on Cloudflare Workers, D1 for data, R2 for photos and menu snapshots,
+plain CSS with custom properties and a small dependency-free script on the guest page. Vitest and Playwright.
+
+## Run it locally
+
+```sh
+npm ci
+npm run db:migrate:local          # create the local D1 schema
+npm run db:seed:local             # Erdinger Batumi's menu (seed/erdinger.json -> seed/seed.sql)
+node scripts/create-owner.mjs you@example.com 'a-long-password' erdinger-batumi You > .wrangler/owner.sql
+npx wrangler d1 execute DB --local --file=.wrangler/owner.sql
+npm run build && npm run preview  # wrangler dev on http://127.0.0.1:8787
+```
+
+Open `http://127.0.0.1:8787/erdinger-batumi` for the guest menu and `/admin` to sign in.
+Add `?theme=typeset|night|compass` to preview any of the three versions, and `?lang=ka|en|ru` to force a language.
+
+## Tests
+
+```sh
+npm run check   # astro check + test types
+npm test        # unit and fixture tests: price formats, variant merging, every validation rule, diff, apply, two-miss archive, rollback
+npm run e2e     # Playwright on a phone viewport: guest flow, admin, import (builds, seeds and starts wrangler dev itself)
+```
+
+## Deploy
+
+`.github/workflows/deploy.yml` tests every push and deploys `main` to Cloudflare. It needs two repository secrets
+(Settings > Secrets and variables > Actions):
+
+| Secret | What |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | API token with Workers Scripts: Edit, D1: Edit, Workers R2 Storage: Edit (and Zone Cache Purge if you use a custom domain) |
+| `CLOUDFLARE_ACCOUNT_ID` | The account id from the Cloudflare dashboard |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional. The owner login. Without them the first deploy creates `owner@erdinger.ge` with a random password and shows it once in the job summary |
+
+The workflow creates the `qr-menu` D1 database and `qr-menu-media` R2 bucket if missing, applies migrations,
+seeds Erdinger only when the venue doesn't exist yet (so later deploys never overwrite imported data), deploys,
+and prints the preview URL in the job summary.
+
+Optional Worker secrets for a custom domain: `CF_PURGE_TOKEN` and `CF_ZONE_ID` (`npx wrangler secret put …`) let
+publishing also purge the zone cache. On workers.dev the app purges its own Cache API entries.
+
+## How importing works
+
+1. The owner uploads `.xlsx` or `.csv`. An `.xlsx` is converted to CSV in the browser (`src/lib/xlsx.ts`).
+2. On the first upload of a format they match columns (name, category, subcategory, price, size, POS ID,
+   description, photo URL). The mapping is saved as an import profile and filled in next time.
+3. Rows are normalised (`src/lib/import/normalize.ts`): prices like `12`, `12.50`, `12,50`, `12 ₾`, `GEL 12`;
+   rows sharing a POS ID, or a name within a category, with different size labels become one dish with several prices.
+4. Validation (`validate.ts`) blocks negative, non-numeric, over ₾100,000 prices and duplicates that can't be merged,
+   and asks the owner to tick warnings: zero prices, an item count that drops by more than 30%, and more than 20% of
+   rows without a POS ID (then matching is by name, and a rename in the POS will look like a new dish).
+5. The preview shows what is added, changed (old → new price), missing, and photos kept. Nothing is written yet.
+6. Apply runs one D1 batch (atomic), writes a snapshot of the result to R2, makes it current, and logs it.
+   A dish is archived only after it is missing from two imports in a row.
+7. Any earlier snapshot can be restored in one tap.
+
+Field ownership: the POS owns names, prices and availability. The admin owns photos, descriptions, tags,
+translations, order and visibility. An admin override of a POS value is stored separately and survives imports.
+
+## Adding a POS adapter
+
+Every source produces the same `MenuSnapshot` (`src/lib/import/types.ts`), so preview, diff, apply and rollback
+never know where a menu came from.
+
+1. Create `src/lib/import/adapters/<pos>.ts` exporting a `MenuAdapter<Input>`:
+   `id`, `label`, `capabilities` (`stableIds`, `photos`, `incremental`) and `fetch(input) => Promise<MenuSnapshot>`.
+   Map the POS's products to `SnapshotItem`s: `posId` from the POS's product id, prices in integer tetri,
+   `categoryPath` root first. Put problems in `issues` rather than throwing, so the owner sees them all at once.
+2. Register it in `src/lib/import/adapters/index.ts`.
+3. Add fixture tests next to `tests/unit/normalize.test.ts`.
+4. Credentials for an API the restaurant authorises go in Worker secrets, never in the repo or the client.
+
+`adapters/poster.ts` is a stub: it maps Poster's product shape to a snapshot (tested) but `fetch` refuses until a
+connection is authorised by the restaurant.
+
+## Seed data
+
+`seed/erdinger.json` holds Erdinger Batumi's full public menu (156 items in 39 categories, Georgian, English and
+Russian) as published on its current online menu on 2 December 2026. Only names, descriptions, prices and the info
+sheet were taken; no code, images or styling. Descriptions that were empty there are empty here. Known quirks copied
+as published: "bottle 30 ml" for Erdinger Dunkel (the Georgian says 300 ml), and a few English names in lower case.
+Replace it with the restaurant's own POS export through the importer.
+
+## Layout
+
+```
+src/pages/[venue]/index.astro   guest menu (all views in one page, hash routing)
+src/scripts/guest.js            guest behaviour: sheets, back gesture, language switch, search, scroll-spy
+src/styles/                     guest base + one file per version (typeset, night, compass) + admin
+src/pages/admin/                admin screens (mobile-first, server-rendered forms)
+src/pages/api/admin/            import preview/apply/rollback, photo upload, logo, photo proxy
+src/lib/import/                 the importer
+src/lib/db/                     menu queries for guests and admin
+src/middleware.ts               auth, Origin check, security headers, guest page cache
+migrations/                     D1 schema
+```

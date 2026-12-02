@@ -1,0 +1,87 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: End-to-end (guest, admin, import) against wrangler dev
+        run: npx playwright test --trace off
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: playwright-report, retention-days: 7 }
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Cloudflare secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings > Secrets and variables > Actions, then re-run this workflow."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Create the D1 database and R2 bucket if they don't exist
+        run: |
+          id=$(npx wrangler d1 list --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s).find(d=>d.name==='qr-menu');process.stdout.write(r?r.uuid:'')})")
+          if [ -z "$id" ]; then
+            npx wrangler d1 create qr-menu
+            id=$(npx wrangler d1 list --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).find(d=>d.name==='qr-menu').uuid))")
+          fi
+          sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.jsonc
+          npx wrangler r2 bucket list | grep -q "qr-menu-media" || npx wrangler r2 bucket create qr-menu-media
+      - run: npm run build
+      - run: npx wrangler d1 migrations apply DB --remote
+      - name: Seed Erdinger Batumi on first deploy only (later deploys never overwrite imported data)
+        run: |
+          n=$(npx wrangler d1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM venues WHERE slug = 'erdinger-batumi'" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(String(JSON.parse(s)[0].results[0].n)))")
+          if [ "$n" = "0" ]; then node scripts/build-seed.mjs && npx wrangler d1 execute DB --remote --file=seed/seed.sql; else echo "Venue exists, seed skipped."; fi
+      - name: Owner account
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          users=$(npx wrangler d1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM users" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(String(JSON.parse(s)[0].results[0].n)))")
+          email="${ADMIN_EMAIL:-owner@erdinger.ge}"
+          if [ -n "$ADMIN_PASSWORD" ]; then
+            node scripts/create-owner.mjs "$email" "$ADMIN_PASSWORD" erdinger-batumi Owner > owner.sql
+            npx wrangler d1 execute DB --remote --file=owner.sql
+            echo "Owner $email set from the ADMIN_PASSWORD secret." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$users" = "0" ]; then
+            pw=$(node -e "console.log(require('crypto').randomBytes(12).toString('base64url'))")
+            node scripts/create-owner.mjs "$email" "$pw" erdinger-batumi Owner > owner.sql
+            npx wrangler d1 execute DB --remote --file=owner.sql
+            echo "### First owner account" >> "$GITHUB_STEP_SUMMARY"
+            echo "Email: \`$email\` · Password: \`$pw\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "Set the ADMIN_PASSWORD secret and re-run to replace this password." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          rm -f owner.sql
+      - name: Deploy
+        run: |
+          npx wrangler deploy | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "### Preview: $url/erdinger-batumi" >> "$GITHUB_STEP_SUMMARY"
