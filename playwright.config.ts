@@ -18,7 +18,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run e2e:server',
-    url: 'http://127.0.0.1:8787/erdinger-batumi',
+    url: 'http://127.0.0.1:8787/', // the venue only exists after global setup seeds it
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
