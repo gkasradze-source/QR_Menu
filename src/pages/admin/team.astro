@@ -4,7 +4,7 @@ import { ctx } from '../../lib/http/admin';
 import { audit } from '../../lib/db/admin';
 import { hashPassword } from '../../lib/auth/password';
 import { newId } from '../../lib/ids';
-import { MIN_PASSWORD, ownerSetsPassword } from '../../lib/auth/account';
+import { MIN_PASSWORD, ownerSetsPassword, primaryOwnerId, teamGuard } from '../../lib/auth/account';
 
 const { db, venueId, userId, role } = ctx(Astro.locals);
 if (role !== 'owner') return new Response('Only the owner can manage the team.', { status: 403 });
@@ -39,7 +39,9 @@ if (Astro.request.method === 'POST') {
     } else error = r.error;
   } else if (act === 'remove') {
     const uid = String(f.get('user'));
-    if (uid === userId) error = 'You can’t remove yourself.';
+    const guard = uid === userId ? 'You can’t remove yourself.' : await teamGuard(db, venueId, userId, uid);
+    if (guard) error = guard;
+    else if (f.get('confirm') !== 'yes') error = 'Tick “Yes, remove” to confirm.';
     else {
       await db.batch([
         db.prepare('DELETE FROM memberships WHERE user_id = ? AND venue_id = ?').bind(uid, venueId),
@@ -50,6 +52,9 @@ if (Astro.request.method === 'POST') {
     }
   }
 }
+const primary = await primaryOwnerId(db, venueId);
+const isPrimary = primary === userId;
+const canManage = (m: { id: string; role: string }) => m.id !== userId && (m.role !== 'owner' || (isPrimary && m.id !== primary));
 const members = (await db.prepare('SELECT u.id, u.email, u.name, m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.venue_id = ? ORDER BY m.role DESC, u.email').bind(venueId)
   .all<{ id: string; email: string; name: string; role: string }>()).results;
 ---
@@ -61,10 +66,18 @@ const members = (await db.prepare('SELECT u.id, u.email, u.name, m.role FROM mem
     <ul class="diff-list">
       {members.map((m) => (
         <li>
-          <div class="row"><span class="grow"><b>{m.name || m.email}</b>{m.id === userId && <span class="small muted"> (you)</span>}<br /><span class="small muted">{m.email} · {m.role === 'owner' ? 'Owner' : 'Editor'}</span></span>
-            {m.id !== userId && <form method="post"><input type="hidden" name="act" value="remove" /><input type="hidden" name="user" value={m.id} /><button class="btn small danger" aria-label={`Remove ${m.email}`}>Remove</button></form>}
-          </div>
-          {m.id !== userId ? (
+          <div class="row"><span class="grow"><b>{m.name || m.email}</b>{m.id === userId && <span class="small muted"> (you)</span>}<br /><span class="small muted">{m.email} · {m.id === primary ? 'Main owner' : m.role === 'owner' ? 'Owner' : 'Editor'}</span></span></div>
+          {canManage(m) && (
+            <details class="reset">
+              <summary>Remove {m.name || m.email}</summary>
+              <form method="post">
+                <input type="hidden" name="act" value="remove" /><input type="hidden" name="user" value={m.id} />
+                <label class="check"><input type="checkbox" name="confirm" value="yes" required /> Yes, remove. They are signed out at once.</label>
+                <p><button class="btn small danger" type="submit">Remove from the team</button></p>
+              </form>
+            </details>
+          )}
+          {canManage(m) ? (
             <details class="reset">
               <summary>Set a new password for {m.name || m.email}</summary>
               <form method="post">
@@ -75,7 +88,7 @@ const members = (await db.prepare('SELECT u.id, u.email, u.name, m.role FROM mem
                 <p><button class="btn small" type="submit">Set password</button></p>
               </form>
             </details>
-          ) : <p class="hint"><a href="/admin/account">Change your own password</a></p>}
+          ) : m.id === userId ? <p class="hint"><a href="/admin/account">Change your own password</a></p> : null}
         </li>
       ))}
     </ul>

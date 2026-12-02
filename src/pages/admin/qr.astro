@@ -12,7 +12,7 @@ if (Astro.request.method === 'POST') {
   if (act === 'add') {
     const n = Math.min(50, Math.max(1, Number(f.get('count') ?? 1) || 1));
     const prefix = String(f.get('prefix') ?? 'Table').trim().slice(0, 30) || 'Table';
-    const existing = (await db.prepare(`SELECT COUNT(*) AS n FROM tables WHERE venue_id = ? AND label != ''`).bind(venueId).first<{ n: number }>())?.n ?? 0;
+    const existing = (await db.prepare(`SELECT COUNT(*) AS n FROM tables WHERE venue_id = ? AND label != '' AND deleted_at IS NULL`).bind(venueId).first<{ n: number }>())?.n ?? 0;
     const stmts = [];
     for (let i = 1; i <= n; i++) stmts.push(db.prepare('INSERT INTO tables (id, venue_id, label, short_code) VALUES (?, ?, ?, ?)').bind(newId('t_'), venueId, `${prefix} ${existing + i}`, shortCode()));
     stmts.push(audit(db, venueId, userId, 'tables.add', 'venue', venueId, { count: n }));
@@ -20,15 +20,15 @@ if (Astro.request.method === 'POST') {
   } else if (act === 'rename') {
     await db.prepare(`UPDATE tables SET label = ? WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('label') ?? '').trim().slice(0, 40) || 'Table', String(f.get('id')), venueId).run();
   } else if (act === 'delete') {
-    await db.batch([db.prepare(`DELETE FROM tables WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('id')), venueId), audit(db, venueId, userId, 'tables.delete', 'table', String(f.get('id')))]);
+    await db.batch([db.prepare(`UPDATE tables SET deleted_at = datetime('now') WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('id')), venueId), audit(db, venueId, userId, 'tables.delete', 'table', String(f.get('id')))]);
   }
   return Astro.redirect('/admin/qr', 303);
 }
 const venue = await getVenue(db, venueId);
-let tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
+let tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? AND deleted_at IS NULL ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
 if (!tables.some((t) => t.label === '')) {
   await db.prepare(`INSERT INTO tables (id, venue_id, label, short_code) VALUES (?, ?, '', ?)`).bind(newId('t_'), venueId, shortCode()).run();
-  tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
+  tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? AND deleted_at IS NULL ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
 }
 const base = Astro.locals.runtime.env.PUBLIC_BASE_URL || Astro.url.origin;
 const scans = (await db.prepare(`SELECT table_id, COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= date('now', '-30 days') GROUP BY table_id`).bind(venueId).all<{ table_id: string; n: number }>()).results;
@@ -75,7 +75,16 @@ const print = Astro.url.searchParams.has('print');
             </form>
           ) : <p><b>Whole venue</b></p>}
           <p class="small muted"><a href={`/t/${t.short_code}`}>/t/{t.short_code}</a> · {scanBy.get(t.id) ?? 0} scans</p>
-          {t.label && <form method="post"><input type="hidden" name="act" value="delete" /><input type="hidden" name="id" value={t.id} /><button class="btn small danger">Delete</button></form>}
+          {t.label && (
+            <details class="reset">
+              <summary>Delete</summary>
+              <form method="post">
+                <input type="hidden" name="act" value="delete" /><input type="hidden" name="id" value={t.id} />
+                <p class="hint">A printed copy keeps working: it opens the menu but stops counting scans for {t.label}.</p>
+                <button class="btn small danger">Yes, delete {t.label}</button>
+              </form>
+            </details>
+          )}
         </div>
       ))}
     </div>

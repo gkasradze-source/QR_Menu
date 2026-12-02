@@ -124,8 +124,9 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   const count = (c: PublicCategory): number => (c.count = c.items.length + c.children.reduce((s, ch) => s + count(ch), 0));
   roots.forEach(count);
   const strip = (c: PublicCategory): PublicCategory => ({ id: c.id, name: c.name, items: c.items, count: c.count, children: c.children.filter((x) => x.count > 0 || x.children.length > 0).map(strip) });
-  // empty sections stay visible (as "coming soon") so the opening screen matches the restaurant's own menu
-  const sections = roots.map(strip);
+  // an empty section is not shown: a "soon" tile reads as broken, and a section left empty by a rollback
+  // (or with every dish hidden) would otherwise stay on the opening screen
+  const sections = roots.filter((c) => c.count > 0).map(strip);
   const theme = parseTheme(v.theme_json);
   return {
     venue: {

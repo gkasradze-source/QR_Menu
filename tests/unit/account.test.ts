@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeDb } from '../helpers/sqlite-d1';
-import { changeOwnPassword, ownerSetsPassword } from '../../src/lib/auth/account';
+import { changeOwnPassword, ownerSetsPassword, primaryOwnerId, teamGuard } from '../../src/lib/auth/account';
 import { hashPassword, verifyPassword } from '../../src/lib/auth/password';
 import { sha256Hex } from '../../src/lib/hash';
 
@@ -47,5 +47,18 @@ describe('passwords without email', () => {
     const shared = await ownerSetsPassword(db, 'v1', 'owner', 'shared', 'teammate-pass-9');
     expect(shared).toMatchObject({ ok: false });
     expect(await verifyPassword('old-password-1', hashOf(db, 'shared'))).toBe(true);
+  });
+
+  it('only the main (first) owner can remove or reset another owner; nobody can touch the main owner', async () => {
+    const h = await hashPassword('old-password-1');
+    db.raw.prepare('INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)').run('co', 'co@x.test', h);
+    db.raw.exec(`INSERT INTO memberships (user_id, venue_id, role, created_at) VALUES ('co', 'v1', 'owner', datetime('now', '+1 minute'))`);
+    expect(await primaryOwnerId(db, 'v1')).toBe('owner');
+    expect(await teamGuard(db, 'v1', 'co', 'owner')).toMatch(/main owner/);
+    expect(await ownerSetsPassword(db, 'v1', 'co', 'owner', 'takeover-pass-1')).toMatchObject({ ok: false });
+    expect(await verifyPassword('old-password-1', hashOf(db, 'owner'))).toBe(true);
+    expect(await teamGuard(db, 'v1', 'co', 'editor')).toBeNull();
+    expect(await teamGuard(db, 'v1', 'owner', 'co')).toBeNull();
+    expect(await ownerSetsPassword(db, 'v1', 'owner', 'co', 'co-new-pass-1')).toEqual({ ok: true });
   });
 });
