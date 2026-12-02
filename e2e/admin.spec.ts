@@ -359,3 +359,27 @@ test.describe('categories and quick actions', () => {
     await expect(page.getByText(name).first()).toBeVisible();
   });
 });
+
+test.describe('QR codes', () => {
+  test('a deleted table code still opens the menu; the design and downloads work', async ({ page, request }) => {
+    await page.goto('/admin/qr');
+    const card = page.locator('.qr-card').nth(1);
+    const href = await card.locator('a[href^="/t/"]').getAttribute('href');
+    await card.locator('summary', { hasText: 'Delete' }).click();
+    await card.getByRole('button', { name: /Yes, delete/ }).click();
+    await expect(page.locator(`.qr-card a[href="${href}"]`)).toHaveCount(0);
+    const r = await request.get(href!, { maxRedirects: 0 });
+    expect(r.status()).toBe(302);
+    expect(r.headers()['location']).toBe('/erdinger-batumi');
+    await page.locator('input[name="dots"][value="round"]').check();
+    await page.getByRole('button', { name: 'Save design' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    const svg = await page.request.get('/admin/qr-file?id=' + (await page.locator('[data-png]').first().getAttribute('data-png')));
+    expect(svg.headers()['content-type']).toContain('image/svg+xml');
+    expect(await svg.text()).toContain('<circle');
+    const zip = await page.request.get('/admin/qr-file?all=1');
+    expect(zip.headers()['content-type']).toBe('application/zip');
+    await page.goto('/admin/qr?print&layout=tent');
+    await expect(page.locator('.tent').first()).toBeVisible();
+  });
+});

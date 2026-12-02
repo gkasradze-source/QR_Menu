@@ -183,3 +183,4 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .more-pop form{display:block}
 .danger-text{color:var(--bad,#b3261e)!important}
 .cat-tools a.icon-btn{text-decoration:none;color:inherit}
+.opts{border:0;padding:0;margin:12px 0 0}.opts legend{font-weight:600;margin-bottom:4px}
