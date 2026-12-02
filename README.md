@@ -22,9 +22,10 @@ npm run build && npm run preview  # wrangler dev on http://127.0.0.1:8787
 
 Open `http://127.0.0.1:8787/erdinger-batumi` for the guest menu and `/admin` (or "Restaurant sign-in" on `/`) to sign in.
 
-In the admin: Menu (getting started, scans overview, menu health, every dish), Import, QR, Look, and More (add a
-dish by hand, venue info, photos from a zip, prices table, Team, Your account). A forgotten password is reset by an
-owner from Team; owners and staff change their own under Your account.
+In the admin: Menu (getting started, scans overview, menu health, every dish), Import, QR, Look (restaurant name, logo,
+version and colour), and More (add a dish by hand, venue info, photos from a zip, prices table, Team, Your account).
+A forgotten password is reset from the emailed link on "Forgot your password?" (when email is on, see Deploy), or
+by an owner from Team; owners and staff change their own under Your account.
 Add `?theme=typeset|night|compass|plate|grid` to preview any of the five versions, and `?lang=ka|en|ru` to force a language.
 
 ## Tests
@@ -45,6 +46,8 @@ npm run e2e     # Playwright on a phone viewport: guest flow, admin, import (bui
 | `CLOUDFLARE_API_TOKEN` | API token with Workers Scripts: Edit, D1: Edit, Workers R2 Storage: Edit (and Zone Cache Purge if you use a custom domain) |
 | `CLOUDFLARE_ACCOUNT_ID` | The account id from the Cloudflare dashboard |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional. The owner login. Without them the first deploy creates `owner@erdinger.ge` with a random password and shows it once in the job summary |
+| `RESEND_API_KEY` | Optional. Turns on forgot-password emails ([Resend](https://resend.com), free tier 3,000 emails a month). The deploy copies it into the Worker's secrets |
+| `MAIL_FROM` | Optional. Sender, e.g. `Menu <menu@your-domain.ge>`. The domain must be verified in Resend. Without it the sender is `onboarding@resend.dev`, which Resend only delivers to the Resend account's own email address |
 
 The workflow creates the `qr-menu` D1 database and `qr-menu-media` R2 bucket if missing, applies migrations,
 seeds Erdinger only when the venue doesn't exist yet (so later deploys never overwrite imported data), deploys,

@@ -10,6 +10,12 @@ interface Env {
   /** Optional: zone-scoped token + zone id to purge guest pages on publish when served from a custom domain. */
   CF_PURGE_TOKEN?: string;
   CF_ZONE_ID?: string;
+  /** Optional secret: enables emailed forgot-password links (Resend). */
+  RESEND_API_KEY?: string;
+  /** Optional sender, e.g. "Menu <menu@your-domain.ge>"; the domain must be verified in Resend. */
+  MAIL_FROM?: string;
+  /** Local e2e only: "r2" writes email to R2 instead of sending it. */
+  MAIL_OUTBOX?: string;
 }
 
 declare namespace App {

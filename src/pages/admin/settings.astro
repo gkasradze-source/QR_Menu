@@ -13,13 +13,12 @@ if (Astro.request.method === 'POST') {
   const lang = s('defaultLang');
   const mapUrl = s('mapUrl', 500);
   if (mapUrl && !/^https:\/\//.test(mapUrl)) error = 'The map link must start with https://';
-  if (!s('name')) error = 'The venue needs a name.';
   if (!error) {
     const info = { hours: s('hours', 500), address: s('address'), phone: s('phone', 40), wifi: s('wifi', 60), wifiPassword: s('wifiPassword', 60), mapUrl };
     await db.batch([
-      db.prepare('UPDATE venues SET name = ?, price_note = ?, default_lang = ?, info_json = ? WHERE id = ?')
-        .bind(s('name', 80), s('priceNote'), (LANGS as readonly string[]).includes(lang) && role === 'owner' ? lang : venue.defaultLang, JSON.stringify(info), venueId),
-      audit(db, venueId, userId, 'venue.settings', 'venue', venueId, { name: s('name', 80) }),
+      db.prepare('UPDATE venues SET price_note = ?, default_lang = ?, info_json = ? WHERE id = ?')
+        .bind(s('priceNote'), (LANGS as readonly string[]).includes(lang) && role === 'owner' ? lang : venue.defaultLang, JSON.stringify(info), venueId),
+      audit(db, venueId, userId, 'venue.settings', 'venue', venueId, {}),
     ]);
     await published(Astro.locals, Astro.url.origin);
     return Astro.redirect('/admin/settings?saved=1', 303);
@@ -31,7 +30,7 @@ const i = venue.info;
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved.</p>}
   {error && <p class="notice bad" role="alert">{error}</p>}
   <form method="post" class="card">
-    <label for="name">Venue name</label><input id="name" name="name" value={venue.name} required />
+    <p class="small muted" style="margin-top:0">The restaurant's name and logo are under <a href="/admin/look">Look</a>.</p>
     <label for="priceNote">Price note (menu footer)</label><input id="priceNote" name="priceNote" value={venue.priceNote} />
     <label for="defaultLang">Main language of the menu</label>
     <select id="defaultLang" name="defaultLang" disabled={role !== 'owner'}>

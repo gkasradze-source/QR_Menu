@@ -162,3 +162,13 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .size-row .check{min-height:36px;margin:4px 0 0}
 .size-row .hint{margin:2px 0 0}
 [hidden]{display:none!important}
+
+/* Look › Name and logo: preview of the guest header on each version's background */
+.photo-box img.logo-thumb{width:auto;max-width:160px;height:64px;object-fit:contain;background:repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/16px 16px}
+.brand-preview{display:grid;gap:8px;--logo-h:36px}
+.bp{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);position:relative;font-weight:700;font-size:18px;overflow:hidden}
+.bp-logo{height:var(--logo-h);width:auto;max-width:min(calc(var(--logo-h) * var(--logo-ratio,1)),60%);object-fit:contain;flex:none}
+.bp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bp-label{margin-left:auto;font-size:11px;font-weight:500;opacity:.6;white-space:nowrap}
+.brand-preview.logo-only .bp-name{display:none}
+.brand-preview.plate .bp-logo{background:#fff;padding:4px;border-radius:8px;box-sizing:content-box}

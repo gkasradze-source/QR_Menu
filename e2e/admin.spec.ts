@@ -1,5 +1,8 @@
+import { execSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { OWNER } from './global-setup';
+
+const local = (cmd: string) => execSync(`npx wrangler ${cmd}`, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 
 test.describe('admin', () => {
   test('health panel links to filtered lists', async ({ page }) => {
@@ -226,6 +229,82 @@ test.describe('admin', () => {
     // editors don't manage the team
     await p2.goto('/admin/more');
     await expect(p2.getByRole('link', { name: /^Team/ })).toHaveCount(0);
+    await other.close();
+  });
+
+  test('name and logo: the owner sets them under Look and guests see them in every version', async ({ page }) => {
+    await page.goto('/admin/look');
+    const original = await page.getByLabel('Restaurant name').inputValue();
+    await page.getByLabel('Restaurant name').fill('Erdinger Test Garden');
+    await expect(page.locator('#brand-preview .bp-name').first()).toHaveText('Erdinger Test Garden');
+    await page.locator('#logo-file').setInputFiles('e2e/fixtures/khinkali.png');
+    await expect(page.locator('#logo-status')).toContainText('Logo saved');
+    await page.getByLabel('The logo already shows the name').check();
+    await page.getByRole('button', { name: 'Save name and logo' }).click();
+    await expect(page.getByRole('status').first()).toContainText('Guests see the new name');
+    for (const t of ['typeset', 'night', 'compass']) {
+      await page.goto(`/erdinger-batumi?theme=${t}&lang=en`);
+      const title = page.getByRole('heading', { level: 1 });
+      await expect(title).toHaveAccessibleName('Erdinger Test Garden');
+      const logo = title.locator('img.brand-logo');
+      await expect(logo).toBeVisible();
+      expect(await logo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+      await expect(page.locator('.bar img.brand-logo')).toBeVisible();
+      await expect(page).toHaveTitle(/Erdinger Test Garden/);
+    }
+    // remove the logo: the text name comes back
+    await page.goto('/admin/look');
+    await page.getByRole('button', { name: 'Remove logo' }).click();
+    await expect(page.locator('#logo-status')).toContainText('Logo removed');
+    await page.getByLabel('Restaurant name').fill(original);
+    await page.getByRole('button', { name: 'Save name and logo' }).click();
+    await page.goto('/erdinger-batumi?lang=en');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(original);
+    await expect(page.locator('img.brand-logo')).toHaveCount(0);
+  });
+
+  test('forgot password: an emailed link sets a new password once and signs the person out', async ({ page, browser }) => {
+    const EMAIL = `forgot-${Date.now()}@example.test`;
+    await page.goto('/admin/team');
+    await page.getByLabel('Email').fill(EMAIL);
+    await page.getByLabel('Name').fill('Lasha');
+    await page.getByLabel('First password').fill('first-password-1');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText(`Added ${EMAIL}`);
+    local(`d1 execute DB --local --command "DELETE FROM login_attempts"`);
+
+    const other = await browser.newContext();
+    const p2 = await other.newPage();
+    await p2.goto('/admin/login');
+    await p2.getByRole('link', { name: 'Forgot your password?' }).click();
+    // an unknown email gets the same answer, so the page can't be used to find accounts
+    await p2.getByLabel('Email').fill('nobody-here@example.test');
+    await p2.getByRole('button', { name: 'Send me a link' }).click();
+    await expect(p2.getByRole('status').first()).toContainText('Check your inbox');
+    await p2.goto('/admin/forgot');
+    await p2.getByLabel('Email').fill(EMAIL.toUpperCase());
+    await p2.getByRole('button', { name: 'Send me a link' }).click();
+    await expect(p2.getByRole('status').first()).toContainText('Check your inbox');
+    let mail: { to: string; text: string } | null = null;
+    await expect.poll(() => {
+      try { mail = JSON.parse(local('r2 object get qr-menu-media/outbox/latest.json --local --pipe')); } catch { mail = null; }
+      return mail?.to;
+    }, { timeout: 15_000 }).toBe(EMAIL);
+    const link = /https?:\/\/\S+\/admin\/reset\?token=[0-9a-f]{64}/.exec(mail!.text)![0];
+    await p2.goto(link);
+    await expect(p2.getByText(EMAIL)).toBeVisible();
+    await p2.getByLabel('New password', { exact: true }).fill('recovered-pass-77');
+    await p2.getByLabel('New password again').fill('recovered-pass-77');
+    await p2.getByRole('button', { name: 'Save new password' }).click();
+    await expect(p2).toHaveURL(/\/admin\/login\?reset=1/);
+    await expect(p2.getByRole('status')).toContainText('Password changed');
+    await p2.getByLabel('Email').fill(EMAIL);
+    await p2.getByLabel('Password').fill('recovered-pass-77');
+    await p2.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p2).toHaveURL(/\/admin$/);
+    // the link is spent
+    await p2.goto(link);
+    await expect(p2.getByRole('alert')).toContainText('expired or was already used');
     await other.close();
   });
 

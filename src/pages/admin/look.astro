@@ -11,6 +11,19 @@ const { db, venueId, userId } = ctx(Astro.locals);
 const venue = await getVenue(db, venueId);
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
+  if (f.get('form') === 'brand') {
+    const name = String(f.get('name') ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (name) {
+      const theme = { ...venue.theme, logoHasName: f.get('logoHasName') === 'on', logoPlate: f.get('logoPlate') === 'on' };
+      await db.batch([
+        db.prepare('UPDATE venues SET name = ?, theme_json = ? WHERE id = ?').bind(name, JSON.stringify(theme), venueId),
+        audit(db, venueId, userId, 'venue.brand', 'venue', venueId, { name, logoHasName: theme.logoHasName, logoPlate: theme.logoPlate }),
+      ]);
+      await published(Astro.locals, Astro.url.origin);
+      return Astro.redirect('/admin/look?saved=brand', 303);
+    }
+    return Astro.redirect('/admin/look?error=name', 303);
+  }
   const style = String(f.get('style')) as ThemeStyle;
   const accent = String(f.get('accent') ?? '');
   const theme = {
@@ -26,10 +39,49 @@ if (Astro.request.method === 'POST') {
 }
 const t = venue.theme;
 const adjusted = readableOn(t.accent, THEMES[t.style].bg, 4.5);
+const saved = Astro.url.searchParams.get('saved');
+const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
 ---
 <Admin title="Look" nav="look">
   <a slot="top" class="btn small secondary" href={`/${venue.slug}`} target="_blank" rel="noopener">View menu</a>
-  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the new look now.</p>}
+  {saved && <p class="notice ok" role="status">{saved === 'brand' ? 'Saved. Guests see the new name now.' : 'Saved. Guests see the new look now.'}</p>}
+  {Astro.url.searchParams.get('error') === 'name' && <p class="notice bad" role="alert">The restaurant needs a name.</p>}
+  <section class="card" aria-labelledby="brand-h">
+    <h2 id="brand-h">Name and logo</h2>
+    <p class="small muted">Guests see these at the top of the menu, in every version.</p>
+    <form method="post" id="brand-form">
+      <input type="hidden" name="form" value="brand" />
+      <label for="name">Restaurant name</label>
+      <input id="name" name="name" value={venue.name} required maxlength="80" />
+      <label>Logo</label>
+      <div class="photo-box">
+        <img id="logo" class="logo-thumb" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="Current logo" hidden={!t.logoKey} />
+        <div class="grow">
+          <div class="row">
+            <label class="btn secondary" for="logo-file" style="margin:0">{t.logoKey ? 'Replace logo' : 'Add logo'}</label>
+            <button type="button" class="btn secondary" id="logo-remove" hidden={!t.logoKey}>Remove logo</button>
+          </div>
+          <input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" />
+          <p class="small muted" id="logo-status" role="status">PNG with a transparent background works best. Wide or square, it is never cropped.</p>
+        </div>
+      </div>
+      <div id="logo-options" hidden={!t.logoKey}>
+        <label class="check"><input type="checkbox" name="logoHasName" id="logoHasName" checked={t.logoHasName} /> The logo already shows the name: show only the logo</label>
+        <label class="check"><input type="checkbox" name="logoPlate" id="logoPlate" checked={t.logoPlate} /> Put the logo on a white backing (for a dark logo on the Night table version)</label>
+      </div>
+      <p class="small muted" style="margin:12px 0 6px">How guests see it</p>
+      <div class="brand-preview" id="brand-preview" style={`--logo-ratio:${ratio.toFixed(3)}`} data-has-logo={t.logoKey ? '1' : '0'}>
+        {Object.values(THEMES).map((th) => (
+          <div class="bp" data-theme={th.id} style={`background:${th.bg};color:${th.id === 'night' || th.id === 'plate' ? '#f3efe6' : '#111'}`}>
+            <img class="bp-logo" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="" hidden={!t.logoKey} />
+            <span class="bp-name">{venue.name}</span>
+            <span class="bp-label">{th.name}</span>
+          </div>
+        ))}
+      </div>
+      <p><button class="btn block" type="submit">Save name and logo</button></p>
+    </form>
+  </section>
   <form method="post" class="card">
     <h2>Version</h2>
     {(Object.values(THEMES)).map((th) => (
@@ -45,34 +97,61 @@ const adjusted = readableOn(t.accent, THEMES[t.style].bg, 4.5);
     <label class="check"><input type="checkbox" name="photos" checked={t.photos} /> Show dish photos to guests</label>
     <p><button class="btn block" type="submit">Save</button></p>
   </form>
-  <section class="card">
-    <h2>Logo</h2>
-    <div class="photo-box">
-      <img id="logo" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="" hidden={!t.logoKey} style="width:64px;height:64px" />
-      <div class="grow">
-        <label class="btn secondary" for="logo-file" style="margin:0">{t.logoKey ? 'Replace logo' : 'Add logo'}</label>
-        <input id="logo-file" type="file" accept="image/*" class="sr-only" />
-        <p class="small muted" id="logo-status">Shown small, next to the name. A square image works best.</p>
-      </div>
-    </div>
-  </section>
   <script is:inline set:html={imageJs}></script>
   <script is:inline>
     (function () {
       var input = document.getElementById('logo-file'), status = document.getElementById('logo-status'), img = document.getElementById('logo');
+      var remove = document.getElementById('logo-remove'), opts = document.getElementById('logo-options'), prev = document.getElementById('brand-preview');
+      var nameIn = document.getElementById('name'), hasName = document.getElementById('logoHasName'), plate = document.getElementById('logoPlate');
+      function paint() {
+        var has = prev.getAttribute('data-has-logo') === '1';
+        prev.classList.toggle('logo-only', has && hasName.checked);
+        prev.classList.toggle('plate', has && plate.checked);
+        prev.querySelectorAll('.bp-name').forEach(function (n) { n.textContent = nameIn.value || ' '; });
+      }
+      function setLogo(src, w, h) {
+        var has = !!src;
+        img.hidden = !has; if (has) img.src = src;
+        prev.setAttribute('data-has-logo', has ? '1' : '0');
+        if (has) prev.style.setProperty('--logo-ratio', (w / h).toFixed(3));
+        prev.querySelectorAll('.bp-logo').forEach(function (l) { l.hidden = !has; if (has) l.src = src; });
+        remove.hidden = !has; opts.hidden = !has;
+        document.querySelector('label[for=logo-file]').textContent = has ? 'Replace logo' : 'Add logo';
+        paint();
+      }
+      /* Longest side 512 px, never cropped, transparency kept (WebP, or PNG where WebP can't be made). */
+      async function encodeLogo(src) {
+        var sw = src.width, sh = src.height, k = Math.min(1, 512 / Math.max(sw, sh));
+        var w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        var g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
+        var out = await new Promise(function (r) { c.toBlob(r, 'image/webp', 0.9); });
+        if (!out || out.type !== 'image/webp') out = await new Promise(function (r) { c.toBlob(r, 'image/png'); });
+        return { blob: out, w: w, h: h };
+      }
       input.addEventListener('change', async function () {
         var f = input.files && input.files[0]; if (!f) return;
         status.textContent = 'Uploading…';
         try {
           var bmp = await window.qmImage.toBitmap(f);
-          var blob = await window.qmImage.encode(bmp, 192, true);
-          var fd = new FormData(); fd.append('logo', blob, 'logo');
+          if (!bmp.width) throw new Error('This image could not be read');
+          var e = await encodeLogo(bmp);
+          var fd = new FormData(); fd.append('logo', e.blob, 'logo'); fd.append('w', String(e.w)); fd.append('h', String(e.h));
           var r = await fetch('/api/admin/logo', { method: 'POST', body: fd });
           var j = await r.json();
           if (!r.ok) throw new Error(j.error || 'failed');
-          img.src = '/media/' + j.key; img.hidden = false; status.textContent = 'Logo saved.';
-        } catch (e) { status.textContent = 'Upload failed: ' + e.message; }
+          setLogo('/media/' + j.key, j.w, j.h); status.textContent = 'Logo saved. Guests see it now.';
+        } catch (err) { status.textContent = 'Upload failed: ' + err.message; }
+        input.value = '';
       });
+      remove.addEventListener('click', async function () {
+        status.textContent = 'Removing…';
+        var r = await fetch('/api/admin/logo', { method: 'DELETE' });
+        if (r.ok) { setLogo(null); status.textContent = 'Logo removed.'; hasName.checked = false; plate.checked = false; }
+        else status.textContent = 'Could not remove the logo. Try again.';
+      });
+      [nameIn, hasName, plate].forEach(function (el) { el.addEventListener('input', paint); el.addEventListener('change', paint); });
+      paint();
     })();
   </script>
 </Admin>

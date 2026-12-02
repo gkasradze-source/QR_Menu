@@ -29,9 +29,10 @@ const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 mkdirSync(outDir + '/p', { recursive: true });
 const sql = [];
 const skipped = [];
+let retry = 0; // network errors and 5xx; a 404 means the source has no such file, so retrying won't help
 for (const p of todo) {
   const res = await fetch((process.env.PHOTO_BASE_URL ?? src.baseUrl) + p.file).catch((e) => ({ ok: false, status: String(e) }));
-  if (!res.ok) { skipped.push(`${p.name} (${p.file}: ${res.status})`); continue; }
+  if (!res.ok) { skipped.push(`${p.name} (${p.file}: ${res.status})`); if (res.status !== 404) retry++; continue; }
   const input = Buffer.from(await res.arrayBuffer());
   const img = sharp(input, { failOn: 'none' }).rotate(); // apply EXIF orientation
   const f800 = await img.clone().resize({ width: 800, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
@@ -43,8 +44,8 @@ for (const p of todo) {
   sql.push(`INSERT INTO audit_log (venue_id, user_id, action, entity, entity_id, detail_json) VALUES (${q(V)}, NULL, 'item.photo', 'item', ${q(p.item)}, ${q(JSON.stringify({ to: key, source: src.baseUrl + p.file }))});`);
   console.log(`${p.name}: ${p.file} -> ${key} (${Math.round(f400.length / 1024)} KB / ${Math.round(f800.length / 1024)} KB)`);
 }
-// Mark the venue done only when every photo arrived; otherwise the next deploy retries the missing ones.
-if (!skipped.length) sql.push(`INSERT INTO audit_log (venue_id, user_id, action, entity, entity_id, detail_json) VALUES (${q(V)}, NULL, 'photos.seeded', 'venue', ${q(V)}, ${q(JSON.stringify({ added: todo.length }))});`);
+// Mark the venue done unless a download may succeed later; then the next deploy retries the missing ones.
+if (!retry) sql.push(`INSERT INTO audit_log (venue_id, user_id, action, entity, entity_id, detail_json) VALUES (${q(V)}, NULL, 'photos.seeded', 'venue', ${q(V)}, ${q(JSON.stringify({ added: todo.length - skipped.length, missingAtSource: skipped }))});`);
 writeFileSync(`${outDir}/photos.sql`, sql.join('\n') + '\n');
 console.log(`${todo.length - skipped.length} photos ready, ${src.photos.length - todo.length} mapped dishes skipped (already have a photo or are no longer on the menu), ${skipped.length} failed to download.`);
 for (const s of skipped) console.log('::warning::Photo not downloaded: ' + s);

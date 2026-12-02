@@ -101,3 +101,15 @@ jobs:
           ls photos-out/p | xargs -P 8 -I{} npx wrangler r2 object put "qr-menu-media/p/{}" --file "photos-out/p/{}" --content-type image/webp --cache-control "public, max-age=31536000, immutable" --remote
           npx wrangler d1 execute DB --remote --file=photos-out/photos.sql
           echo "Dish photos added: $(grep -c '^UPDATE' photos-out/photos.sql)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Password emails (optional)
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          if [ -n "$RESEND_API_KEY" ]; then
+            printf '%s' "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY
+            if [ -n "$MAIL_FROM" ]; then printf '%s' "$MAIL_FROM" | npx wrangler secret put MAIL_FROM; fi
+            echo "Forgot-password emails: on (Resend)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Forgot-password emails: off. Add the RESEND_API_KEY secret to turn them on; owners can still reset teammates' passwords in Team." >> "$GITHUB_STEP_SUMMARY"
+          fi

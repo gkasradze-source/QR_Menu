@@ -4,12 +4,14 @@ import { THEMES, accentVars } from '../../lib/themes';
 import { UI, TAG_LABELS, formatDate, pickLang } from '../../lib/i18n';
 import ItemRow from '../../components/ItemRow.astro';
 import { formatPrice } from '../../lib/money';
+import VenueBrand from '../../components/VenueBrand.astro';
 import baseCss from '../../styles/guest-base.css?raw';
 import typesetCss from '../../styles/theme-typeset.css?raw';
 import nightCss from '../../styles/theme-night.css?raw';
 import compassCss from '../../styles/theme-compass.css?raw';
 import plateCss from '../../styles/theme-plate.css?raw';
 import gridCss from '../../styles/theme-grid.css?raw';
+import brandCss from '../../styles/guest-brand.css?raw';
 import guestJs from '../../scripts/guest.js?raw';
 
 const { venue: slug } = Astro.params;
@@ -25,7 +27,7 @@ const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme =
 const theme = THEMES[style];
 const accent = qTheme && qTheme !== menu.venue.theme.style ? theme.defaultAccent : menu.venue.theme.accent;
 const photos = menu.venue.theme.photos;
-const css = baseCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
+const css = baseCss + brandCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const v = menu.venue;
 const sections = menu.sections;
 const firstWithItems = sections.find((s) => s.count > 0)?.id ?? sections[0]?.id;
@@ -93,7 +95,7 @@ Astro.response.headers.set('Content-Language', lang);
 <meta name="theme-color" content={theme.themeColor} />
 <link rel="canonical" href={canonical} />
 <link rel="manifest" href={`/${v.slug}/manifest.webmanifest`} />
-<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+{v.theme.logoKey ? <><link rel="icon" href={`/media/${v.theme.logoKey}`} /><link rel="apple-touch-icon" href={`/media/${v.theme.logoKey}`} /></> : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
 {theme.preload.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
 {lang === 'ka' && <link rel="preload" href={style === 'plate' ? '/fonts/noto-serif-georgian.woff2' : '/fonts/noto-sans-georgian.woff2'} as="font" type="font/woff2" crossorigin />}
 <style is:inline set:html={theme.fonts + css}></style>
@@ -102,8 +104,7 @@ Astro.response.headers.set('Content-Language', lang);
 <a class="skip" href="#main" data-k="u:search">{UI.search[lang]}</a>
 <header class="bar" id="bar">
   <button class="venue" type="button" data-go="home">
-    {v.theme.logoKey && <img class="logo" src={`/media/${v.theme.logoKey}`} alt="" width="28" height="28" />}
-    <span class="venue-name">{v.name}</span>
+    <VenueBrand place="bar" name={v.name} theme={v.theme} />
   </button>
   <div class="bar-actions">
     {hasInfo && (
@@ -127,7 +128,7 @@ Astro.response.headers.set('Content-Language', lang);
 
 <main id="main">
   <section class="view home" data-view="home" aria-labelledby="venue-title">
-    <h1 class="venue-title" id="venue-title">{v.name}</h1>
+    <VenueBrand place="hero" id="venue-title" name={v.name} theme={v.theme} />
     {featured && (
       <button type="button" class="feature" data-item={featured.item.id} aria-haspopup="dialog">
         <img class="feature-img" src={`/media/p/${featured.item.photo}-800.webp`} alt="" width="400" height="300" decoding="async" fetchpriority="high" />
