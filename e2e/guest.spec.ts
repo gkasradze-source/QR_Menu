@@ -26,6 +26,18 @@ test.describe('guest menu', () => {
     await expect(row.locator('.v').nth(1)).toContainText('Glass 30 ml');
   });
 
+  for (const theme of ['typeset', 'night', 'compass', 'plate', 'grid']) {
+    test(`wine shows glass 150 ml and bottle 750 ml (${theme})`, async ({ page }) => {
+      await page.goto(`/erdinger-batumi?lang=ka&theme=${theme}`);
+      await page.locator('.tile', { hasText: 'ღვინის ბარათი' }).click();
+      const row = page.locator('.view:not([hidden]) .item', { hasText: 'საფერავი' }).first();
+      await expect(row.locator('.vl').nth(0)).toBeVisible();
+      await expect(row.locator('.vl').nth(0)).toHaveText('ჭიქა 150 მლ');
+      await expect(row.locator('.vl').nth(1)).toBeVisible();
+      await expect(row.locator('.vl').nth(1)).toHaveText('ბოთლი 750 მლ');
+    });
+  }
+
   test('search finds dishes across scripts and transliterations', async ({ page }) => {
     await page.goto(MENU);
     await page.locator('#q').fill('hinkali');
