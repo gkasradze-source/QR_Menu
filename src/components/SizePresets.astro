@@ -1,0 +1,59 @@
+---
+/**
+ * Size presets for the dish forms. Tapping a preset writes its label into the next empty size row of the
+ * same form (a set like "Glass + bottle" fills several rows) and moves to that row's price.
+ * Size label inputs opt in with data-size-label; their rows with data-size-row, hidden spare rows with hidden.
+ */
+import { ALL_PRESET_LABELS, SIZE_PRESETS } from '../lib/sizes';
+import { labelTexts } from '../lib/i18n';
+const ka = (l: string) => labelTexts(l).ka;
+---
+<datalist id="size-presets">
+  {ALL_PRESET_LABELS.map((l) => <option value={l}>{ka(l)}</option>)}
+</datalist>
+<details class="presets">
+  <summary>Size presets <span class="small muted">tap to fill a size</span></summary>
+  {SIZE_PRESETS.map((g) => (
+    <div class="preset-group">
+      <p class="small"><b>{g.title}</b></p>
+      <div class="preset-chips">
+        {g.sets.map((s) => <button type="button" class="chip set" data-labels={JSON.stringify(s.labels)}>{s.title}</button>)}
+        {g.labels.map((l) => <button type="button" class="chip" data-labels={JSON.stringify([l])} title={ka(l)}>{l}</button>)}
+      </div>
+    </div>
+  ))}
+  <p class="hint">Guests see sizes in their language: “glass 150 ml” shows as “ჭიქა 150 მლ” and “Бокал 150 мл”. You can also type your own.</p>
+</details>
+<script is:inline>
+(function () {
+  if (window.__qmSizes) return; window.__qmSizes = true;
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.presets .chip');
+    if (!b) return;
+    var form = b.closest('form'); if (!form) return;
+    var labels = JSON.parse(b.getAttribute('data-labels') || '[]');
+    var inputs = Array.prototype.slice.call(form.querySelectorAll('input[data-size-label]'));
+    // sizes already on the dish, including POS sizes (their label, else what the POS calls them)
+    var have = Array.prototype.slice.call(form.querySelectorAll('input[data-size-label], input[data-size-pos]'))
+      .map(function (i) { return (i.value.trim() || (i.hasAttribute('data-size-pos') ? i.placeholder : '')).toLowerCase(); });
+    labels.forEach(function (l) {
+      if (have.indexOf(l.toLowerCase()) >= 0) return;
+      var free = inputs.filter(function (i) { return !i.value.trim(); })[0];
+      if (!free) return;
+      free.value = l; have.push(l.toLowerCase());
+      var row = free.closest('[data-size-row]'); if (row) row.hidden = false;
+    });
+    var more = form.querySelector('[data-more-sizes]');
+    if (more && !form.querySelector('[data-size-row][hidden]')) more.hidden = true;
+    var target = Array.prototype.slice.call(form.querySelectorAll('[data-size-row]:not([hidden]) input[inputmode=decimal]')).filter(function (i) { return !i.value; })[0];
+    if (target) target.focus();
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-more-sizes]');
+    if (!b) return;
+    var row = b.closest('form').querySelector('[data-size-row][hidden]');
+    if (row) { row.hidden = false; var i = row.querySelector('input'); if (i) i.focus(); }
+    if (!b.closest('form').querySelector('[data-size-row][hidden]')) b.hidden = true;
+  });
+})();
+</script>

@@ -1,5 +1,11 @@
 /** The live menu as the importer sees it: POS-owned fields plus what the diff must report. */
-export interface StatePrice { id: string; label: string; minor: number; overrideMinor: number | null; posId: string | null; position: number }
+export interface StatePrice {
+  id: string; label: string; minor: number; overrideMinor: number | null; posId: string | null; position: number;
+  /** 'admin': a size the owner added; imports never remove it. Missing in snapshots taken before sizes existed = 'pos'. */
+  source?: 'pos' | 'admin';
+  labelOverride?: string | null;
+  visible?: boolean;
+}
 export interface StateItem {
   id: string;
   posId: string | null;
@@ -7,6 +13,8 @@ export interface StateItem {
   name: string;            // source-language name from the POS (or seed)
   isAvailable: boolean;
   isArchived: boolean;
+  /** the owner removed it; imports and rollbacks keep it off the menu */
+  removedByOwner?: boolean;
   missingSyncs: number;
   photoKey: string | null;
   hasDescription: boolean;

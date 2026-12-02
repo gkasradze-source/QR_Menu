@@ -16,18 +16,18 @@ export async function loadState(db: Db, venueId: string): Promise<MenuState> {
       WHERE c.venue_id = ? ORDER BY c.position`,
   ).bind(lang, venueId).all<{ id: string; parent_id: string | null; pos_id: string | null; position: number; name: string }>();
   const items = await db.prepare(
-    `SELECT i.id, i.pos_id, i.category_id, i.is_available, i.is_archived, i.missing_syncs, i.photo_key, i.position, i.source,
+    `SELECT i.id, i.pos_id, i.category_id, i.is_available, i.is_archived, i.removed_at, i.missing_syncs, i.photo_key, i.position, i.source,
             COALESCE(t.name, '') AS name, COALESCE(t.description, '') AS description
        FROM items i LEFT JOIN item_translations t ON t.item_id = i.id AND t.lang = ?
       WHERE i.venue_id = ? ORDER BY i.position`,
-  ).bind(lang, venueId).all<{ id: string; pos_id: string | null; category_id: string; is_available: number; is_archived: number; missing_syncs: number; photo_key: string | null; position: number; source: 'pos' | 'admin'; name: string; description: string }>();
+  ).bind(lang, venueId).all<{ id: string; pos_id: string | null; category_id: string; is_available: number; is_archived: number; removed_at: string | null; missing_syncs: number; photo_key: string | null; position: number; source: 'pos' | 'admin'; name: string; description: string }>();
   const prices = await db.prepare(
-    'SELECT id, item_id, label, price_minor, override_minor, pos_id, position FROM item_prices WHERE venue_id = ? ORDER BY position',
-  ).bind(venueId).all<{ id: string; item_id: string; label: string; price_minor: number; override_minor: number | null; pos_id: string | null; position: number }>();
+    'SELECT id, item_id, label, price_minor, override_minor, pos_id, position, source, label_override, is_visible FROM item_prices WHERE venue_id = ? ORDER BY position',
+  ).bind(venueId).all<{ id: string; item_id: string; label: string; price_minor: number; override_minor: number | null; pos_id: string | null; position: number; source: 'pos' | 'admin'; label_override: string | null; is_visible: number }>();
   const byItem = new Map<string, StateItem['prices']>();
   for (const p of prices.results) {
     const list = byItem.get(p.item_id) ?? [];
-    list.push({ id: p.id, label: p.label, minor: p.price_minor, overrideMinor: p.override_minor, posId: p.pos_id, position: p.position });
+    list.push({ id: p.id, label: p.label, minor: p.price_minor, overrideMinor: p.override_minor, posId: p.pos_id, position: p.position, source: p.source, labelOverride: p.label_override, visible: !!p.is_visible });
     byItem.set(p.item_id, list);
   }
   return {
@@ -35,7 +35,7 @@ export async function loadState(db: Db, venueId: string): Promise<MenuState> {
     categories: cats.results.map((c) => ({ id: c.id, parentId: c.parent_id, posId: c.pos_id, name: c.name, position: c.position })),
     items: items.results.map((i) => ({
       id: i.id, posId: i.pos_id, categoryId: i.category_id, name: i.name,
-      isAvailable: !!i.is_available, isArchived: !!i.is_archived, missingSyncs: i.missing_syncs,
+      isAvailable: !!i.is_available, isArchived: !!i.is_archived, removedByOwner: !!i.removed_at, missingSyncs: i.missing_syncs,
       photoKey: i.photo_key, hasDescription: !!i.description, position: i.position, source: i.source,
       prices: byItem.get(i.id) ?? [],
     })),
@@ -167,29 +167,40 @@ export async function applySnapshot(
     const wasChanged = diff.changed.some((c) => c.itemId === liveId);
     if (wasChanged) changed++;
     // POS-owned: name, prices, availability, category. Admin-owned fields are not touched.
+    // a dish the owner removed stays removed (is_archived kept at 1) until the owner restores it
     stmts.push(db.prepare(
-      `UPDATE items SET category_id = ?, pos_id = COALESCE(?, pos_id), is_available = 1, is_archived = 0, missing_syncs = 0, source = CASE WHEN source = 'admin' THEN 'admin' ELSE 'pos' END, updated_at = ?
+      `UPDATE items SET category_id = ?, pos_id = COALESCE(?, pos_id), is_available = 1, is_archived = CASE WHEN removed_at IS NULL THEN 0 ELSE 1 END, missing_syncs = 0, source = CASE WHEN source = 'admin' THEN 'admin' ELSE 'pos' END, updated_at = ?
         WHERE id = ? AND venue_id = ?`).bind(categoryId, s.posId ?? null, now, liveId, venueId));
     stmts.push(db.prepare(
       `INSERT INTO item_translations (item_id, venue_id, lang, name, description, source_hash, reviewed) VALUES (?, ?, ?, ?, ?, '', 1)
        ON CONFLICT(item_id, lang) DO UPDATE SET name = excluded.name,
          description = CASE WHEN item_translations.description = '' THEN excluded.description ELSE item_translations.description END`)
       .bind(liveId, venueId, lang, s.name, s.description ?? ''));
-    // prices: matched by size label; an owner's override survives, labels gone from the POS go
-    const liveBy = new Map(live.prices.map((p) => [normName(p.label), p]));
+    // prices: matched by size label. The owner's override, display label and hidden state survive; POS sizes gone
+    // from the file go; sizes the owner added stay. A POS size with the label of one the owner added takes it over,
+    // and the owner's price is kept as an override so guests see no change.
+    const liveBy = new Map<string, (typeof live.prices)[number]>();
+    for (const p of live.prices) if (p.source !== 'admin' || !liveBy.has(normName(p.label))) liveBy.set(normName(p.label), p);
     const keep = new Set<string>();
     s.prices.forEach((p, n) => {
       const l = liveBy.get(normName(p.label));
-      if (l) {
+      if (l && !keep.has(l.id)) {
         keep.add(l.id);
-        stmts.push(db.prepare('UPDATE item_prices SET price_minor = ?, label = ?, pos_id = COALESCE(?, pos_id), position = ? WHERE id = ? AND venue_id = ?')
-          .bind(p.minor, p.label, p.posId ?? null, n, l.id, venueId));
+        stmts.push(db.prepare(
+          `UPDATE item_prices SET override_minor = CASE WHEN source = 'admin' AND override_minor IS NULL AND price_minor <> ? THEN price_minor ELSE override_minor END,
+             price_minor = ?, label = ?, pos_id = COALESCE(?, pos_id), position = ?, source = 'pos' WHERE id = ? AND venue_id = ?`)
+          .bind(p.minor, p.minor, p.label, p.posId ?? null, n, l.id, venueId));
       } else {
-        stmts.push(db.prepare('INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, position) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        stmts.push(db.prepare(`INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, position, source) VALUES (?, ?, ?, ?, ?, ?, ?, 'pos')`)
           .bind(newId('p_'), liveId, venueId, p.posId ?? null, p.label, p.minor, n));
       }
     });
-    for (const l of live.prices) if (!keep.has(l.id)) stmts.push(db.prepare('DELETE FROM item_prices WHERE id = ? AND venue_id = ?').bind(l.id, venueId));
+    let extra = s.prices.length;
+    for (const l of live.prices) {
+      if (keep.has(l.id)) continue;
+      if (l.source === 'admin') stmts.push(db.prepare('UPDATE item_prices SET position = ? WHERE id = ? AND venue_id = ?').bind(extra++, l.id, venueId));
+      else stmts.push(db.prepare('DELETE FROM item_prices WHERE id = ? AND venue_id = ?').bind(l.id, venueId));
+    }
   }
 
   for (const m of diff.missing) {
@@ -239,8 +250,9 @@ export async function rollbackTo(db: Db, blobs: Blobs, args: { venueId: string; 
   const live = new Map(state.items.map((i) => [i.id, i]));
   let restored = 0, archived = 0;
   for (const it of payload.items) {
-    // a dish added by hand that still exists is the owner's, not the snapshot's: leave it as it is today
-    if (live.get(it.id)?.source === 'admin') continue;
+    // a dish added by hand that still exists is the owner's, not the snapshot's, and a dish the owner removed
+    // stays removed: leave both as they are today
+    if (live.get(it.id)?.source === 'admin' || live.get(it.id)?.removedByOwner) continue;
     if (!live.has(it.id)) {
       stmts.push(db.prepare(`INSERT INTO items (id, venue_id, category_id, pos_id, is_available, is_visible, is_archived, missing_syncs, position, source)
         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`).bind(it.id, venueId, it.categoryId, it.posId, it.isAvailable ? 1 : 0, it.isArchived ? 1 : 0, it.missingSyncs, it.position, it.source));
@@ -250,13 +262,20 @@ export async function rollbackTo(db: Db, blobs: Blobs, args: { venueId: string; 
     }
     stmts.push(db.prepare(`INSERT INTO item_translations (item_id, venue_id, lang, name, reviewed) VALUES (?, ?, ?, ?, 1)
       ON CONFLICT(item_id, lang) DO UPDATE SET name = excluded.name`).bind(it.id, venueId, payload.lang, it.name));
-    // prices back to the snapshot, keeping today's owner overrides for labels that still exist
-    const overrides = new Map((live.get(it.id)?.prices ?? []).map((p) => [normName(p.label), p.overrideMinor]));
-    stmts.push(db.prepare('DELETE FROM item_prices WHERE item_id = ? AND venue_id = ?').bind(it.id, venueId));
+    // POS sizes back to the snapshot, keeping today's owner settings (override, display label, shown) for labels
+    // that still exist. Sizes the owner added are the owner's: today's stay, and the snapshot's are not brought back.
+    const today = live.get(it.id)?.prices ?? [];
+    const owner = new Map(today.filter((p) => p.source !== 'admin').map((p) => [normName(p.label), p]));
+    const ownerIds = new Set(today.filter((p) => p.source === 'admin').map((p) => p.id));
+    stmts.push(db.prepare(`DELETE FROM item_prices WHERE item_id = ? AND venue_id = ? AND source = 'pos'`).bind(it.id, venueId));
     for (const p of it.prices) {
-      stmts.push(db.prepare('INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, override_minor, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(p.id, it.id, venueId, p.posId, p.label, p.minor, overrides.get(normName(p.label)) ?? null, p.position));
+      if (p.source === 'admin' || ownerIds.has(p.id)) continue;
+      const o = owner.get(normName(p.label));
+      stmts.push(db.prepare('INSERT INTO item_prices (id, item_id, venue_id, pos_id, label, price_minor, override_minor, position, source, label_override, is_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pos\', ?, ?)')
+        .bind(p.id, it.id, venueId, p.posId, p.label, p.minor, o?.overrideMinor ?? null, p.position, o?.labelOverride ?? null, o?.visible === false ? 0 : 1));
     }
+    let after = it.prices.reduce((m, p) => Math.max(m, p.position + 1), 0);
+    for (const p of today) if (p.source === 'admin') stmts.push(db.prepare('UPDATE item_prices SET position = ? WHERE id = ? AND venue_id = ?').bind(after++, p.id, venueId));
     restored++;
   }
   for (const i of state.items) {

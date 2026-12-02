@@ -87,3 +87,24 @@ Spacem and Poster API connections (Poster adapter is a tested stub), ordering, p
 
 ## D1 and R2 placed in Western Europe
 The first deploy created D1 `qr-menu` in WNAM (North America) because no location hint was given. The app now uses `qr-menu-weur`, created by `scripts/ensure-d1.mjs` with `--location weur`, the D1 region closest to Georgia. The script never deletes a database; the unused `qr-menu` can be deleted by hand in the dashboard. The R2 bucket was created with the WEUR hint. `public/.assetsignore` keeps the server bundle out of the public assets, and the deploy step uses `pipefail` so a failed `wrangler deploy` fails the job.
+
+## Sizes and removing dishes (December 2026)
+- **Removing works for every dish.** `items.removed_at` marks a dish the owner removed (it is also archived). An import
+  that still has it matches it as usual but leaves it off the menu and lists it in the preview as "you removed these";
+  a rollback skips it. Removed dishes are listed at /admin/removed and can be put back. Nothing is deleted.
+- **Sizes have an owner side.** `item_prices` gains `source` (`pos`/`admin`), `label_override` and `is_visible`.
+  The POS still owns a POS size's label and price; the owner owns its display label, price override and whether it
+  shows, and any size they add. Imports remove only POS sizes that left the file. When the POS starts sending a label
+  the owner had added, the POS size takes it over and the owner's price stays as an override, so guests see no change.
+  A dish whose sizes are all hidden is not shown to guests.
+- **Size presets** (src/lib/sizes.ts) are English labels built from words and units the guest page already
+  translates, so a preset shows in Georgian and Russian without anyone typing a translation. Sets ("glass + bottle",
+  "0.33 + 0.4 + 0.5 L") fill several rows in one tap. Size labels typed in Georgian or Russian are now recognised too
+  ("ბოთლი" shows as "Bottle"), units can be written without a space ("500ml"), and Russian gets a decimal comma.
+  Wine glass 150 ml and bottle 0.75 L, beer 0.3/0.33/0.4/0.5 L, spirits 50 ml, khinkali per piece, food by
+  weight in grams and pizza/khachapuri small/medium/large follow common Georgian menu practice.
+- **Sizes in dish names.** When the size column is empty, the importer reads a size off the end of the name
+  ("Saperavi glass", "Kindzmarauli (ბოთლი)", "Erdinger 0.5", "Khinkali 5 pcs"), but only joins rows when at least two
+  rows in the same category then share a name, so a lone "Borjomi 0.5" keeps its POS name. This is shown in the
+  preview without needing a tick. A venue whose earlier imports made "Saperavi glass" and "Saperavi bottle" separate
+  dishes will see them become one dish; the second one is reported missing and archived after two imports.
