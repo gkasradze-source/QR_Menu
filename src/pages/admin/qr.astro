@@ -3,7 +3,7 @@ import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
 import { newId, shortCode } from '../../lib/ids';
-import { parseQrDesign, qrInk, qrSvgStyled, DEFAULT_CTA, type QrDesign } from '../../lib/qr';
+import { parseQrDesign, qrInk, qrSvgStyled, scannable, DEFAULT_CTA, NAME_COLORS, type QrDesign } from '../../lib/qr';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 if (Astro.request.method === 'POST') {
@@ -19,7 +19,7 @@ if (Astro.request.method === 'POST') {
     await db.batch(stmts);
   } else if (act === 'design') {
     const d: QrDesign = parseQrDesign(JSON.stringify({
-      color: f.get('color'), dots: f.get('dots'), logo: f.get('logo') === 'on', layout: f.get('layout'),
+      color: f.get('color'), customColor: f.get('customColor'), nameColor: f.get('nameColor') === 'custom' ? f.get('nameCustom') : f.get('nameColor'), dots: f.get('dots'), logo: f.get('logo') === 'on', layout: f.get('layout'),
       cta: { ka: f.get('cta_ka'), en: f.get('cta_en'), ru: f.get('cta_ru') },
     }));
     await db.batch([db.prepare('UPDATE venues SET qr_json = ? WHERE id = ?').bind(JSON.stringify(d), venueId), audit(db, venueId, userId, 'qr.design', 'venue', venueId, d)]);
@@ -43,6 +43,8 @@ const scanBy = new Map(scans.map((s) => [s.table_id, s.n]));
 const print = Astro.url.searchParams.has('print');
 const design = parseQrDesign((await db.prepare('SELECT qr_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string }>())?.qr_json);
 const ink = qrInk(design, venue.theme.accent);
+const nameInk = design.nameColor || ink;
+const nameIsPreset = !design.nameColor || NAME_COLORS.some((c) => c.hex === design.nameColor);
 const logoHref = design.logo && venue.theme.logoKey ? `/media/${venue.theme.logoKey}` : null;
 const code = (t: { short_code: string; label: string }) => qrSvgStyled(`${base}/t/${t.short_code}`, { color: ink, dots: design.dots, logoHref, label: `QR code for ${t.label || venue.name}` });
 const host = base.replace(/^https?:\/\//, '');
@@ -58,7 +60,7 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     .card{width:105mm;height:148mm;padding:9mm 8mm;display:flex;flex-direction:column;align-items:center;text-align:center;page-break-after:always;break-after:page;position:relative;overflow:hidden}
     .band{position:absolute;left:0;right:0;top:0;height:7mm;background:var(--ink)}
     .brand{margin:6mm 0 3mm;min-height:14mm;display:flex;align-items:center;justify-content:center}
-    .brand img{max-height:16mm;max-width:70mm}.brand b{font-size:17pt}
+    .brand img{max-height:16mm;max-width:70mm}.brand b{font-size:17pt;color:${nameInk}}
     .code svg{width:70mm;height:70mm;display:block}
     .cta{margin:4mm 0 0;font-size:11pt;line-height:1.35}.cta b{display:block;font-size:13pt;color:var(--ink)}
     .t{margin:auto 0 0;font-size:14pt;font-weight:700;border-top:1px solid #ddd;padding-top:3mm;width:100%}
@@ -135,9 +137,22 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     <form method="post" class="card" style="margin-top:12px" aria-labelledby="h-design">
       <h2 id="h-design">Design</h2>
       <input type="hidden" name="act" value="design" />
-      <fieldset class="opts"><legend>Colour</legend>
+      <fieldset class="opts"><legend>Code colour</legend>
         <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== venue.theme.accent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
         <label class="check"><input type="radio" name="color" value="black" checked={design.color === 'black'} /> Black</label>
+        <label class="check"><input type="radio" name="color" value="custom" checked={design.color === 'custom'} /> Another colour <input type="color" name="customColor" value={design.customColor} aria-label="Code colour" style="width:48px;height:32px;padding:2px;margin-inline-start:6px" />
+          {design.color === 'custom' && scannable(design.customColor) !== design.customColor && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
+      </fieldset>
+      <fieldset class="opts" id="name-colors"><legend>Colour of the written name</legend>
+        <p class="small muted" style="margin:0 0 6px">{venue.theme.logoKey ? 'Used when a card shows the name instead of the logo image.' : 'Your print cards show the restaurant name at the top, because there is no logo image.'}</p>
+        <div class="swatches">
+          <label class="swatch" title="Same as the code"><input type="radio" name="nameColor" value="" checked={!design.nameColor} /><span style={`background:${ink}`}></span><em>Same as the code</em></label>
+          {NAME_COLORS.map((c) => (
+            <label class="swatch" title={c.name}><input type="radio" name="nameColor" value={c.hex} checked={design.nameColor === c.hex} /><span style={`background:${c.hex}`}></span><em>{c.name}</em></label>
+          ))}
+          <label class="swatch" title="Your own colour"><input type="radio" name="nameColor" value="custom" checked={!nameIsPreset} /><input type="color" name="nameCustom" value={nameIsPreset ? '#111111' : design.nameColor} aria-label="Your own colour for the name" /><em>Your own</em></label>
+        </div>
+        <p class="name-preview" id="name-preview" data-ink={ink} style={`color:${nameInk}`}>{venue.name}</p>
       </fieldset>
       <fieldset class="opts"><legend>Dots</legend>
         <label class="check"><input type="radio" name="dots" value="square" checked={design.dots === 'square'} /> Square</label>
@@ -157,6 +172,17 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
       <p><button class="btn" type="submit">Save design</button> <a class="btn secondary" href="/admin/qr?print">Preview print</a></p>
     </form>
     <script is:inline>
+      // live preview of the name colour
+      (function () {
+        var box = document.getElementById('name-colors'), out = document.getElementById('name-preview');
+        var ink = out.getAttribute('data-ink');
+        function paint() {
+          var r = box.querySelector('input[name=nameColor]:checked'), v = r ? r.value : '';
+          out.style.color = v === 'custom' ? box.querySelector('input[name=nameCustom]').value : (v || ink);
+        }
+        box.addEventListener('input', function (e) { if (e.target.name === 'nameCustom') box.querySelector('input[name=nameColor][value=custom]').checked = true; paint(); });
+        box.addEventListener('change', paint);
+      })();
       // PNG: draw the code's SVG on a canvas at print resolution and download it
       document.addEventListener('click', async function (e) {
         var a = e.target.closest && e.target.closest('[data-png]'); if (!a) return;

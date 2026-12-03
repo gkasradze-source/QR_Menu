@@ -1,7 +1,7 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
-import { audit, getVenue } from '../../lib/db/admin';
+import { audit, getVenue, loadAdminMenu } from '../../lib/db/admin';
 import { THEMES } from '../../lib/themes';
 import { contrast, readableOn } from '../../lib/color';
 import type { ThemeStyle } from '../../lib/db/menu';
@@ -24,6 +24,15 @@ if (Astro.request.method === 'POST') {
     }
     return Astro.redirect('/admin/look?error=name', 303);
   }
+  if (f.get('form') === 'featured') {
+    const pick = String(f.get('featured') ?? '');
+    const theme = { ...venue.theme };
+    if (pick === 'none' || /^[\w-]{1,64}$/.test(pick)) theme.featured = pick; else delete theme.featured;
+    if (pick === 'auto') delete theme.featured;
+    await db.batch([db.prepare('UPDATE venues SET theme_json = ? WHERE id = ?').bind(JSON.stringify(theme), venueId), audit(db, venueId, userId, 'venue.featured', 'venue', venueId, { featured: theme.featured ?? 'auto' })]);
+    await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect('/admin/look?saved=featured#featured-h', 303);
+  }
   const style = String(f.get('style')) as ThemeStyle;
   const accent = String(f.get('accent') ?? '');
   const theme = {
@@ -40,11 +49,18 @@ if (Astro.request.method === 'POST') {
 const t = venue.theme;
 const adjusted = readableOn(t.accent, THEMES[t.style].bg, 4.5);
 const saved = Astro.url.searchParams.get('saved');
+// dishes that can open the Black plate menu: they need a photo
+const menu = await loadAdminMenu(db, venueId);
+const catPath = (id: string): string => { const c = menu.categories.get(id); return c ? (c.parentId ? `${catPath(c.parentId)} › ` : '') + c.name : ''; };
+const withPhoto = menu.items.filter((i) => i.photoKey && i.visible);
+const groups = new Map<string, typeof withPhoto>();
+for (const i of withPhoto) { const k = catPath(i.categoryId); groups.set(k, [...(groups.get(k) ?? []), i]); }
+const pickedGone = !!t.featured && t.featured !== 'none' && !withPhoto.some((i) => i.id === t.featured);
 const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
 ---
 <Admin title="Look" nav="look">
   <a slot="top" class="btn small secondary" href={`/${venue.slug}`} target="_blank" rel="noopener">View menu</a>
-  {saved && <p class="notice ok" role="status">{saved === 'brand' ? 'Saved. Guests see the new name now.' : 'Saved. Guests see the new look now.'}</p>}
+  {saved && <p class="notice ok" role="status">{saved === 'brand' ? 'Saved. Guests see the new name now.' : saved === 'featured' ? 'Saved. Guests see this dish at the top of the menu now.' : 'Saved. Guests see the new look now.'}</p>}
   {Astro.url.searchParams.get('error') === 'name' && <p class="notice bad" role="alert">The restaurant needs a name.</p>}
   <section class="card" aria-labelledby="brand-h">
     <h2 id="brand-h">Name and logo</h2>
@@ -96,6 +112,22 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
     {adjusted !== t.accent && <p class="small muted">On this version's background the accent is darkened to {adjusted} for text, so it stays readable (contrast {contrast(adjusted, THEMES[t.style].bg).toFixed(1)}:1).</p>}
     <label class="check"><input type="checkbox" name="photos" checked={t.photos} /> Show dish photos to guests</label>
     <p><button class="btn block" type="submit">Save</button></p>
+  </form>
+  <form method="post" class="card" aria-labelledby="featured-h">
+    <h2 id="featured-h">Dish at the top of the menu</h2>
+    <p class="small muted">The Black plate version opens with one big dish photo under the name. Choose which dish it shows. Only dishes with a photo can be chosen.{t.style !== 'plate' && <> Your menu uses another version now, so guests don't see this until you switch to Black plate.</>}</p>
+    <input type="hidden" name="form" value="featured" />
+    <label for="featured">Dish</label>
+    <select id="featured" name="featured">
+      <option value="auto" selected={!t.featured || pickedGone}>Automatic: the priciest dish with a photo in the first section</option>
+      <option value="none" selected={t.featured === 'none'}>No dish, start with the sections</option>
+      {[...groups].map(([path, items]) => (
+        <optgroup label={path}>{items.map((i) => <option value={i.id} selected={t.featured === i.id}>{i.name}</option>)}</optgroup>
+      ))}
+    </select>
+    {pickedGone && <p class="small muted">The dish you chose earlier is hidden or lost its photo, so the automatic pick is shown.</p>}
+    <p class="small muted">If the chosen dish sells out, guests see the automatic pick until it is back.</p>
+    <p><button class="btn block" type="submit">Save dish</button> <a class="small" href={`/${venue.slug}?theme=plate`} target="_blank" rel="noopener">Preview</a></p>
   </form>
   <script is:inline set:html={imageJs}></script>
   <script is:inline>
