@@ -1,5 +1,5 @@
 ---
-import { trRu } from '../../lib/admin-i18n';
+import { trRu, trKa } from '../../lib/admin-i18n';
 import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { safeJson } from '../../lib/db/menu';
@@ -10,9 +10,9 @@ const runs = (await db.prepare(`SELECT id, kind, status, file_name, summary_json
   .all<{ id: string; kind: string; status: string; file_name: string | null; summary_json: string; created_at: string; applied_at: string | null }>()).results;
 const snaps = (await db.prepare('SELECT id, item_count, is_current, sync_run_id, created_at FROM snapshots WHERE venue_id = ? ORDER BY created_at DESC LIMIT 12').bind(venueId)
   .all<{ id: string; item_count: number; is_current: number; sync_run_id: string | null; created_at: string }>()).results;
-const ru = Astro.locals.adminLang === 'ru';
-const T = (x: string) => (ru ? trRu(x) : x);
-const when = (iso: string) => new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z').toLocaleString(ru ? 'ru-RU' : 'en-GB', { timeZone: 'Asia/Tbilisi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const al = Astro.locals.adminLang ?? 'en';
+const T = (x: string) => (al === 'ru' ? trRu(x) : al === 'ka' ? trKa(x) : x);
+const when = (iso: string) => new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z').toLocaleString(al === 'ru' ? 'ru-RU' : al === 'ka' ? 'ka-GE' : 'en-GB', { timeZone: 'Asia/Tbilisi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); return [o.added && T(`${o.added} added`), o.changed && T(`${o.changed} changed`), o.archived && T(`${o.archived} archived`), o.restored && T(`${o.restored} restored`)].filter(Boolean).join(', ') || 'no changes'; };
 ---
 <Admin title="Import from POS" nav="import">

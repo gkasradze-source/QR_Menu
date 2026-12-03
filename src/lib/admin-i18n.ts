@@ -5,16 +5,20 @@
  * placeholders ("Yes, delete {table}"); the captured value is itself translated when the dictionary knows it.
  */
 import { RU } from './admin-ru';
+import { KA } from './admin-ka';
 
-export type AdminLang = 'en' | 'ru';
+export type AdminLang = 'en' | 'ru' | 'ka';
+export const ADMIN_LANGS: { id: AdminLang; short: string; name: string }[] = [
+  { id: 'ka', short: 'ქა', name: 'ქართული' }, { id: 'en', short: 'EN', name: 'English' }, { id: 'ru', short: 'RU', name: 'Русский' },
+];
 export const ADMIN_LANG_COOKIE = 'qm_alang';
 
 export function adminLangOf(cookie: string | undefined, acceptLanguage: string | null): AdminLang {
-  if (cookie === 'ru' || cookie === 'en') return cookie;
+  if (cookie === 'ru' || cookie === 'en' || cookie === 'ka') return cookie;
   // first language the browser names, of the two we have
   for (const part of (acceptLanguage ?? '').split(',')) {
     const l = part.trim().slice(0, 2).toLowerCase();
-    if (l === 'ru' || l === 'en') return l;
+    if (l === 'ru' || l === 'en' || l === 'ka') return l;
   }
   return 'en';
 }
@@ -61,8 +65,11 @@ export function translator(dict: Record<string, string>) {
 
 const ru = translator(RU);
 export const trRu = ru;
+export const trKa = translator(KA);
 
-const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|#x27|nbsp);/g, (e, n: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'", nbsp: ' ' } as Record<string, string>)[n] ?? e);
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (e, n: string) =>
+  n[0] !== '#' ? NAMED[n] ?? e : ((c) => (c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : e))(n[1] === 'x' || n[1] === 'X' ? parseInt(n.slice(2), 16) : Number(n.slice(1))));
 const encText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const encAttr = (s: string) => encText(s).replace(/"/g, '&quot;');
 const ATTRS = /(\s(?:placeholder|aria-label|title|alt|label|data-tr)=")([^"]*)(")/g;
@@ -78,7 +85,7 @@ export function translateHtml(html: string, tr: (s: string) => string = ru): str
     if (!part) return part;
     if (part.startsWith('<')) {
       if (/^<(script|style|textarea|!--)/i.test(part)) return part;
-      if (/^<html\b/i.test(part)) return part.replace(/\slang="en"/, ' lang="ru"');
+      if (/^<html\b/i.test(part)) return part.replace(/\slang="en"/, tr === trKa ? ' lang="ka"' : ' lang="ru"');
       const closing = part.startsWith('</');
       const opens = !closing && !VOID.test(part) && !part.endsWith('/>');
       if (nt > 0) { if (closing) nt--; else if (opens) nt++; return part; }

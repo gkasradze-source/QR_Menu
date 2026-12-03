@@ -5,7 +5,6 @@ import { UI, formatDate, pickLang, uiText } from '../../lib/i18n';
 import { infoText, tagName, venueTags } from '../../lib/words';
 import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
 import ItemRow from '../../components/ItemRow.astro';
-import { formatPrice } from '../../lib/money';
 import VenueBrand from '../../components/VenueBrand.astro';
 import baseCss from '../../styles/guest-base.css?raw';
 import typesetCss from '../../styles/theme-typeset.css?raw';
@@ -34,15 +33,19 @@ function v_home(h: HomeConfig, q: string | null): HomeConfig | null {
 const qLang = url.searchParams.get('lang');
 const langs = menu.venue.langs;
 const lang: GuestLang = (langs as readonly string[]).includes(qLang ?? '') ? (qLang as GuestLang) : pickLang(Astro.request.headers.get('accept-language'), menu.venue.defaultLang, langs);
-const qTheme = url.searchParams.get('theme');
-const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme === 'compass' || qTheme === 'plate' || qTheme === 'grid' ? qTheme : menu.venue.theme.style;
-const theme = THEMES[style];
-const accent = qTheme && qTheme !== menu.venue.theme.style ? theme.defaultAccent : menu.venue.theme.accent;
-const photos = menu.venue.theme.photos;
-// The front page: on when the owner turned it on; ?home=light|dark previews it from the admin before that.
+// The look, light or dark (Admin → Look), sets the palette, type and pattern of every page; the front page is its
+// welcome screen, on when the owner turned it on. ?home=light|dark previews both from the admin.
 const qHome = url.searchParams.get('home');
 const home = v_home(menu.venue.home, qHome);
-const css = baseCss + brandCss + (home ? homeCss : '') + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
+const look = qHome === 'light' || qHome === 'dark' ? qHome : menu.venue.home.look;
+const qTheme = url.searchParams.get('theme');
+// the dish lists' layout under the look: a numbered index on light, photo tiles on dark (?theme= still shows the older ones)
+const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme === 'compass' || qTheme === 'plate' || qTheme === 'grid' ? qTheme : look === 'dark' ? 'night' : 'typeset';
+const theme = THEMES[style];
+const accent = menu.venue.theme.accent;
+const photos = menu.venue.theme.photos;
+const css = baseCss + brandCss + homeCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
+const deco = menu.venue.home;
 const v = menu.venue;
 // the owner's own wording (Admin → Guest words); anything left empty reads as built in
 const W = v.words;
@@ -98,32 +101,6 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
 // the owner's cover photo for the section, else its first dish photo
 const firstPhoto = (c: PublicCategory) => (photos ? c.photo ?? allItems(c).find((i) => i.photo)?.photo ?? null : null);
-// Black plate opens on one dish: the one the owner picked under Look, else the priciest one with a photo in the
-// first section that has dishes. "none" shows no dish; a picked dish that is hidden, sold out or has no photo falls back.
-const featured = (() => {
-  if (style !== 'plate' || !photos || v.theme.featured === 'none') return null;
-  type Hit = { item: PublicItem; cat: PublicCategory };
-  const shown = (i: PublicItem) => !!i.photo && !i.soldOut;
-  if (v.theme.featured) {
-    let hit: Hit | null = null;
-    const find = (c: PublicCategory) => { for (const i of c.items) if (i.id === v.theme.featured && shown(i)) hit = { item: i, cat: c }; c.children.forEach(find); };
-    sections.forEach(find);
-    if (hit) return hit as Hit;
-  }
-  const first = sections.find((s) => s.count > 0);
-  if (!first) return null;
-  let best: Hit | null = null;
-  const visit = (c: PublicCategory) => {
-    for (const i of c.items) {
-      if (!shown(i)) continue;
-      const top = Math.max(...i.prices.map((p) => p.minor));
-      if (!best || top > Math.max(...best.item.prices.map((p) => p.minor))) best = { item: i, cat: c };
-    }
-    c.children.forEach(visit);
-  };
-  visit(first);
-  return best as Hit | null;
-})();
 const info = v.info;
 // price note, hours and address: the owner's text in the guest's language, else the main one (switched by the script under D.vi)
 const iT = (k: 'priceNote' | 'hours' | 'address', l: GuestLang) => infoText(info.tr, k, k === 'priceNote' ? v.priceNote : info[k] ?? '', l);
@@ -174,31 +151,40 @@ if (home) {
 const split = (s: string) => { const i = s.trimEnd().lastIndexOf(' '); return i > 0 ? [s.slice(0, i + 1), s.slice(i + 1)] : [s, '']; };
 const longest = (s: string) => Math.max(4, ...s.split(/\s+/).map((w) => [...w].length));
 const pages = home ? tiles.filter((x) => x.tile.to.kind === 'page') : [];
-const homeStyle = home ? (home.look === 'dark' ? ';--lp-hero-h:min(118vw,620px)' : ';--lp-hero-h:min(128vw,640px)') + homeColorVars(home) : '';
+const homeStyle = (home ? (home.look === 'dark' ? ';--lp-hero-h:min(118vw,620px)' : ';--lp-hero-h:min(128vw,640px)') : '') + homeColorVars(deco)
+  + (deco.pattern === 'own' && deco.patternPhoto ? `;--pat-img:url(/media/p/${deco.patternPhoto}-800.webp)` : '');
 
+// the look's text and heading fonts for the guest's script, so headings don't jump when their font arrives
+const script = lang === 'ka' ? 'georgian' : ['ru', 'uk'].includes(lang) ? 'cyrillic' : 'latin';
+const headSerif = deco.headFont === 'serif' || (deco.headFont === 'auto' && look === 'light');
+const fontPreloads = [...new Set([
+  `/fonts/${deco.textFont === 'serif' ? 'noto-serif' : 'noto-sans'}-${script}.woff2`,
+  script === 'georgian' ? (headSerif ? '/fonts/noto-serif-georgian.woff2' : '/fonts/noto-sans-georgian.woff2')
+    : headSerif ? `/fonts/noto-serif-${script}.woff2` : deco.headFont === 'sans' ? `/fonts/noto-sans-${script}.woff2` : `/fonts/oswald-${script}.woff2`,
+])];
 const json = JSON.stringify(data).replace(/</g, '\\u003c');
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
 Astro.response.headers.set('Vary', 'Accept-Language');
 Astro.response.headers.set('Content-Language', lang);
 ---
 <!doctype html>
-<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={home ? home.look : undefined} data-hfont={home && home.headFont !== 'auto' ? home.headFont : undefined} data-tfont={home && home.textFont !== 'sans' ? home.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
+<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={look} data-pat={deco.pattern !== 'none' ? deco.pattern : undefined} data-hfont={deco.headFont !== 'auto' ? deco.headFont : undefined} data-tfont={deco.textFont !== 'sans' ? deco.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>{v.name} · Menu</title>
 <meta name="description" content={`${v.name}: menu and prices`} />
-<meta name="theme-color" content={home ? HOME_BG[home.look] : theme.themeColor} />
+<meta name="theme-color" content={HOME_BG[look]} />
 <link rel="canonical" href={canonical} />
 <link rel="manifest" href={`/${v.slug}/manifest.webmanifest`} />
 <meta name="apple-mobile-web-app-title" content={v.theme.appName || v.name} />
 {v.theme.logoKey ? <><link rel="icon" href={`/media/${v.theme.logoKey}`} /><link rel="apple-touch-icon" href={`/media/${v.theme.logoKey}`} /></> : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
-{theme.preload.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
-{lang === 'ka' && <link rel="preload" href={style === 'plate' ? '/fonts/noto-serif-georgian.woff2' : '/fonts/noto-sans-georgian.woff2'} as="font" type="font/woff2" crossorigin />}
-<style is:inline set:html={theme.fonts + (home ? HOME_FONTS : '') + css}></style>
+{fontPreloads.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
+<style is:inline set:html={theme.fonts + HOME_FONTS + css}></style>
 {home && home.hero && <link rel="preload" as="image" href={`/media/p/${home.hero}-800.webp`} imagesrcset={`/media/p/${home.hero}-800.webp 800w, /media/p/${home.hero}-1600.webp 1600w`} imagesizes="100vw" />}
 </head>
 <body>
+{deco.pattern !== 'none' && <div class="pat pat-top" aria-hidden="true"></div>}
 <a class="skip" href="#main" data-k="u:search">{uiT('search', lang)}</a>
 <header class="bar" id="bar">
   <button class="venue" type="button" data-go="home">
@@ -235,7 +221,7 @@ Astro.response.headers.set('Content-Language', lang);
     <section class="view landing" data-view="home" aria-labelledby="venue-title">
       <div class:list={['lp-hero', { 'has-photo': !!home.hero }]}>
         {home.hero && <img class="lp-hero-img" src={`/media/p/${home.hero}-800.webp`} srcset={`/media/p/${home.hero}-800.webp 800w, /media/p/${home.hero}-1600.webp 1600w`} sizes="(min-width: 640px) 640px, 100vw" alt="" decoding="async" fetchpriority="high" />}
-        {home.pattern && <div class="lp-diamonds" aria-hidden="true"></div>}
+        {deco.pattern !== 'none' && <div class="pat" aria-hidden="true"></div>}
         <div class="lp-top">
           <VenueBrand place="hero" id="venue-title" name={v.name} theme={v.theme} />
           {ht(home.kicker) && home.look === 'light' && <p class="lp-kicker"><span data-k="h:kicker">{ht(home.kicker)}</span></p>}
@@ -295,16 +281,6 @@ Astro.response.headers.set('Content-Language', lang);
   ))}
   <section class="view home" data-view={home ? 'menu' : 'home'} hidden={!!home} aria-labelledby={home ? 'menu-title' : 'venue-title'}>
     <VenueBrand place="hero" id={home ? 'menu-title' : 'venue-title'} name={v.name} theme={v.theme} />
-    {featured && (
-      <button type="button" class="feature" data-item={featured.item.id} aria-haspopup="dialog">
-        <img class="feature-img" src={`/media/p/${featured.item.photo}-800.webp`} alt="" width="400" height="300" decoding="async" fetchpriority="high" />
-        <span class="feature-text">
-          <span class="feature-where" data-k={`c:${featured.cat.id}`}>{featured.cat.name[lang] ?? ''}</span>
-          <span class="feature-name" data-k={`i:${featured.item.id}`}>{featured.item.name[lang] ?? ''}</span>
-        </span>
-        <span class="feature-price">{formatPrice(Math.min(...featured.item.prices.map((p) => p.minor)), v.currency)}</span>
-      </button>
-    )}
     <form class="search" role="search" id="search-form">
       <label class="sr-only" for="q" data-k="u:search">{uiT('search', lang)}</label>
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>

@@ -14,6 +14,8 @@ export type TileTo =
   | { kind: 'page'; body: HomeText }
   | { kind: 'url'; href: string };
 export interface HomeTile { id: string; title: HomeText; photo: string | null; to: TileTo }
+export const PATTERNS = ['none', 'dots', 'rings', 'stripes', 'waves', 'grid', 'lozenge', 'own'] as const;
+export type PatternKind = (typeof PATTERNS)[number];
 export type HeadFont = 'auto' | 'display' | 'serif' | 'sans';
 export type TextFont = 'sans' | 'serif';
 export interface HomeConfig {
@@ -25,8 +27,9 @@ export interface HomeConfig {
   /** headings (headline, tile titles, page titles): auto = the look's own (serif light, condensed dark) */
   headFont: HeadFont;
   textFont: TextFont;
-  /** Bavarian-style lozenge pattern in a corner of the hero */
-  pattern: boolean;
+  /** a decoration in a corner of the hero and at the top of the menu pages; 'own' tiles the owner's picture (patternPhoto) */
+  pattern: PatternKind;
+  patternPhoto: string | null;
   hero: string | null;
   kicker: HomeText;
   headline: HomeText;
@@ -80,7 +83,9 @@ export function parseHome(json: string | null | undefined): HomeConfig {
     lines: hex(h.lines),
     headFont: h.headFont === 'display' || h.headFont === 'serif' || h.headFont === 'sans' ? h.headFont : 'auto',
     textFont: h.textFont === 'serif' ? 'serif' : 'sans',
-    pattern: h.pattern !== false,
+    // older settings were on/off for the lozenges
+    pattern: h.pattern === true ? 'lozenge' : h.pattern === false ? 'none' : (PATTERNS as readonly unknown[]).includes(h.pattern) && !(h.pattern === 'own' && !photo(h.patternPhoto)) ? h.pattern as PatternKind : (h.pattern === undefined ? 'dots' : 'none'),
+    patternPhoto: photo(h.patternPhoto),
     hero: photo(h.hero),
     kicker: cleanText(h.kicker, 60),
     headline: cleanText(h.headline, 80),
@@ -107,7 +112,7 @@ export function perLang(t: HomeText, langs: readonly GuestLang[], main: GuestLan
 /** A first front page for a venue that has none: one tile per section, then the address. */
 export function starterHome(sections: { id: string; name: HomeText }[]): HomeConfig {
   return {
-    on: false, look: 'light', accent: null, lines: null, headFont: 'auto', textFont: 'sans', pattern: true, hero: null, kicker: {}, headline: {}, tagline: {},
+    on: false, look: 'light', accent: null, lines: null, headFont: 'auto', textFont: 'sans', pattern: 'dots', patternPhoto: null, hero: null, kicker: {}, headline: {}, tagline: {},
     tiles: sections.slice(0, 4).map((s, n) => ({ id: `t${n + 1}`, title: { ...s.name }, photo: null, to: { kind: 'cat', id: s.id } as TileTo })),
     location: { on: true, title: { ka: 'მისამართი', en: 'Location', ru: 'Как нас найти' }, sub: {}, photo: null },
   };

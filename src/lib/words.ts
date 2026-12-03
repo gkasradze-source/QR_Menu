@@ -158,7 +158,7 @@ export function tagName(W: Words, id: string, lang: GuestLang): string {
   return tagText(id, lang);
 }
 
-/** Info texts that can differ by language: the owner's text in that language, else the main text. */
+/** Info texts that can differ by language (the plain field is the main language). */
 export const INFO_TEXTS = ['priceNote', 'hours', 'address'] as const;
 export type InfoText = (typeof INFO_TEXTS)[number];
 export type InfoTr = Partial<Record<InfoText, HomeText>>;
@@ -168,8 +168,9 @@ export function cleanInfoTr(raw: unknown): InfoTr {
   for (const k of INFO_TEXTS) { const t = cleanText(o[k], k === 'hours' ? 500 : 300); if (Object.keys(t).length) out[k] = t; }
   return out;
 }
+/** In the guest's language, else English (more guests read it than the main language), else the main text. */
 export function infoText(tr: InfoTr | undefined, k: InfoText, main: string, lang: GuestLang): string {
-  return tr?.[k]?.[lang] ?? main;
+  return tr?.[k]?.[lang] ?? tr?.[k]?.en ?? main;
 }
 
 export const isGuestLang = (l: string): l is GuestLang => (ALL_LANGS as readonly string[]).includes(l);

@@ -3,9 +3,15 @@ import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
 import { newId, shortCode } from '../../lib/ids';
+import { parseHome } from '../../lib/home';
 import { parseQrDesign, qrInk, qrSvgStyled, scannable, DEFAULT_CTA, NAME_COLORS, type QrDesign } from '../../lib/qr';
 
 const { db, venueId, userId } = ctx(Astro.locals);
+/** The design from the form's fields (a save), or from the address (the live preview while the owner edits). */
+const designFrom = (get: (k: string) => unknown): QrDesign => parseQrDesign(JSON.stringify({
+  color: get('color'), customColor: get('customColor'), nameColor: get('nameColor') === 'custom' ? get('nameCustom') : get('nameColor'), dots: get('dots'), logo: get('logo') === 'on', layout: get('layout'),
+  cta: { ka: get('cta_ka'), en: get('cta_en'), ru: get('cta_ru') },
+}));
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const act = String(f.get('act') ?? '');
@@ -18,10 +24,7 @@ if (Astro.request.method === 'POST') {
     stmts.push(audit(db, venueId, userId, 'tables.add', 'venue', venueId, { count: n }));
     await db.batch(stmts);
   } else if (act === 'design') {
-    const d: QrDesign = parseQrDesign(JSON.stringify({
-      color: f.get('color'), customColor: f.get('customColor'), nameColor: f.get('nameColor') === 'custom' ? f.get('nameCustom') : f.get('nameColor'), dots: f.get('dots'), logo: f.get('logo') === 'on', layout: f.get('layout'),
-      cta: { ka: f.get('cta_ka'), en: f.get('cta_en'), ru: f.get('cta_ru') },
-    }));
+    const d: QrDesign = designFrom((k) => f.get(k));
     await db.batch([db.prepare('UPDATE venues SET qr_json = ? WHERE id = ?').bind(JSON.stringify(d), venueId), audit(db, venueId, userId, 'qr.design', 'venue', venueId, d)]);
     return Astro.redirect('/admin/qr?designed=1#h-design', 303);
   } else if (act === 'rename') {
@@ -41,8 +44,13 @@ const base = Astro.locals.runtime.env.PUBLIC_BASE_URL || Astro.url.origin;
 const scans = (await db.prepare(`SELECT table_id, COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= date('now', '-30 days') GROUP BY table_id`).bind(venueId).all<{ table_id: string; n: number }>()).results;
 const scanBy = new Map(scans.map((s) => [s.table_id, s.n]));
 const print = Astro.url.searchParams.has('print');
-const design = parseQrDesign((await db.prepare('SELECT qr_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string }>())?.qr_json);
-const ink = qrInk(design, venue.theme.accent);
+// ?print&preview: one code in the design as the form stands now, for the live preview next to the form
+const preview = print && Astro.url.searchParams.has('preview');
+const design = preview ? designFrom((k) => Astro.url.searchParams.get(k)) : parseQrDesign((await db.prepare('SELECT qr_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string }>())?.qr_json);
+if (preview) tables = tables.slice(0, 1);
+// "your accent colour": the one chosen under Look, else the older version accent
+const lookAccent = parseHome((await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>())?.home_json).accent ?? venue.theme.accent;
+const ink = qrInk(design, lookAccent);
 const nameInk = design.nameColor || ink;
 const nameIsPreset = !design.nameColor || NAME_COLORS.some((c) => c.hex === design.nameColor);
 const logoHref = design.logo && venue.theme.logoKey ? `/media/${venue.theme.logoKey}` : null;
@@ -73,10 +81,11 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     .sticker svg{width:46mm;height:46mm}.sticker .cta{margin:1mm 0 0;font-size:7.5pt}.sticker .cta b{font-size:9pt}.sticker .t{font-size:10pt;padding-top:1mm;margin-top:auto}
     @media screen{body{background:#ddd}.card,.tent,.sheet{background:#fff;margin:10px auto;box-shadow:0 1px 4px rgba(0,0,0,.2)}.tent .card{margin:0;box-shadow:none}.bar{text-align:center;padding:10px;font:14px system-ui}.bar a,.bar button{margin:0 6px}}
     @media print{.bar{display:none}}
+    ${preview ? '@media screen{body{background:#e9ecef}.card,.tent,.sheet{margin:0 auto}}' : ''}
   `} />
   </head>
   <body>
-    <div class="bar"><button type="button" onclick="print()">Print</button>
+    <div class="bar" hidden={preview}><button type="button" onclick="print()">Print</button>
       Layout: <a href="/admin/qr?print&layout=card">A6 card</a> <a href="/admin/qr?print&layout=tent">Table tent (A5, fold in half)</a> <a href="/admin/qr?print&layout=sticker">Stickers (A4, 9 per page)</a> · <a href="/admin/qr">Back</a></div>
     {layout === 'sticker' ? (
       <div class="sheet">
@@ -137,8 +146,12 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     <form method="post" class="card" style="margin-top:12px" aria-labelledby="h-design">
       <h2 id="h-design">Design</h2>
       <input type="hidden" name="act" value="design" />
+      <div class="qr-live" id="qr-live-box">
+        <iframe id="qr-live" title="Print preview" src="/admin/qr?print&preview" loading="lazy" tabindex="-1"></iframe>
+        <p class="small muted">Print preview. It changes as you edit; Save design keeps it.</p>
+      </div>
       <fieldset class="opts"><legend>Code colour</legend>
-        <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== venue.theme.accent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
+        <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== lookAccent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
         <label class="check"><input type="radio" name="color" value="black" checked={design.color === 'black'} /> Black</label>
         <label class="check"><input type="radio" name="color" value="custom" checked={design.color === 'custom'} /> Another colour <input type="color" name="customColor" value={design.customColor} aria-label="Code colour" style="width:48px;height:32px;padding:2px;margin-inline-start:6px" />
           {design.color === 'custom' && scannable(design.customColor) !== design.customColor && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
@@ -169,7 +182,7 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
       <label for="cta_en">English</label><input id="cta_en" name="cta_en" value={design.cta.en} placeholder={DEFAULT_CTA.en} maxlength="60" lang="en" />
       <label for="cta_ru">Russian</label><input id="cta_ru" name="cta_ru" value={design.cta.ru} placeholder={DEFAULT_CTA.ru} maxlength="60" lang="ru" />
       <p class="hint">Test a printed code with two phones before printing a whole batch.</p>
-      <p><button class="btn" type="submit">Save design</button> <a class="btn secondary" href="/admin/qr?print">Preview print</a></p>
+      <p><button class="btn" type="submit">Save design</button> <a class="btn secondary" href="/admin/qr?print">See all codes</a></p>
     </form>
     <script is:inline>
       // live preview of the name colour
@@ -182,6 +195,19 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
         }
         box.addEventListener('input', function (e) { if (e.target.name === 'nameCustom') box.querySelector('input[name=nameColor][value=custom]').checked = true; paint(); });
         box.addEventListener('change', paint);
+      })();
+      // the print preview follows the form as it is edited, before it is saved
+      (function () {
+        var form = document.getElementById('h-design').closest('form'), frame = document.getElementById('qr-live'), box = document.getElementById('qr-live-box');
+        var W = 820, H = 600, timer = 0;
+        function fit() { var k = Math.min(1, box.clientWidth / W); frame.style.transform = 'scale(' + k + ')'; box.style.height = (H * k + 28) + 'px'; }
+        function show() {
+          var q = new URLSearchParams(new FormData(form)); q.delete('act');
+          frame.src = '/admin/qr?print&preview&' + q.toString();
+        }
+        form.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(show, 250); });
+        form.addEventListener('change', function () { clearTimeout(timer); timer = setTimeout(show, 50); });
+        window.addEventListener('resize', fit); fit();
       })();
       // PNG: draw the code's SVG on a canvas at print resolution and download it
       document.addEventListener('click', async function (e) {
@@ -198,7 +224,7 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     <form method="post" class="card" style="margin-top:12px">
       <h2>Add table codes</h2>
       <input type="hidden" name="act" value="add" />
-      <div class="row"><div class="grow"><label for="prefix">Name</label><input id="prefix" name="prefix" value={Astro.locals.adminLang === 'ru' ? 'Стол' : 'Table'} /></div><div style="width:110px"><label for="count">How many</label><input id="count" name="count" type="number" min="1" max="50" value="5" /></div></div>
+      <div class="row"><div class="grow"><label for="prefix">Name</label><input id="prefix" name="prefix" value={Astro.locals.adminLang === 'ru' ? 'Стол' : Astro.locals.adminLang === 'ka' ? 'მაგიდა' : 'Table'} /></div><div style="width:110px"><label for="count">How many</label><input id="count" name="count" type="number" min="1" max="50" value="5" /></div></div>
       <p><button class="btn" type="submit">Add</button></p>
     </form>
   </Admin>

@@ -1,15 +1,13 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
-import { audit, getVenue, loadAdminMenu } from '../../lib/db/admin';
-import { THEMES } from '../../lib/themes';
-import { contrast, readableOn } from '../../lib/color';
-import type { ThemeStyle } from '../../lib/db/menu';
+import { audit, getVenue } from '../../lib/db/admin';
 import imageJs from '../../scripts/admin-image.js?raw';
-import { parseHome } from '../../lib/home';
+import { PATTERNS, parseHome, type PatternKind } from '../../lib/home';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const venue = await getVenue(db, venueId);
+const homeRow = await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>();
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   if (f.get('form') === 'brand') {
@@ -26,57 +24,50 @@ if (Astro.request.method === 'POST') {
     }
     return Astro.redirect('/admin/look?error=name', 303);
   }
-  if (f.get('form') === 'featured') {
-    const pick = String(f.get('featured') ?? '');
-    const theme = { ...venue.theme };
-    if (pick === 'none' || /^[\w-]{1,64}$/.test(pick)) theme.featured = pick; else delete theme.featured;
-    if (pick === 'auto') delete theme.featured;
-    await db.batch([db.prepare('UPDATE venues SET theme_json = ? WHERE id = ?').bind(JSON.stringify(theme), venueId), audit(db, venueId, userId, 'venue.featured', 'venue', venueId, { featured: theme.featured ?? 'auto' })]);
-    await published(Astro.locals, Astro.url.origin);
-    return Astro.redirect('/admin/look?saved=featured#featured-h', 303);
-  }
-  const style = String(f.get('style')) as ThemeStyle;
-  const accent = String(f.get('accent') ?? '');
-  const theme = {
-    ...venue.theme,
-    style: style in THEMES ? style : venue.theme.style,
-    accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : venue.theme.accent,
-    photos: f.get('photos') === 'on',
-  };
-  if (f.get('resetAccent') === '1') theme.accent = THEMES[theme.style].defaultAccent;
-  await db.batch([db.prepare('UPDATE venues SET theme_json = ? WHERE id = ?').bind(JSON.stringify(theme), venueId), audit(db, venueId, userId, 'venue.look', 'venue', venueId, theme)]);
+  // the look: light or dark, colours, fonts and pattern for every guest page (stored with the front page settings)
+  const get = (k: string) => String(f.get(k) ?? '');
+  const prev = parseHome(homeRow?.home_json);
+  const look = get('look') === 'dark' ? 'dark' : 'light';
+  const pattern = get('pattern');
+  const next = parseHome(JSON.stringify({
+    ...prev, look,
+    accent: f.get('accentOwn') === 'on' ? get('accent') : null, lines: f.get('linesOwn') === 'on' ? get('lines') : null,
+    headFont: get('headFont'), textFont: get('textFont'),
+    pattern, patternPhoto: /^[a-f0-9]{16,64}$/.test(get('patternPhoto')) ? get('patternPhoto') : null,
+  }));
+  // the dish lists' layout follows the look; the older versions are no longer offered
+  const theme = { ...venue.theme, style: look === 'dark' ? 'night' : 'typeset', photos: f.get('photos') === 'on' } as typeof venue.theme;
+  delete theme.featured;
+  await db.batch([
+    db.prepare('UPDATE venues SET theme_json = ?, home_json = ? WHERE id = ?').bind(JSON.stringify(theme), JSON.stringify(next), venueId),
+    audit(db, venueId, userId, 'venue.look', 'venue', venueId, { look, pattern: next.pattern, accent: next.accent, lines: next.lines, headFont: next.headFont, textFont: next.textFont, photos: theme.photos }),
+  ]);
   await published(Astro.locals, Astro.url.origin);
   return Astro.redirect('/admin/look?saved=1', 303);
 }
 const t = venue.theme;
-const adjusted = readableOn(t.accent, THEMES[t.style].bg, 4.5);
 const saved = Astro.url.searchParams.get('saved');
-// dishes that can open the Black plate menu: they need a photo
-const menu = await loadAdminMenu(db, venueId);
-const catPath = (id: string): string => { const c = menu.categories.get(id); return c ? (c.parentId ? `${catPath(c.parentId)} › ` : '') + c.name : ''; };
-const withPhoto = menu.items.filter((i) => i.photoKey && i.visible);
-const groups = new Map<string, typeof withPhoto>();
-for (const i of withPhoto) { const k = catPath(i.categoryId); groups.set(k, [...(groups.get(k) ?? []), i]); }
-const pickedGone = !!t.featured && t.featured !== 'none' && !withPhoto.some((i) => i.id === t.featured);
-// the dish guests see at the top of Black plate now: the owner's pick, else the automatic one (as the guest page picks it)
-const shownItem = (i: (typeof menu.items)[number]) => i.visible && !!i.photoKey && !i.soldOut;
-const all = (c: (typeof menu.roots)[number]): (typeof menu.items) => [...c.items.filter((i) => i.visible), ...c.children.filter((x) => x.visible).flatMap(all)];
-const top = (i: (typeof menu.items)[number]) => Math.max(...i.prices.filter((p) => p.visible).map((p) => p.overrideMinor ?? p.minor), 0);
-const firstSection = menu.roots.filter((c) => c.visible).find((c) => all(c).length > 0);
-const autoPick = firstSection ? all(firstSection).filter(shownItem).reduce<(typeof menu.items)[number] | null>((b, i) => (!b || top(i) > top(b) ? i : b), null) : null;
-const ownPick = t.featured && t.featured !== 'none' ? menu.items.find((i) => i.id === t.featured && shownItem(i)) ?? null : null;
-const featuredNow = t.featured === 'none' || !t.photos ? null : ownPick ?? autoPick;
-const home = parseHome((await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>())?.home_json);
+const home = parseHome(homeRow?.home_json);
+// each look's own colours, shown in the pickers until the owner picks theirs
+const LOOK_ACC = { light: '#c8102e', dark: '#dcae52' }, LOOK_LINES = { light: '#b8915a', dark: '#dcae52' };
+const LOOKS = [
+  { id: 'light', name: 'Light', idea: 'Cream and navy, serif headings, a numbered list of sections.', bg: '#f7f1e6', fg: '#14234a' },
+  { id: 'dark', name: 'Dark', idea: 'Black and gold, tall headings, photo tiles for the sections.', bg: '#0b0906', fg: '#f6efe2' },
+] as const;
+const PAT_NAMES: Record<PatternKind, string> = { none: 'None', dots: 'Dots', rings: 'Rings', stripes: 'Stripes', waves: 'Waves', grid: 'Grid', lozenge: 'Diamonds', own: 'Your own' };
 const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
 ---
 <Admin title="Look" nav="look">
   <a slot="top" class="btn small secondary" href={`/${venue.slug}`} target="_blank" rel="noopener">View menu</a>
-  {saved && <p class="notice ok" role="status">{saved === 'brand' ? 'Saved. Guests see the new name now.' : saved === 'featured' ? 'Saved. Guests see this dish at the top of the menu now.' : 'Saved. Guests see the new look now.'}</p>}
+  {saved && <p class="notice ok" role="status">{saved === 'brand' ? 'Saved. Guests see the new name now.' : 'Saved. Guests see the new look now.'}</p>}
   {Astro.url.searchParams.get('error') === 'name' && <p class="notice bad" role="alert">The restaurant needs a name.</p>}
-  <a class="card front-link" href="/admin/front" style="display:block;text-decoration:none;color:inherit">
-    <h2 style="margin-top:0">Front page <span class="small muted">· {home.on ? (home.look === 'dark' ? 'on, dark' : 'on, light') : 'off'}</span></h2>
-    <p class="small muted" style="margin:0">A welcome screen with a big photo and large tiles in front of the menu (beer menu, dishes, live sports, promotions, address). Light or dark. Edit it ›</p>
-  </a>
+  <nav class="card" aria-label="Pages of the guest menu">
+    <ul class="diff-list links">
+      <li><a href="/admin/front">Front page <span>{home.on ? 'On' : 'Off'} · big photo, headline and tiles in front of the menu</span></a></li>
+      <li><a href="/admin/words">Guest words<span>Your own wording for the menu's buttons and short texts</span></a></li>
+      <li><a href="/admin/tags">Dish tags<span>Rename tags or add your own</span></a></li>
+    </ul>
+  </nav>
   <section class="card" aria-labelledby="brand-h">
     <h2 id="brand-h">Name and logo</h2>
     <p class="small muted">Guests see these at the top of the menu, in every version.</p>
@@ -86,7 +77,7 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       <input id="name" name="name" value={venue.name} required maxlength="80" />
       <label for="appName">Name under the phone icon</label>
       <input id="appName" name="appName" value={t.appName ?? ''} maxlength="30" placeholder={venue.name.slice(0, 12)} data-nt />
-      <p class="small muted" style="margin-top:4px">When a guest adds the menu to the phone's home screen. Short names fit best (about 12 letters). The icon is your logo, and its background follows the front page colour when the front page is on.</p>
+      <p class="small muted" style="margin-top:4px">When a guest adds the menu to the phone's home screen. Short names fit best (about 12 letters). The icon is your logo, on the background of your light or dark look.</p>
       <label>Logo</label>
       <div class="photo-box">
         <img id="logo" class="logo-thumb" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="Current logo" hidden={!t.logoKey} />
@@ -105,8 +96,8 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       </div>
       <p class="small muted" style="margin:12px 0 6px">How guests see it</p>
       <div class="brand-preview" id="brand-preview" style={`--logo-ratio:${ratio.toFixed(3)}`} data-has-logo={t.logoKey ? '1' : '0'}>
-        {Object.values(THEMES).map((th) => (
-          <div class="bp" data-theme={th.id} style={`background:${th.bg};color:${th.id === 'night' || th.id === 'plate' ? '#f3efe6' : '#111'}`}>
+        {LOOKS.map((th) => (
+          <div class="bp" data-theme={th.id} style={`background:${th.bg};color:${th.fg}`}>
             <img class="bp-logo" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="" hidden={!t.logoKey} />
             <span class="bp-name">{venue.name}</span>
             <span class="bp-label">{th.name}</span>
@@ -116,42 +107,65 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       <p><button class="btn block" type="submit">Save name and logo</button></p>
     </form>
   </section>
-  <form method="post" class="card">
-    <h2>Version</h2>
-    {(Object.values(THEMES)).map((th) => (
-      <label class="theme-opt">
-        <input type="radio" name="style" value={th.id} checked={t.style === th.id} />
-        <span><b>{th.name}</b><br /><span class="small muted">{th.idea}</span><br /><a class="small" href={`/${venue.slug}?theme=${th.id}`} target="_blank" rel="noopener">Preview</a></span>
-      </label>
-    ))}
-    <label for="accent">Accent colour</label>
-    <div class="row"><input id="accent" name="accent" type="color" value={t.accent} style="width:64px;height:44px;padding:2px" /><code>{t.accent}</code>
-      <button class="btn small secondary" name="resetAccent" value="1">Use the version’s default</button></div>
-    {adjusted !== t.accent && <p class="small muted">On this version's background the accent is darkened to {adjusted} for text, so it stays readable (contrast {contrast(adjusted, THEMES[t.style].bg).toFixed(1)}:1).</p>}
-    <label class="check"><input type="checkbox" name="photos" checked={t.photos} /> Show dish photos to guests</label>
-    <p><button class="btn block" type="submit">Save</button></p>
-  </form>
-  <form method="post" class="card" aria-labelledby="featured-h">
-    <h2 id="featured-h">Dish at the top of the menu</h2>
-    <p class="small muted">The Black plate version opens with one big dish photo under the name. Choose which dish it shows. Only dishes with a photo can be chosen.{t.style !== 'plate' && <> Your menu uses another version now, so guests don't see this until you switch to Black plate.</>}</p>
-    <input type="hidden" name="form" value="featured" />
-    <label for="featured">Dish</label>
-    <select id="featured" name="featured">
-      <option value="auto" selected={!t.featured || pickedGone}>Automatic: the priciest dish with a photo in the first section</option>
-      <option value="none" selected={t.featured === 'none'}>No dish, start with the sections</option>
-      {[...groups].map(([path, items]) => (
-        <optgroup label={path}>{items.map((i) => <option value={i.id} selected={t.featured === i.id}>{i.name}</option>)}</optgroup>
+  <form method="post" class="card" id="look-form" aria-labelledby="look-h">
+    <h2 id="look-h">Light or dark</h2>
+    <p class="small muted" style="margin-top:0">The whole menu, front page and dish lists, takes these colours, fonts and pattern.</p>
+    <div class="look-pick">
+      {LOOKS.map((l) => (
+        <label class="theme-opt">
+          <input type="radio" name="look" value={l.id} checked={home.look === l.id} />
+          <span><span class="look-swatch" style={`background:${l.bg};color:${l.fg}`} aria-hidden="true"><b>Aa</b><i style={`background:${home.accent ?? LOOK_ACC[l.id]}`}></i></span>
+            <b>{l.name}</b><br /><span class="small muted">{l.idea}</span><br /><a class="small" href={`/${venue.slug}?home=${l.id}`} target="_blank" rel="noopener">Preview</a></span>
+        </label>
       ))}
-    </select>
-    {pickedGone && <p class="small muted">The dish you chose earlier is hidden or lost its photo, so the automatic pick is shown.</p>}
-    {featuredNow && (
-      <div class="photo-box" style="margin-top:10px">
-        <img src={`/media/p/${featuredNow.photoKey}-400.webp`} alt="" class:list={{ 'auto-photo': !ownPick }} />
-        <p class="small muted grow">Guests now see <a href={`/admin/item/${featuredNow.id}`}>{featuredNow.name}</a>{!ownPick && ', picked automatically'}. To change its picture, open the dish and replace its photo.</p>
+    </div>
+    <label class="check"><input type="checkbox" name="photos" checked={t.photos} /> Show dish photos to guests</label>
+
+    <h3 class="sub-h">Pattern</h3>
+    <p class="small muted" style="margin-top:0">A light decoration in a corner of the front page photo and at the top of the menu pages, in your line colour.</p>
+    <div class="pat-pick">
+      {PATTERNS.map((k) => (
+        <label class="pat-opt" hidden={k === 'own' && !home.patternPhoto}>
+          <input type="radio" name="pattern" value={k} checked={home.pattern === k} />
+          <span class="pat-sw" data-pat={k} style={k === 'own' && home.patternPhoto ? `--pat-img:url(/media/p/${home.patternPhoto}-800.webp)` : undefined} aria-hidden="true"></span>
+          <span>{PAT_NAMES[k]}</span>
+        </label>
+      ))}
+    </div>
+    <div class="photo-box" data-photo="pattern" style="margin-top:8px">
+      <div class="grow">
+        <label class="btn secondary" style="margin:0"><span data-add>{home.patternPhoto ? 'Replace your pattern' : 'Upload your own pattern'}</span><input type="file" accept="image/*" class="sr-only" /></label>
+        <p class="small muted" role="status" data-status>A small picture that repeats: your logo mark, an ornament, a texture.</p>
       </div>
-    )}
-    <p class="small muted">If the chosen dish sells out, guests see the automatic pick until it is back.</p>
-    <p><button class="btn block" type="submit">Save dish</button> <a class="small" href={`/${venue.slug}?theme=plate`} target="_blank" rel="noopener">Preview</a></p>
+      <input type="hidden" name="patternPhoto" value={home.patternPhoto ?? ''} />
+    </div>
+
+    <h3 class="sub-h">Colours and fonts</h3>
+    <p class="small muted" style="margin-top:0">Leave the colours off to keep the look's own.</p>
+    <div class="color-row">
+      <label class="check"><input type="checkbox" name="accentOwn" checked={!!home.accent} /> My own accent colour</label>
+      <input type="color" name="accent" value={home.accent ?? LOOK_ACC[home.look]} aria-label="Accent colour" />
+    </div>
+    <p class="small muted" style="margin-top:2px">Prices, buttons, the line under the headline, the map pin.</p>
+    <div class="color-row">
+      <label class="check"><input type="checkbox" name="linesOwn" checked={!!home.lines} /> My own line colour</label>
+      <input type="color" name="lines" value={home.lines ?? LOOK_LINES[home.look]} aria-label="Line colour" />
+    </div>
+    <p class="small muted" style="margin-top:2px">Tile edges, arrows, the pattern, the tagline.</p>
+    <label for="headFont">Headings</label>
+    <select id="headFont" name="headFont">
+      <option value="auto" selected={home.headFont === 'auto'}>The look's own (serif in light, tall and narrow in dark)</option>
+      <option value="display" selected={home.headFont === 'display'}>Tall and narrow</option>
+      <option value="serif" selected={home.headFont === 'serif'}>Serif</option>
+      <option value="sans" selected={home.headFont === 'sans'}>Plain</option>
+    </select>
+    <label for="textFont">Other text</label>
+    <select id="textFont" name="textFont">
+      <option value="sans" selected={home.textFont === 'sans'}>Plain</option>
+      <option value="serif" selected={home.textFont === 'serif'}>Serif</option>
+    </select>
+    <p class="hint">Georgian has no tall and narrow letters: Georgian headings use the plain font with it.</p>
+    <div class="sticky-actions"><button class="btn block" type="submit">Save look</button></div>
   </form>
   <script is:inline set:html={imageJs}></script>
   <script is:inline>
@@ -208,6 +222,32 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       });
       [nameIn, hasName, plate].forEach(function (el) { el.addEventListener('input', paint); el.addEventListener('change', paint); });
       paint();
+    })();
+  </script>
+  <script is:inline>
+    (function () {
+      var box = document.querySelector('[data-photo=pattern]'); if (!box) return;
+      var input = box.querySelector('input[type=file]'), hidden = box.querySelector('input[type=hidden]'), status = box.querySelector('[data-status]'), add = box.querySelector('[data-add]');
+      var own = document.querySelector('.pat-opt input[value=own]');
+      input.addEventListener('change', async function () {
+        var file = input.files && input.files[0]; if (!file) return;
+        status.textContent = 'Uploading…';
+        try {
+          var bmp = await window.qmImage.toBitmap(file);
+          if (!bmp.width) throw new Error('This image could not be read');
+          var fd = new FormData();
+          fd.append('f800', await window.qmImage.encode(bmp, 800, false), 'p800');
+          fd.append('f1600', await window.qmImage.encode(bmp, 1600, false), 'p1600');
+          var r = await fetch('/api/admin/home-photo', { method: 'POST', body: fd });
+          var j = await r.json();
+          if (!r.ok) throw new Error(j.error || 'failed');
+          hidden.value = j.key; add.textContent = 'Replace your pattern';
+          var opt = own.closest('.pat-opt'); opt.hidden = false; own.checked = true;
+          opt.querySelector('.pat-sw').style.setProperty('--pat-img', 'url(/media/p/' + j.key + '-800.webp)');
+          status.textContent = 'Pattern ready. Save the look to show it to guests.';
+        } catch (err) { status.textContent = 'Upload failed: ' + err.message; }
+        input.value = '';
+      });
     })();
   </script>
 </Admin>

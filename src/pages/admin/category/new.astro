@@ -24,7 +24,7 @@ if (Astro.request.method === 'POST') {
     else throw e;
   }
 }
-const menu = await loadAdminMenu(db, venueId);
+const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
 const LN = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
 const options: { id: string; label: string }[] = [];
 const list = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { options.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); list(c.children, depth + 1); });

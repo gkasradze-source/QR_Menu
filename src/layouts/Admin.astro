@@ -1,5 +1,6 @@
 ---
 import css from '../styles/admin.css?raw';
+import { ADMIN_LANGS } from '../lib/admin-i18n';
 interface Props { title: string; back?: string; nav?: 'menu' | 'import' | 'qr' | 'look' | 'more' }
 const { title, back, nav } = Astro.props;
 const items = [
@@ -16,8 +17,8 @@ const venue = nav !== undefined && Astro.locals.venueId
   : null;
 // the panel's language: the other one is offered in the top bar (codes, so the Russian pass leaves them as they are)
 const alang = Astro.locals.adminLang ?? 'en';
-const other = alang === 'ru' ? 'en' : 'ru';
-const langHref = `/admin/lang?to=${other}&next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`;
+const others = ADMIN_LANGS.filter((l) => l.id !== alang);
+const langHref = (to: string) => `/admin/lang?to=${to}&next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`;
 const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>';
 ---
 <!doctype html>
@@ -36,7 +37,7 @@ const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6
   {back && <a class="back" href={back} aria-label="Back">‹</a>}
   <h1>{title}</h1>
   <slot name="top" />
-  <a class="alang" href={langHref} hreflang={other} lang={other}>{other === 'ru' ? <>RU<span class="sr-only"> Русский</span></> : <>EN<span class="sr-only"> Admin in English</span></>}</a>
+  <span class="alangs">{others.map((l) => <a class="alang" href={langHref(l.id)} hreflang={l.id} lang={l.id} data-nt>{l.short}<span class="sr-only"> {l.name}</span></a>)}</span>
   {user && nav !== undefined && <a class="me" href="/admin/account" aria-label="Your account" title="Your account"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={personIcon}></svg></a>}
 </header>
 <main><slot /></main>

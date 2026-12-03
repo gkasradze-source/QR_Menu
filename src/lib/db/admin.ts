@@ -51,6 +51,8 @@ export interface AdminPrice {
 export interface AdminItem {
   id: string; categoryId: string; posId: string | null; source: 'pos' | 'admin'; position: number;
   name: string; posName: string; nameOverridden: boolean; description: string;
+  /** the name to show in lists: in the admin's language when the dish has it, else `name` (the main language) */
+  label: string;
   photoKey: string | null; visible: boolean; soldOut: boolean; availableOverride: number | null; isAvailable: boolean;
   prices: AdminPrice[]; tags: Tag[];
   /** the owner ticked "allergens checked": an empty list then means none of the 14 */
@@ -62,7 +64,8 @@ export interface AdminItem {
 export interface AdminCategory { id: string; parentId: string | null; name: string; photoKey: string | null; names: PerLang<string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
 export interface AdminMenu { venue: AdminVenue; roots: AdminCategory[]; items: AdminItem[]; categories: Map<string, AdminCategory> }
 
-export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu> {
+/** show: the admin's language; category names and dish labels read in it where the menu has them, else in the main language */
+export async function loadAdminMenu(db: Db, venueId: string, show?: string): Promise<AdminMenu> {
   const venue = await getVenue(db, venueId);
   const src = venue.defaultLang;
   const [cats, catTr, items, itemTr, prices, tags, allergens] = await Promise.all([
@@ -97,7 +100,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
   for (const c of cats.results) {
     const rows = catTrBy.get(c.id) ?? [];
     const names = Object.fromEntries(venue.langs.map((l) => [l, rows.find((r) => r.lang === l)?.name ?? ''])) as PerLang<string>;
-    categories.set(c.id, { id: c.id, parentId: c.parent_id, photoKey: c.photo_key, name: names[src] || rows[0]?.name || '—', names, position: c.position, visible: !!c.is_visible, source: c.source, children: [], items: [] });
+    categories.set(c.id, { id: c.id, parentId: c.parent_id, photoKey: c.photo_key, name: (show && names[show as GuestLang]) || names[src] || rows[0]?.name || '—', names, position: c.position, visible: !!c.is_visible, source: c.source, children: [], items: [] });
   }
   const all: AdminItem[] = [];
   for (const i of items.results) {
@@ -115,7 +118,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
     }
     const item: AdminItem = {
       id: i.id, categoryId: i.category_id, posId: i.pos_id, source: i.source, position: i.position,
-      name, posName: s?.name ?? '', nameOverridden: !!s?.name_override, description: desc,
+      name, label: (show && show !== src && translations[show as GuestLang]?.name) || name, posName: s?.name ?? '', nameOverridden: !!s?.name_override, description: desc,
       photoKey: i.photo_key, visible: !!i.is_visible, isAvailable: !!i.is_available, availableOverride: i.available_override,
       soldOut: !(i.available_override ?? i.is_available), prices: priceBy.get(i.id) ?? [], tags: tagBy.get(i.id) ?? [], tr, translations,
       allergensChecked: !!i.allergens_checked, allergens: ALLERGENS.filter((a) => allergenBy.get(i.id)?.includes(a)), kcal: i.kcal ?? null,
@@ -405,12 +408,15 @@ export async function restoreItem(db: Db, venueId: string, userId: string | null
 export interface RemovedItem { id: string; name: string; categoryId: string; source: 'pos' | 'admin'; removedAt: string }
 
 /** Dishes the owner removed, newest first. */
-export async function removedItems(db: Db, venueId: string, lang: Lang): Promise<RemovedItem[]> {
+/** show: the admin's language, used where the dish has a name in it */
+export async function removedItems(db: Db, venueId: string, lang: Lang, show: string = lang): Promise<RemovedItem[]> {
   const rows = await db.prepare(
-    `SELECT i.id, i.category_id, i.source, i.removed_at, COALESCE(t.name_override, t.name, '') AS name
+    `SELECT i.id, i.category_id, i.source, i.removed_at,
+            COALESCE(NULLIF(COALESCE(s.name_override, s.name), ''), t.name_override, t.name, '') AS name
        FROM items i LEFT JOIN item_translations t ON t.item_id = i.id AND t.lang = ?
+            LEFT JOIN item_translations s ON s.item_id = i.id AND s.lang = ?
       WHERE i.venue_id = ? AND i.removed_at IS NOT NULL ORDER BY i.removed_at DESC LIMIT 500`,
-  ).bind(lang, venueId).all<{ id: string; category_id: string; source: 'pos' | 'admin'; removed_at: string; name: string }>();
+  ).bind(lang, show, venueId).all<{ id: string; category_id: string; source: 'pos' | 'admin'; removed_at: string; name: string }>();
   return rows.results.map((r) => ({ id: r.id, name: r.name, categoryId: r.category_id, source: r.source, removedAt: r.removed_at }));
 }
 
