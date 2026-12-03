@@ -25,5 +25,6 @@ declare namespace App {
     user?: { id: string; email: string; name: string };
     venueId?: string;
     role?: 'owner' | 'editor';
+    adminLang?: 'en' | 'ru';
   }
 }

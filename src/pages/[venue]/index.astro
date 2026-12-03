@@ -63,22 +63,31 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
 // the owner's cover photo for the section, else its first dish photo
 const firstPhoto = (c: PublicCategory) => (photos ? c.photo ?? allItems(c).find((i) => i.photo)?.photo ?? null : null);
-// Black plate opens on one dish: the priciest one with a photo in the first section that has dishes.
+// Black plate opens on one dish: the one the owner picked under Look, else the priciest one with a photo in the
+// first section that has dishes. "none" shows no dish; a picked dish that is hidden, sold out or has no photo falls back.
 const featured = (() => {
-  if (style !== 'plate' || !photos) return null;
+  if (style !== 'plate' || !photos || v.theme.featured === 'none') return null;
+  type Hit = { item: PublicItem; cat: PublicCategory };
+  const shown = (i: PublicItem) => !!i.photo && !i.soldOut;
+  if (v.theme.featured) {
+    let hit: Hit | null = null;
+    const find = (c: PublicCategory) => { for (const i of c.items) if (i.id === v.theme.featured && shown(i)) hit = { item: i, cat: c }; c.children.forEach(find); };
+    sections.forEach(find);
+    if (hit) return hit as Hit;
+  }
   const first = sections.find((s) => s.count > 0);
   if (!first) return null;
-  let best: { item: PublicItem; cat: PublicCategory } | null = null;
+  let best: Hit | null = null;
   const visit = (c: PublicCategory) => {
     for (const i of c.items) {
-      if (!i.photo || i.soldOut) continue;
+      if (!shown(i)) continue;
       const top = Math.max(...i.prices.map((p) => p.minor));
       if (!best || top > Math.max(...best.item.prices.map((p) => p.minor))) best = { item: i, cat: c };
     }
     c.children.forEach(visit);
   };
   visit(first);
-  return best as { item: PublicItem; cat: PublicCategory } | null;
+  return best as Hit | null;
 })();
 const info = v.info;
 const hasInfo = !!(info.hours || info.address || info.phone || info.wifi || info.mapUrl);

@@ -80,3 +80,28 @@ describe('warning rules', () => {
     expect(s.issues.some((i) => i.code === 'missing_pos_ids')).toBe(false);
   });
 });
+
+describe('real-world export quirks', () => {
+  it('prefers the sale price over a cost column, skips title rows and totals', async () => {
+    const { guessColumns, normalizeRows, trimToHeader } = await import('../../src/lib/import/normalize');
+    expect(guessColumns(['Code', 'Name', 'Cost', 'Price']).price).toBe('Price');
+    expect(guessColumns(['Name', 'Cost']).price).toBe('Cost');
+    const t = [['Menu report'], [''], ['Code', 'Name', 'Category', 'Price'], ['1', 'Khinkali', 'Food', '1.90'], ['', 'Total:', '', '1.90']];
+    expect(trimToHeader(t)[0]).toEqual(['Code', 'Name', 'Category', 'Price']);
+    const s = normalizeRows(t, { posId: 'Code', name: 'Name', category: 'Category', price: 'Price' }, { lang: 'en' });
+    expect(s.items.map((i) => i.name)).toEqual(['Khinkali']);
+  });
+  it('reads variant rows under a product as its sizes', async () => {
+    const { normalizeRows } = await import('../../src/lib/import/normalize');
+    const s = normalizeRows([
+      ['Type', 'Name', 'Price', 'Category'],
+      ['GOODS', 'Saperavi', '', 'Wine'], ['MODIFICATION', 'Glass 150 ml', '12', ''], ['MODIFICATION', 'Bottle 750 ml', '55', ''],
+      ['GOODS', 'Borjomi', '4', 'Soft drinks'],
+    ], { name: 'Name', price: 'Price', category: 'Category' }, { lang: 'en' });
+    expect(s.issues.filter((i) => i.level === 'error')).toEqual([]);
+    expect(s.items.map((i) => [i.name, i.categoryPath, i.prices.map((p) => `${p.label}=${p.minor}`)])).toEqual([
+      ['Saperavi', ['Wine'], ['Glass 150 ml=1200', 'Bottle 750 ml=5500']],
+      ['Borjomi', ['Soft drinks'], ['=400']],
+    ]);
+  });
+});

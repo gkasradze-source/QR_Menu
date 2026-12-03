@@ -3,7 +3,7 @@ import { normName, sourceHash } from '../hash';
 import type { Blobs, Db, Stmt } from '../db/types';
 import type { MenuSnapshot } from './types';
 import { diffMenu, ARCHIVE_AFTER_MISSES, type MenuDiff } from './diff';
-import type { MenuState, StateItem } from './state';
+import { fitsPath, type MenuState, type StateItem } from './state';
 
 /* ---------- reading the live state ---------- */
 
@@ -146,9 +146,9 @@ export async function applySnapshot(
   let added = 0, changed = 0, archived = 0;
 
   for (const s of snapshot.items) {
-    const categoryId = resolveCategory(s.categoryPath);
     const liveId = diff.matches[s.key];
     if (!liveId) {
+      const categoryId = resolveCategory(s.categoryPath);
       const id = newId('i_');
       const position = (posInCat.get(categoryId) ?? 0) + 1;
       posInCat.set(categoryId, position);
@@ -164,6 +164,7 @@ export async function applySnapshot(
       continue;
     }
     const live = liveById.get(liveId)!;
+    const categoryId = fitsPath(stateCatPath(live.categoryId), s.categoryPath, normName) ? live.categoryId : resolveCategory(s.categoryPath);
     const wasChanged = diff.changed.some((c) => c.itemId === liveId);
     if (wasChanged) changed++;
     // POS-owned: name, prices, availability, category. Admin-owned fields are not touched.

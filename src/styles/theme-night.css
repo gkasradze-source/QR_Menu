@@ -19,7 +19,8 @@
 .item{border-bottom:0}
 .item-btn{padding:10px 0}
 .item-btn:active{background:none;opacity:.7}
-.thumb{width:64px;height:64px;border-radius:12px}
+:root{--thumb:64px}
+.thumb{border-radius:12px}
 .item-price,.vp{color:var(--accent-text)}
 .item-prices .vl{color:var(--muted)}
 .sheet{border-top:1px solid var(--line)}

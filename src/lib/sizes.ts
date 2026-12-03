@@ -37,10 +37,11 @@ export const SIZE_PRESETS: SizePresetGroup[] = [
   {
     id: 'wine', title: 'Wine',
     sets: [
-      { title: 'Glass + bottle', labels: ['glass 150 ml', 'bottle 750 ml'] },
+      { title: 'Glass + bottle', labels: ['glass', 'bottle'] },
+      { title: 'Glass + bottle, with volume', labels: ['glass 150 ml', 'bottle 750 ml'] },
       { title: 'Glass + jug + bottle', labels: ['glass 150 ml', 'jug 0.5 L', 'bottle 750 ml'] },
     ],
-    labels: ['glass 150 ml', 'glass 125 ml', 'jug 0.5 L', 'jug 1 L', 'carafe 0.5 L', 'bottle 750 ml', 'bottle 375 ml'],
+    labels: ['glass', 'bottle', 'glass 150 ml', 'glass 125 ml', 'jug 0.5 L', 'jug 1 L', 'carafe 0.5 L', 'bottle 750 ml', 'bottle 375 ml'],
   },
   {
     id: 'beer', title: 'Beer',

@@ -10,12 +10,23 @@ export function qrSvg(text: string, label: string): string {
 
 export type QrLayout = 'card' | 'tent' | 'sticker';
 export interface QrDesign {
-  color: 'accent' | 'black';
+  color: 'accent' | 'black' | 'custom';
+  /** the code colour when color is 'custom' */
+  customColor: string;
+  /** the colour of the venue name on print cards when there is no logo image; '' = same as the code */
+  nameColor: string;
   dots: 'square' | 'round';
   logo: boolean;
   layout: QrLayout;
   cta: { ka: string; en: string; ru: string };
 }
+/** Colours offered for the written name on the print cards (all readable on white). */
+export const NAME_COLORS: { hex: string; name: string }[] = [
+  { hex: '#111111', name: 'Black' }, { hex: '#7a1f2b', name: 'Wine red' }, { hex: '#b3261e', name: 'Red' },
+  { hex: '#0b3d91', name: 'Navy' }, { hex: '#1f5f4a', name: 'Forest green' }, { hex: '#8a6a1f', name: 'Gold' },
+  { hex: '#5b3a29', name: 'Brown' }, { hex: '#4b2e83', name: 'Purple' },
+];
+const HEX = /^#[0-9a-f]{6}$/i;
 export const DEFAULT_CTA = { ka: 'დაასკანერეთ მენიუსთვის', en: 'Scan for the menu', ru: 'Сканируйте, чтобы открыть меню' };
 
 export function parseQrDesign(json: string | null | undefined): QrDesign {
@@ -23,7 +34,9 @@ export function parseQrDesign(json: string | null | undefined): QrDesign {
   try { d = JSON.parse(json || '{}') as Partial<QrDesign>; } catch { /* default */ }
   const s = (v: unknown, max = 60) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   return {
-    color: d.color === 'black' ? 'black' : 'accent',
+    color: d.color === 'black' || d.color === 'custom' ? d.color : 'accent',
+    customColor: HEX.test(d.customColor ?? '') ? d.customColor!.toLowerCase() : '#111111',
+    nameColor: HEX.test(d.nameColor ?? '') ? d.nameColor!.toLowerCase() : '',
     dots: d.dots === 'round' ? 'round' : 'square',
     logo: d.logo !== false,
     layout: d.layout === 'tent' || d.layout === 'sticker' ? d.layout : 'card',
@@ -76,9 +89,13 @@ export function qrSvgStyled(text: string, opts: { color: string; dots: 'square' 
 /** The colour the code is drawn in: the venue accent only when it is dark enough to scan reliably. */
 export function qrInk(design: QrDesign, accent: string): string {
   if (design.color === 'black') return '#111111';
-  const hex = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '#111111';
+  return scannable(design.color === 'custom' ? design.customColor : accent);
+}
+
+/** The colour, when it has a contrast of at least 4.5:1 with white (so phones read it), else near-black. */
+export function scannable(color: string): string {
+  const hex = HEX.test(color) ? color : '#111111';
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   const lum = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  // contrast with white of at least 4.5:1, or fall back to near-black
   return (1.05 / (lum + 0.05)) >= 4.5 ? hex : '#111111';
 }

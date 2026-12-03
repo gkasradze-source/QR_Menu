@@ -29,7 +29,7 @@ export function guessColumns(header: string[]): ColumnMap {
     ['subcategory', /(sub ?category|sub ?group|подкатегория|подгруппа|ქვეკატეგორია|ქვეჯგუფი)/i],
     ['category', /(category|group|категория|группа|раздел|კატეგორია|ჯგუფი|section)/i],
     ['sizeLabel', /(size|portion|volume|variant|label|объ[её]м|размер|ზომა|მოცულობა)/i],
-    ['price', /(price|cost|цена|სტოიმ|ფასი|amount)/i],
+    ['price', /(price|цена|სტოიმ|ფასი|amount)/i],
     ['description', /(description|описание|აღწერა|details)/i],
     ['photoUrl', /(photo|image|picture|фото|სურათი|img)/i],
     ['name', /(name|item|dish|product|title|название|наименование|блюдо|დასახელება|სახელი|კერძი)/i],
@@ -40,11 +40,29 @@ export function guessColumns(header: string[]): ColumnMap {
     const h = header.find((x) => !used.has(x) && re.test(x.trim()));
     if (h) { map[field] = h; used.add(h); }
   }
+  // "Cost" is usually the purchase cost next to the sale price; only take it when there is no price column
+  if (!map.price) { const h = header.find((x) => !used.has(x) && /(cost|стоимость)/i.test(x.trim())); if (h) map.price = h; }
   return map;
 }
 
+/** Back-office reports put a title, a date or a blank line above the header. The header is the first of the top rows
+ *  in which a name and a price column can be recognised; rows above it are dropped. */
+export function trimToHeader(table: string[][]): string[][] {
+  for (let i = 0; i < Math.min(table.length, 15); i++) {
+    const g = guessColumns((table[i] ?? []).map((h) => h.trim()));
+    if (g.name && g.price) return i ? table.slice(i) : table;
+  }
+  return table;
+}
+
+const TYPE_HEADER = /^(type|row ?type|тип|ტიპი)$/i;
+const VARIANT_TYPE = /^(modification|modifier|variant|модификац|модификатор|მოდიფიკ|ვარიანტ)/i;
+
+/** A totals line at the bottom of a report ("Итого", "სულ:", "Total"), not a dish. */
+const TOTAL_ROW = /^(итого|всего|total|subtotal|grand total|სულ|ჯამი)(?=$|[\s:.])/iu;
+
 function splitPath(category: string, sub: string): string[] {
-  const parts = category.split(/\s*(?:>|»|\/)\s*/).map(clean).filter(Boolean);
+  const parts = category.split(/\s*(?:>|»|\\)\s*/).map(clean).filter(Boolean);
   if (sub) parts.push(sub);
   return parts;
 }
@@ -55,7 +73,7 @@ function splitPath(category: string, sub: string): string[] {
  */
 export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lang: string; adapter?: string }): MenuSnapshot {
   const issues: Issue[] = [];
-  const [header = [], ...body] = table;
+  const [header = [], ...body] = trimToHeader(table);
   const idx = (f: keyof ColumnMap) => {
     const h = columns[f];
     return h == null ? -1 : header.findIndex((x) => x.trim() === h.trim());
@@ -65,9 +83,22 @@ export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lan
     sizeLabel: idx('sizeLabel'), posId: idx('posId'), description: idx('description'), photoUrl: idx('photoUrl'),
   };
   const get = (r: string[], i: number) => (i >= 0 ? clean(r[i]) : '');
+  // Some POS (Clopos, iiko modifiers) list a product row, then one row per size whose name is the size. A "Type"
+  // column marks those rows; they become sizes of the product above them.
+  const typeIx = header.findIndex((h) => TYPE_HEADER.test(h.trim()));
+  const isVariant = (r: string[]) => typeIx >= 0 && VARIANT_TYPE.test(clean(r[typeIx]));
 
   const rows: Row[] = [];
+  let parent: Row | null = null;
+  let parentRow: Row | null = null;
   body.forEach((r, n) => {
+    if (isVariant(r) && parent) {
+      const v: Row = { ...parent, row: n + 2, label: get(r, ix.sizeLabel) || get(r, ix.name), priceRaw: ix.price >= 0 ? (r[ix.price] ?? '').trim() : '', posId: get(r, ix.posId) || '' };
+      // the product row itself only named the dish: it has no price of its own once it has sizes
+      if (parentRow && !parentRow.priceRaw) { rows.splice(rows.indexOf(parentRow), 1); parentRow = null; }
+      rows.push(v);
+      return;
+    }
     const row: Row = {
       row: n + 2,
       name: get(r, ix.name),
@@ -79,7 +110,9 @@ export function normalizeRows(table: string[][], columns: ColumnMap, opts: { lan
       photoUrl: get(r, ix.photoUrl),
     };
     if (!row.name && !row.priceRaw && !row.posId) return; // blank or a heading row
+    if (TOTAL_ROW.test(row.name) || (!row.name && TOTAL_ROW.test(r.join(' ').trim()))) return;
     rows.push(row);
+    parent = row; parentRow = row;
   });
 
   if (rows.length === 0) {
