@@ -35,3 +35,11 @@ describe('Georgian admin', () => {
     }
   });
 });
+
+describe('adminDate', () => {
+  it('writes Georgian dates by hand, in Georgia time', async () => {
+    const { adminDate } = await import('../../src/lib/i18n');
+    expect(adminDate(new Date('2026-12-03T22:06:00Z'), 'ka', true)).toBe('4 დეკ, 02:06');
+    expect(adminDate(new Date('2026-11-21T12:00:00Z'), 'ka', false, true)).toBe('21 ნოე');
+  });
+});

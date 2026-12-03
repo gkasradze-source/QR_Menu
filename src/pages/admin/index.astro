@@ -3,7 +3,7 @@ import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
 import { audit, categoryPath, filterItems, loadAdminMenu, menuHealth, moveRow, scanOverview, setupSteps, type AdminCategory } from '../../lib/db/admin';
 import { formatPrice } from '../../lib/money';
-import { formatDate } from '../../lib/i18n';
+import { adminDate, formatDate } from '../../lib/i18n';
 import { removeItem } from '../../lib/db/admin';
 import { machineTranslate, mtEnabled } from '../../lib/translate';
 import { ALL_LANGS, LANG_INFO, type GuestLang } from '../../lib/langs';
@@ -62,7 +62,7 @@ const STEP_TEXT = {
 } as const;
 const LANG_LABEL: Record<string, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
 const maxDay = scans ? Math.max(1, ...scans.days.map((d) => d.n)) : 1;
-const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(Astro.locals.adminLang === 'ru' ? 'ru-RU' : Astro.locals.adminLang === 'ka' ? 'ka-GE' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayName = (d: string) => adminDate(new Date(d + 'T12:00:00Z'), Astro.locals.adminLang ?? 'en', false, true);
 const trend = scans && scans.previousTotal > 0 ? Math.round(((scans.total - scans.previousTotal) / scans.previousTotal) * 100) : null;
 const filtered = filter ? filterItems(menu.items, filter) : null;
 const pct = (n: number) => (health.total ? Math.round((n / health.total) * 100) : 0);
