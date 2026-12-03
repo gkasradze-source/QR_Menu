@@ -25,6 +25,14 @@ export interface StateItem {
 export interface StateCategory { id: string; parentId: string | null; posId: string | null; name: string; position: number }
 export interface MenuState { venueId: string; lang: string; categories: StateCategory[]; items: StateItem[] }
 
+/** A dish stays in its category when the file places it there: the same leaf category, or a file path that stops
+ *  higher up the same branch (a POS with two levels, a menu the owner split into three). */
+export function fitsPath(live: string[], file: string[], norm: (s: string) => string): boolean {
+  if (!file.length) return true;
+  if (norm(live[live.length - 1] ?? '') === norm(file[file.length - 1] ?? '')) return true;
+  return file.length < live.length && file.every((p, i) => norm(p) === norm(live[i] ?? ''));
+}
+
 export function categoryPathOf(state: MenuState, categoryId: string): string[] {
   const byId = new Map(state.categories.map((c) => [c.id, c]));
   const path: string[] = [];

@@ -1,6 +1,6 @@
 import { normName } from '../hash';
 import type { MenuSnapshot, SnapshotItem } from './types';
-import { categoryPathOf, type MenuState, type StateItem } from './state';
+import { categoryPathOf, fitsPath, type MenuState, type StateItem } from './state';
 
 export const ARCHIVE_AFTER_MISSES = 2;
 
@@ -113,7 +113,7 @@ export function diffMenu(snapshot: MenuSnapshot, state: MenuState): MenuDiff {
     const prices = priceChanges(s, live);
     const renamed = live.name.trim() !== s.name.trim();
     const livePath = categoryPathOf(state, live.categoryId);
-    const moved = normName(livePath[livePath.length - 1] ?? '') !== normName(s.categoryPath[s.categoryPath.length - 1] ?? '');
+    const moved = !fitsPath(livePath, s.categoryPath, normName);
     if (prices.length || renamed || moved || live.isArchived) {
       diff.changed.push({
         itemId: live.id, key: s.key, name: s.name,

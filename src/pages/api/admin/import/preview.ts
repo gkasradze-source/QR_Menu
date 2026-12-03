@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { ctx, json } from '../../../../lib/http/admin';
 import { parseCsv } from '../../../../lib/csv';
-import { guessColumns, headerSignature } from '../../../../lib/import/normalize';
+import { guessColumns, headerSignature, trimToHeader } from '../../../../lib/import/normalize';
 import { fileAdapter } from '../../../../lib/import/adapters/file';
 import { loadState } from '../../../../lib/import/apply';
 import { validate } from '../../../../lib/import/validate';
@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const body = await request.json().catch(() => null) as { csv?: string; fileName?: string; columns?: ColumnMap; lang?: string; posName?: string } | null;
   if (!body?.csv || typeof body.csv !== 'string') return json({ error: 'no_file' }, 400);
   if (body.csv.length > MAX_CSV) return json({ error: 'file_too_large' }, 413);
-  const table = parseCsv(body.csv);
+  const table = trimToHeader(parseCsv(body.csv));
   const header = (table[0] ?? []).map((h) => h.trim());
   if (!header.filter(Boolean).length) return json({ error: 'empty_file' }, 400);
   const sig = headerSignature(header);
