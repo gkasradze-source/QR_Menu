@@ -82,8 +82,17 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 :root{--thumb:56px}
 .thumb{order:5;width:var(--thumb);height:var(--thumb);border-radius:8px;object-fit:cover;background:var(--surface);flex:none}
 html:not([data-theme=grid]) .items:has(.has-photo) .item:not(.has-photo) .item-btn{padding-inline-end:calc(var(--thumb) + 12px)}
+/* narrow phones: in a list with photos every row puts its prices under the name, so names keep their width */
+@media (max-width:440px){
+  html:not([data-theme=grid]) .items:has(.has-photo) .item-btn{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px;align-items:start;padding-inline-end:0}
+  html:not([data-theme=grid]) .items:has(.has-photo) .item-main{grid-column:1;grid-row:1}
+  html:not([data-theme=grid]) .items:has(.has-photo) :is(.item-price,.item-prices){grid-column:1;grid-row:2;justify-self:start;margin:0;text-align:start;max-width:none}
+  html:not([data-theme=grid]) .items:has(.has-photo) .item-prices{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
+  html:not([data-theme=grid]) .items:has(.has-photo) .thumb{grid-column:2;grid-row:1 / 3;--thumb:72px}
+  html:not([data-theme=grid]) .items:has(.has-photo) .photo-mark{display:none}
+}
 .item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.item-name{font-weight:var(--name-weight);font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.item-name{font-weight:var(--name-weight);font-size:17px;line-height:1.3;overflow-wrap:break-word}
 .item-desc{color:var(--muted);font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .item-flag{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 :lang(ka) .item-flag{text-transform:none;letter-spacing:0}
