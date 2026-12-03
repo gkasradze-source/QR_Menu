@@ -23,13 +23,16 @@ test.describe('admin', () => {
     await page.locator('#desc-ru').fill('Помидоры, огурцы, фета');
     await page.getByLabel('Vegetarian').check();
     await page.getByLabel(/Your price/).fill('18.50');
+    // the preview at the top follows the form before saving
+    await expect(page.locator('#gp-desc')).toHaveText('პომიდორი, კიტრი, ფეტა');
+    await expect(page.locator('#gp-prices')).toHaveText('18.50 ₾');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toContainText('Saved');
     await expect(page.getByLabel(/Your price/)).toHaveValue('18.50');
 
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Salads' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Salads' }).click();
     const row = page.locator('.view:not([hidden]) .item', { hasText: 'Greek Salad' });
     await expect(row.locator('.item-price')).toHaveText('18.50 ₾');
     await expect(row.locator('.item-desc')).toHaveText('Tomato, cucumber, feta');
@@ -42,6 +45,11 @@ test.describe('admin', () => {
     await page.locator('summary', { hasText: 'ხინკალი' }).click();
     await page.getByRole('link', { name: /ხინკალი ქალაქური/ }).click();
     await page.locator('#photo-file').setInputFiles('e2e/fixtures/khinkali.png');
+    // the owner frames the photo: zoom in a little, then use it
+    const dialog = page.locator('dialog.crop-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('input[type=range]').fill('1.5');
+    await dialog.getByRole('button', { name: 'Use photo' }).click();
     await expect(page.locator('#photo-status')).toHaveText('Photo saved.');
     const src = await page.locator('#photo').getAttribute('src');
     expect(src).toMatch(/^\/media\/p\/[a-f0-9]{24}-400\.webp$/);
@@ -50,7 +58,7 @@ test.describe('admin', () => {
     expect(res.headers()['cache-control']).toContain('immutable');
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Khinkali' }).click();
     await expect(page.locator('.view:not([hidden]) .item', { hasText: 'City style Khinkali' }).locator('img.thumb')).toBeVisible();
   });
 
@@ -61,7 +69,7 @@ test.describe('admin', () => {
     await expect(page.getByRole('button', { name: /Mark თათარიახლი available/ })).toBeVisible();
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Soups' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Soups' }).click();
     await expect(page.locator('.view:not([hidden]) .item.sold-out', { hasText: 'Tatariakhli' })).toBeVisible();
   });
 
@@ -96,7 +104,7 @@ test.describe('admin', () => {
     await expect(page.getByRole('status')).toContainText('Saved');
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Khinkali' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Khinkali' }).click();
     await expect(page.locator('.view:not([hidden]) .item', { hasText: 'Khinkali of the day' }).locator('.item-price')).toHaveText('2.50 ₾');
 
     // a second one, removed again
@@ -129,7 +137,7 @@ test.describe('admin', () => {
 
     await page.goto('/erdinger-batumi?lang=ru');
     await page.locator('.tile', { hasText: 'Блюда' }).click();
-    await page.locator('.sub-list:not([hidden]) .sub', { hasText: 'Апетайзеры' }).click();
+    await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Апетайзеры' }).click();
     const row = page.locator('.view:not([hidden]) .item', { hasText: 'Чесночный хлеб' });
     await expect(row.locator('.v')).toHaveCount(2);
     await expect(row.locator('.v').nth(0)).toContainText('Полная порция');
@@ -320,5 +328,101 @@ test.describe('admin', () => {
       await page.goto(`/erdinger-batumi?theme=${t}`);
       await expect(page.locator('a[href*="admin"]')).toHaveCount(0);
     }
+  });
+});
+
+test.describe('categories and quick actions', () => {
+  test('an owner adds a category, names it in three languages and guests see it with a dish', async ({ page }) => {
+    await page.goto('/admin');
+    await page.getByRole('link', { name: 'Add a category', exact: true }).click();
+    await page.getByLabel('Name in Georgian').fill('ცხელი სასმელები');
+    await page.getByRole('button', { name: 'Add category' }).click();
+    await expect(page.getByRole('status')).toContainText('Category added');
+    await page.getByLabel('Name in English').fill('Hot drinks');
+    await page.getByLabel('Name in Russian').fill('Горячие напитки');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    const catUrl = page.url().replace(/\?.*$/, '');
+    // move a dish into it, so guests see the section
+    await page.goto('/admin/item/new');
+    await page.locator('select#category').selectOption({ label: 'ცხელი სასმელები' });
+    await page.locator('#name').fill('ჩაი');
+    await page.locator('#price-0').fill('5');
+    await page.getByRole('button', { name: 'Add to the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Added to the menu');
+    await page.goto('/erdinger-batumi?lang=en');
+    await expect(page.locator('.tile', { hasText: 'Hot drinks' })).toBeVisible();
+    expect(catUrl).toMatch(/\/admin\/category\//);
+  });
+
+  test('the ⋯ menu on a dish row removes it, with undo', async ({ page }) => {
+    await page.goto('/admin');
+    await page.locator('summary', { hasText: 'საუზმე' }).click();
+    const row = page.locator('.it', { hasText: 'ომლეტი' });
+    const name = (await row.locator('.nm b').innerText()).trim();
+    await row.locator('.more-menu summary').click();
+    await row.getByRole('button', { name: 'Remove from the menu' }).click();
+    await expect(page.getByRole('status')).toContainText('Dish removed');
+    await page.getByRole('link', { name: 'Undo' }).click();
+    await expect(page.getByText(name).first()).toBeVisible();
+  });
+
+  test('the owner turns on Turkish and Hebrew; guests get them, Hebrew right to left', async ({ page }) => {
+    await page.goto('/admin/settings');
+    await page.getByLabel(/Turkish/).check();
+    await page.getByLabel(/Hebrew/).check();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+
+    await page.goto('/erdinger-batumi?lang=tr');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+    await expect(page.locator('#q')).toHaveAttribute('placeholder', /yemek ve içecekte ara/);
+    // not translated yet (no API key here): dishes show in English rather than Georgian
+    await expect(page.locator('.tile').first()).toContainText('Dishes');
+    await page.locator('#lang-btn').click();
+    await page.getByRole('button', { name: 'עברית' }).click();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('#lang-short')).toHaveText('HE');
+    await page.locator('#lang-btn').click();
+    await page.getByRole('button', { name: 'English' }).click();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+
+    // the dish page offers the new languages too
+    await page.goto('/admin');
+    await page.locator('summary', { hasText: 'სალათები' }).click();
+    await page.getByRole('link', { name: /ბერძნული სალათი/ }).click();
+    await expect(page.locator('#name-tr')).toBeVisible();
+    await expect(page.locator('#name-he')).toHaveAttribute('dir', 'rtl');
+
+    await page.goto('/admin/settings');
+    await page.getByLabel(/Turkish/).uncheck();
+    await page.getByLabel(/Hebrew/).uncheck();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.goto('/erdinger-batumi?lang=tr');
+    await expect(page.locator('html')).not.toHaveAttribute('lang', 'tr');
+  });
+});
+
+test.describe('QR codes', () => {
+  test('a deleted table code still opens the menu; the design and downloads work', async ({ page, request }) => {
+    await page.goto('/admin/qr');
+    const card = page.locator('.qr-card').nth(1);
+    const href = await card.locator('a[href^="/t/"]').getAttribute('href');
+    await card.locator('summary', { hasText: 'Delete' }).click();
+    await card.getByRole('button', { name: /Yes, delete/ }).click();
+    await expect(page.locator(`.qr-card a[href="${href}"]`)).toHaveCount(0);
+    const r = await request.get(href!, { maxRedirects: 0 });
+    expect(r.status()).toBe(302);
+    expect(r.headers()['location']).toBe('/erdinger-batumi');
+    await page.locator('input[name="dots"][value="round"]').check();
+    await page.getByRole('button', { name: 'Save design' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    const svg = await page.request.get('/admin/qr-file?id=' + (await page.locator('[data-png]').first().getAttribute('data-png')));
+    expect(svg.headers()['content-type']).toContain('image/svg+xml');
+    expect(await svg.text()).toContain('<circle');
+    const zip = await page.request.get('/admin/qr-file?all=1');
+    expect(zip.headers()['content-type']).toBe('application/zip');
+    await page.goto('/admin/qr?print&layout=tent');
+    await expect(page.locator('.tent').first()).toBeVisible();
   });
 });

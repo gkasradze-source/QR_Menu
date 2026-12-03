@@ -1,7 +1,8 @@
 ---
-import { LANGS, loadPublicMenu, type Lang, type PublicCategory, type PublicItem, type ThemeStyle } from '../../lib/db/menu';
+import { loadPublicMenu, type PublicCategory, type PublicItem, type ThemeStyle } from '../../lib/db/menu';
 import { THEMES, accentVars } from '../../lib/themes';
-import { UI, TAG_LABELS, formatDate, pickLang } from '../../lib/i18n';
+import { UI, formatDate, pickLang, tagText, uiText } from '../../lib/i18n';
+import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
 import ItemRow from '../../components/ItemRow.astro';
 import { formatPrice } from '../../lib/money';
 import VenueBrand from '../../components/VenueBrand.astro';
@@ -21,7 +22,8 @@ if (!menu) return new Response('Not found', { status: 404 });
 
 const url = Astro.url;
 const qLang = url.searchParams.get('lang');
-const lang: Lang = (LANGS as readonly string[]).includes(qLang ?? '') ? (qLang as Lang) : pickLang(Astro.request.headers.get('accept-language'), menu.venue.defaultLang);
+const langs = menu.venue.langs;
+const lang: GuestLang = (langs as readonly string[]).includes(qLang ?? '') ? (qLang as GuestLang) : pickLang(Astro.request.headers.get('accept-language'), menu.venue.defaultLang, langs);
 const qTheme = url.searchParams.get('theme');
 const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme === 'compass' || qTheme === 'plate' || qTheme === 'grid' ? qTheme : menu.venue.theme.style;
 const theme = THEMES[style];
@@ -30,10 +32,11 @@ const photos = menu.venue.theme.photos;
 const css = baseCss + brandCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const v = menu.venue;
 const sections = menu.sections;
-const firstWithItems = sections.find((s) => s.count > 0)?.id ?? sections[0]?.id;
 
 // Compact data for language switching, search and the dish sheet.
-const tri = (t: Record<Lang, string>) => (t.ka === t.en && t.en === t.ru ? t.ka : [t.ka, t.en, t.ru]);
+// one string when every language reads the same, else one per guest language (in `langs` order)
+const tri = (t: Partial<Record<GuestLang, string>>) => { const a = langs.map((l) => t[l] ?? t.en ?? ''); return a.every((x) => x === a[0]) ? a[0] : a; };
+const perLang = (f: (l: GuestLang) => string) => Object.fromEntries(langs.map((l) => [l, f(l)])) as Record<GuestLang, string>;
 const itemsData: Record<string, unknown> = {};
 const catsData: Record<string, unknown> = {};
 const parentOf: Record<string, string> = {};
@@ -49,16 +52,17 @@ const walk = (c: PublicCategory, sectionId: string, trail: string[]) => {
 };
 sections.forEach((s) => walk(s, s.id, [s.id]));
 const ui: Record<string, unknown> = {};
-for (const [k, val] of Object.entries(UI)) ui[k] = tri(val);
+for (const k of Object.keys(UI) as (keyof typeof UI)[]) ui[k] = tri(perLang((l) => uiText(k, l)));
 const tags: Record<string, unknown> = {};
-for (const [k, val] of Object.entries(TAG_LABELS)) tags[k] = tri(val);
-const updated = { ka: formatDate(v.updatedAt, 'ka'), en: formatDate(v.updatedAt, 'en'), ru: formatDate(v.updatedAt, 'ru') };
-const data = { lang, langs: LANGS, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style };
+for (const k of ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature']) tags[k] = tri(perLang((l) => tagText(k, l)));
+const updated = perLang((l) => formatDate(v.updatedAt, l));
+const data = { lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style };
 const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
-const firstPhoto = (c: PublicCategory) => (photos ? allItems(c).find((i) => i.photo)?.photo ?? null : null);
+// the owner's cover photo for the section, else its first dish photo
+const firstPhoto = (c: PublicCategory) => (photos ? c.photo ?? allItems(c).find((i) => i.photo)?.photo ?? null : null);
 // Black plate opens on one dish: the priciest one with a photo in the first section that has dishes.
 const featured = (() => {
   if (style !== 'plate' || !photos) return null;
@@ -78,15 +82,13 @@ const featured = (() => {
 })();
 const info = v.info;
 const hasInfo = !!(info.hours || info.address || info.phone || info.wifi || info.mapUrl);
-const LANG_NAMES: Record<Lang, string> = { ka: 'ქართული', en: 'English', ru: 'Русский' };
-const LANG_SHORT: Record<Lang, string> = { ka: 'ქა', en: 'EN', ru: 'RU' };
 const canonical = `${url.origin}/${v.slug}`;
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
 Astro.response.headers.set('Vary', 'Accept-Language');
 Astro.response.headers.set('Content-Language', lang);
 ---
 <!doctype html>
-<html lang={lang} data-theme={style} data-lang={lang} style={accentVars(style, accent)}>
+<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} style={accentVars(style, accent)}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -101,7 +103,7 @@ Astro.response.headers.set('Content-Language', lang);
 <style is:inline set:html={theme.fonts + css}></style>
 </head>
 <body>
-<a class="skip" href="#main" data-k="u:search">{UI.search[lang]}</a>
+<a class="skip" href="#main" data-k="u:search">{uiText('search', lang)}</a>
 <header class="bar" id="bar">
   <button class="venue" type="button" data-go="home">
     <VenueBrand place="bar" name={v.name} theme={v.theme} />
@@ -110,16 +112,16 @@ Astro.response.headers.set('Content-Language', lang);
     {hasInfo && (
       <button class="icon-btn" type="button" id="info-btn" aria-haspopup="dialog" aria-controls="info">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.6v.4" /></svg>
-        <span class="sr-only" data-k="u:info">{UI.info[lang]}</span>
+        <span class="sr-only" data-k="u:info">{uiText('info', lang)}</span>
       </button>
     )}
     <div class="lang">
       <button class="lang-btn" type="button" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu">
-        <span class="sr-only" data-k="u:language">{UI.language[lang]}</span><span id="lang-short" aria-hidden="true">{LANG_SHORT[lang]}</span>
+        <span class="sr-only" data-k="u:language">{uiText('language', lang)}</span><span id="lang-short" aria-hidden="true">{LANG_INFO[lang].short}</span>
       </button>
       <ul class="lang-menu" id="lang-menu" role="list" hidden>
-        {LANGS.map((l) => (
-          <li><button type="button" class="lang-opt" data-lang={l} lang={l} aria-pressed={l === lang ? 'true' : 'false'}>{LANG_NAMES[l]}</button></li>
+        {langs.map((l) => (
+          <li><button type="button" class="lang-opt" data-lang={l} data-short={LANG_INFO[l].short} lang={l} dir={RTL.includes(l) ? 'rtl' : undefined} aria-pressed={l === lang ? 'true' : 'false'}>{LANG_INFO[l].native}</button></li>
         ))}
       </ul>
     </div>
@@ -133,17 +135,17 @@ Astro.response.headers.set('Content-Language', lang);
       <button type="button" class="feature" data-item={featured.item.id} aria-haspopup="dialog">
         <img class="feature-img" src={`/media/p/${featured.item.photo}-800.webp`} alt="" width="400" height="300" decoding="async" fetchpriority="high" />
         <span class="feature-text">
-          <span class="feature-where" data-k={`c:${featured.cat.id}`}>{featured.cat.name[lang]}</span>
-          <span class="feature-name" data-k={`i:${featured.item.id}`}>{featured.item.name[lang]}</span>
+          <span class="feature-where" data-k={`c:${featured.cat.id}`}>{featured.cat.name[lang] ?? ''}</span>
+          <span class="feature-name" data-k={`i:${featured.item.id}`}>{featured.item.name[lang] ?? ''}</span>
         </span>
         <span class="feature-price">{formatPrice(Math.min(...featured.item.prices.map((p) => p.minor)), v.currency)}</span>
       </button>
     )}
     <form class="search" role="search" id="search-form">
-      <label class="sr-only" for="q" data-k="u:search">{UI.search[lang]}</label>
+      <label class="sr-only" for="q" data-k="u:search">{uiText('search', lang)}</label>
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input id="q" type="search" name="q" autocomplete="off" enterkeyhint="search" spellcheck="false"
-        placeholder={UI.searchCount[lang].replace('{n}', String(menu.itemCount))} data-ph={JSON.stringify([UI.searchCount.ka, UI.searchCount.en, UI.searchCount.ru].map((s) => s.replace('{n}', String(menu.itemCount))))} />
+        placeholder={uiText('searchCount', lang).replace('{n}', String(menu.itemCount))} data-ph={JSON.stringify(langs.map((l) => uiText('searchCount', l).replace('{n}', String(menu.itemCount))))} />
     </form>
     <nav class="sections" aria-labelledby="venue-title">
       <ul class="tiles">
@@ -151,35 +153,22 @@ Astro.response.headers.set('Content-Language', lang);
           const ph = firstPhoto(s);
           return (
             <li class:list={['tile-li', { empty: s.count === 0 }]}>
-              <button type="button" class="tile" data-section={s.id} aria-pressed={s.id === firstWithItems ? 'true' : 'false'} aria-controls={s.count > 0 ? `subs-${s.id}` : undefined} disabled={s.count === 0}>
+              <a class="tile" href={`#/s/${s.id}`}>
                 {(style === 'night' || style === 'grid') && ph && <img class="tile-img" src={`/media/p/${ph}-${style === 'grid' ? 400 : 800}.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
                 <span class="tile-n" aria-hidden="true">{pad(n + 1)}</span>
-                <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang]}</span>
-                <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{UI.soon[lang]}</span>}</span>
-              </button>
+                <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span>
+                <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{uiText('soon', lang)}</span>}</span>
+              </a>
             </li>
           );
         })}
       </ul>
     </nav>
-    <div class="subs">
-      {sections.filter((s) => s.count > 0).map((s) => (
-        <div class="sub-list" id={`subs-${s.id}`} data-for={s.id} hidden={s.id !== firstWithItems}>
-          <h2 class="sub-head"><span data-k="u:inSection">{UI.inSection[lang]}</span> <span data-k={`c:${s.id}`}>{s.name[lang]}</span></h2>
-          <ul class="sub-ul">
-            {s.items.length > 0 && <li><a class="sub" href={`#/s/${s.id}`}><span data-k={`c:${s.id}`}>{s.name[lang]}</span><span class="sub-count">{s.items.length}</span></a></li>}
-            {s.children.map((c) => (
-              <li><a class="sub" href={`#/s/${s.id}/${c.id}`}><span data-k={`c:${c.id}`}>{c.name[lang]}</span><span class="sub-count">{c.count}</span></a></li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
   </section>
 
   <section class="view results" data-view="search" hidden aria-live="polite">
     <div class="results-bar">
-      <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{UI.back[lang]}</span></button>
+      <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
       <p class="results-meta" id="results-meta"></p>
     </div>
     <div id="results"></div>
@@ -189,41 +178,41 @@ Astro.response.headers.set('Content-Language', lang);
     <section class="view list" data-view={`s:${s.id}`} hidden aria-labelledby={`t-${s.id}`}>
       <div class="list-bar">
         <div class="list-bar-top">
-          <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{UI.back[lang]}</span></button>
-          <span class="crumb"><span class="crumb-n">{pad(sections.indexOf(s) + 1)} · </span><span data-k={`c:${s.id}`}>{s.name[lang]}</span></span>
-          <button type="button" class="icon-btn" data-go="search-focus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><span class="sr-only" data-k="u:search">{UI.search[lang]}</span></button>
+          <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
+          <span class="crumb"><span class="crumb-n">{pad(sections.indexOf(s) + 1)} · </span><span data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span></span>
+          <button type="button" class="icon-btn" data-go="search-focus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><span class="sr-only" data-k="u:search">{uiText('search', lang)}</span></button>
         </div>
         <nav class="sec-switch" aria-label="Sections">
           {sections.filter((x) => x.count > 0).map((x) => (
-            <a class="sec-chip" href={`#/s/${x.id}`} aria-current={x.id === s.id ? 'true' : undefined}><span data-k={`c:${x.id}`}>{x.name[lang]}</span></a>
+            <a class="sec-chip" href={`#/s/${x.id}`} aria-current={x.id === s.id ? 'true' : undefined}><span data-k={`c:${x.id}`}>{x.name[lang] ?? ''}</span></a>
           ))}
         </nav>
         {s.children.length > 0 && (
-          <nav class="chips" aria-label={s.name[lang]}>
-            {s.children.map((c) => <a class="chip" href={`#/s/${s.id}/${c.id}`} data-chip={c.id}><span data-k={`c:${c.id}`}>{c.name[lang]}</span></a>)}
+          <nav class="chips" aria-label={s.name[lang] ?? ''}>
+            {s.children.map((c) => <a class="chip" href={`#/s/${s.id}/${c.id}`} data-chip={c.id}><span data-k={`c:${c.id}`}>{c.name[lang] ?? ''}</span></a>)}
           </nav>
         )}
         <a class="now" href={`#/s/${s.id}`} data-now>
-          <span class="now-label" data-k="u:nowShowing">{UI.nowShowing[lang]}</span>
-          <span class="now-name" data-now-name>{(s.children[0] ?? s).name[lang]}</span>
+          <span class="now-label" data-k="u:nowShowing">{uiText('nowShowing', lang)}</span>
+          <span class="now-name" data-now-name>{(s.children[0] ?? s).name[lang] ?? ''}</span>
         </a>
         <div class="progress" aria-hidden="true"><span data-progress></span></div>
       </div>
-      <h1 class="list-title" id={`t-${s.id}`}><span data-k={`c:${s.id}`}>{s.name[lang]}</span><span class="list-count">{s.count}</span></h1>
+      <h1 class="list-title" id={`t-${s.id}`}><span data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span><span class="list-count">{s.count}</span></h1>
       {s.items.length > 0 && (
         <ul class="items">{s.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>
       )}
       {s.children.map((c) => (
         <section class="group" id={`g-${c.id}`} data-group={c.id}>
-          <h2 class="group-title"><span data-k={`c:${c.id}`}>{c.name[lang]}</span><span class="group-count">{c.count}</span></h2>
+          <h2 class="group-title"><span data-k={`c:${c.id}`}>{c.name[lang] ?? ''}</span><span class="group-count">{c.count}</span></h2>
           {c.items.length > 0 && <ul class="items">{c.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>}
           {c.children.map((g) => (
             <section class="subgroup" id={`g-${g.id}`}>
-              <h3 class="subgroup-title"><span data-k={`c:${g.id}`}>{g.name[lang]}</span><span class="group-count">{g.count}</span></h3>
+              <h3 class="subgroup-title"><span data-k={`c:${g.id}`}>{g.name[lang] ?? ''}</span><span class="group-count">{g.count}</span></h3>
               <ul class="items">{g.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>
               {g.children.map((h) => (
                 <section class="subgroup deep" id={`g-${h.id}`}>
-                  <h4 class="subgroup-title"><span data-k={`c:${h.id}`}>{h.name[lang]}</span></h4>
+                  <h4 class="subgroup-title"><span data-k={`c:${h.id}`}>{h.name[lang] ?? ''}</span></h4>
                   <ul class="items">{h.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>
                 </section>
               ))}
@@ -237,28 +226,28 @@ Astro.response.headers.set('Content-Language', lang);
 
 <footer class="foot">
   {v.priceNote && <p class="price-note">{v.priceNote}</p>}
-  {v.updatedAt && <p class="updated"><span data-k="u:updated">{UI.updated[lang]}</span> <span data-k="x:updated">{updated[lang]}</span></p>}
-  <p class="offline-note" id="offline-note" hidden data-k="u:offline">{UI.offline[lang]}</p>
+  {v.updatedAt && <p class="updated"><span data-k="u:updated">{uiText('updated', lang)}</span> <span data-k="x:updated">{updated[lang]}</span></p>}
+  <p class="offline-note" id="offline-note" hidden data-k="u:offline">{uiText('offline', lang)}</p>
 </footer>
 
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden tabindex="-1">
   <div class="sheet-grip" aria-hidden="true"></div>
-  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{UI.close[lang]}</span></button>
+  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiText('close', lang)}</span></button>
   <div class="sheet-body" id="sheet-body"></div>
 </div>
 {hasInfo && (
   <div class="sheet info-sheet" id="info" role="dialog" aria-modal="true" aria-labelledby="info-title" hidden tabindex="-1">
     <div class="sheet-grip" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{UI.close[lang]}</span></button>
+    <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiText('close', lang)}</span></button>
     <div class="sheet-body">
       <h2 class="sheet-title" id="info-title">{v.name}</h2>
       <dl class="info-list">
-        {info.hours && <div><dt data-k="u:hours">{UI.hours[lang]}</dt><dd class="pre">{info.hours}</dd></div>}
-        {info.address && <div><dt data-k="u:address">{UI.address[lang]}</dt><dd>{info.address}{info.mapUrl && <><br /><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{UI.map[lang]}</a></>}</dd></div>}
-        {!info.address && info.mapUrl && <div><dt data-k="u:address">{UI.address[lang]}</dt><dd><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{UI.map[lang]}</a></dd></div>}
-        {info.phone && <div><dt data-k="u:phone">{UI.phone[lang]}</dt><dd><a href={`tel:${info.phone.replace(/[^+\d]/g, '')}`}>{info.phone}</a></dd></div>}
-        {info.wifi && <div><dt data-k="u:wifi">{UI.wifi[lang]}</dt><dd>{info.wifi}{info.wifiPassword && <><br /><span data-k="u:password">{UI.password[lang]}</span>: <code id="wifi-pass">{info.wifiPassword}</code> <button type="button" class="copy" data-copy={info.wifiPassword} data-k="u:copy">{UI.copy[lang]}</button></>}</dd></div>}
+        {info.hours && <div><dt data-k="u:hours">{uiText('hours', lang)}</dt><dd class="pre">{info.hours}</dd></div>}
+        {info.address && <div><dt data-k="u:address">{uiText('address', lang)}</dt><dd>{info.address}{info.mapUrl && <><br /><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{uiText('map', lang)}</a></>}</dd></div>}
+        {!info.address && info.mapUrl && <div><dt data-k="u:address">{uiText('address', lang)}</dt><dd><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{uiText('map', lang)}</a></dd></div>}
+        {info.phone && <div><dt data-k="u:phone">{uiText('phone', lang)}</dt><dd><a href={`tel:${info.phone.replace(/[^+\d]/g, '')}`}>{info.phone}</a></dd></div>}
+        {info.wifi && <div><dt data-k="u:wifi">{uiText('wifi', lang)}</dt><dd>{info.wifi}{info.wifiPassword && <><br /><span data-k="u:password">{uiText('password', lang)}</span>: <code id="wifi-pass">{info.wifiPassword}</code> <button type="button" class="copy" data-copy={info.wifiPassword} data-k="u:copy">{uiText('copy', lang)}</button></>}</dd></div>}
       </dl>
     </div>
   </div>

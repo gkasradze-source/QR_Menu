@@ -3,7 +3,7 @@ import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
 import { newId, shortCode } from '../../lib/ids';
-import { qrSvg } from '../../lib/qr';
+import { parseQrDesign, qrInk, qrSvgStyled, DEFAULT_CTA, type QrDesign } from '../../lib/qr';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 if (Astro.request.method === 'POST') {
@@ -12,61 +12,103 @@ if (Astro.request.method === 'POST') {
   if (act === 'add') {
     const n = Math.min(50, Math.max(1, Number(f.get('count') ?? 1) || 1));
     const prefix = String(f.get('prefix') ?? 'Table').trim().slice(0, 30) || 'Table';
-    const existing = (await db.prepare(`SELECT COUNT(*) AS n FROM tables WHERE venue_id = ? AND label != ''`).bind(venueId).first<{ n: number }>())?.n ?? 0;
+    const existing = (await db.prepare(`SELECT COUNT(*) AS n FROM tables WHERE venue_id = ? AND label != '' AND deleted_at IS NULL`).bind(venueId).first<{ n: number }>())?.n ?? 0;
     const stmts = [];
     for (let i = 1; i <= n; i++) stmts.push(db.prepare('INSERT INTO tables (id, venue_id, label, short_code) VALUES (?, ?, ?, ?)').bind(newId('t_'), venueId, `${prefix} ${existing + i}`, shortCode()));
     stmts.push(audit(db, venueId, userId, 'tables.add', 'venue', venueId, { count: n }));
     await db.batch(stmts);
+  } else if (act === 'design') {
+    const d: QrDesign = parseQrDesign(JSON.stringify({
+      color: f.get('color'), dots: f.get('dots'), logo: f.get('logo') === 'on', layout: f.get('layout'),
+      cta: { ka: f.get('cta_ka'), en: f.get('cta_en'), ru: f.get('cta_ru') },
+    }));
+    await db.batch([db.prepare('UPDATE venues SET qr_json = ? WHERE id = ?').bind(JSON.stringify(d), venueId), audit(db, venueId, userId, 'qr.design', 'venue', venueId, d)]);
+    return Astro.redirect('/admin/qr?designed=1#h-design', 303);
   } else if (act === 'rename') {
     await db.prepare(`UPDATE tables SET label = ? WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('label') ?? '').trim().slice(0, 40) || 'Table', String(f.get('id')), venueId).run();
   } else if (act === 'delete') {
-    await db.batch([db.prepare(`DELETE FROM tables WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('id')), venueId), audit(db, venueId, userId, 'tables.delete', 'table', String(f.get('id')))]);
+    await db.batch([db.prepare(`UPDATE tables SET deleted_at = datetime('now') WHERE id = ? AND venue_id = ? AND label != ''`).bind(String(f.get('id')), venueId), audit(db, venueId, userId, 'tables.delete', 'table', String(f.get('id')))]);
   }
   return Astro.redirect('/admin/qr', 303);
 }
 const venue = await getVenue(db, venueId);
-let tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
+let tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? AND deleted_at IS NULL ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
 if (!tables.some((t) => t.label === '')) {
   await db.prepare(`INSERT INTO tables (id, venue_id, label, short_code) VALUES (?, ?, '', ?)`).bind(newId('t_'), venueId, shortCode()).run();
-  tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
+  tables = (await db.prepare(`SELECT id, label, short_code FROM tables WHERE venue_id = ? AND deleted_at IS NULL ORDER BY label = '' DESC, created_at, label`).bind(venueId).all<{ id: string; label: string; short_code: string }>()).results;
 }
 const base = Astro.locals.runtime.env.PUBLIC_BASE_URL || Astro.url.origin;
 const scans = (await db.prepare(`SELECT table_id, COUNT(*) AS n FROM scan_events WHERE venue_id = ? AND day >= date('now', '-30 days') GROUP BY table_id`).bind(venueId).all<{ table_id: string; n: number }>()).results;
 const scanBy = new Map(scans.map((s) => [s.table_id, s.n]));
 const print = Astro.url.searchParams.has('print');
+const design = parseQrDesign((await db.prepare('SELECT qr_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string }>())?.qr_json);
+const ink = qrInk(design, venue.theme.accent);
+const logoHref = design.logo && venue.theme.logoKey ? `/media/${venue.theme.logoKey}` : null;
+const code = (t: { short_code: string; label: string }) => qrSvgStyled(`${base}/t/${t.short_code}`, { color: ink, dots: design.dots, logoHref, label: `QR code for ${t.label || venue.name}` });
+const host = base.replace(/^https?:\/\//, '');
+const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchParams.get('layout') as never) ? Astro.url.searchParams.get('layout') as QrDesign['layout'] : design.layout;
 ---
 {print ? (
   <html lang="en">
   <head><meta charset="utf-8" /><title>QR codes · {venue.name}</title>
-  <style>
-    @page{size:A6 portrait;margin:8mm}
+  <style set:html={`
+    @page{size:${layout === 'tent' ? 'A5 landscape' : layout === 'sticker' ? 'A4 portrait' : 'A6 portrait'};margin:0}
     *{box-sizing:border-box}body{margin:0;font:12pt/1.3 system-ui,"Noto Sans Georgian",sans-serif;color:#111}
-    .sheet{width:105mm;height:148mm;padding:8mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;page-break-after:always;break-after:page}
-    .sheet svg{width:78mm;height:78mm}.v{font-size:16pt;font-weight:700;margin:0 0 4mm}.t{font-size:13pt;margin:3mm 0 1mm}.u{font-size:9pt;color:#555}
-    .hint{font-size:10pt;margin:2mm 0 0}
-    @media screen{body{background:#ddd}.sheet{background:#fff;margin:10px auto;box-shadow:0 1px 4px rgba(0,0,0,.2)}.bar{text-align:center;padding:10px}}
+    :root{--ink:${ink}}
+    .card{width:105mm;height:148mm;padding:9mm 8mm;display:flex;flex-direction:column;align-items:center;text-align:center;page-break-after:always;break-after:page;position:relative;overflow:hidden}
+    .band{position:absolute;left:0;right:0;top:0;height:7mm;background:var(--ink)}
+    .brand{margin:6mm 0 3mm;min-height:14mm;display:flex;align-items:center;justify-content:center}
+    .brand img{max-height:16mm;max-width:70mm}.brand b{font-size:17pt}
+    .code svg{width:70mm;height:70mm;display:block}
+    .cta{margin:4mm 0 0;font-size:11pt;line-height:1.35}.cta b{display:block;font-size:13pt;color:var(--ink)}
+    .t{margin:auto 0 0;font-size:14pt;font-weight:700;border-top:1px solid #ddd;padding-top:3mm;width:100%}
+    .u{font-size:8pt;color:#666;margin:1mm 0 0}
+    .tent{width:210mm;height:148mm;display:flex;page-break-after:always;break-after:page}
+    .tent .card{page-break-after:auto;break-after:auto;border-right:1px dashed #bbb}
+    .tent .card:first-child{transform:rotate(180deg)}
+    .sheet{width:210mm;min-height:297mm;padding:10mm;display:grid;grid-template-columns:repeat(3,60mm);gap:5mm;justify-content:center;align-content:start}
+    .sticker{width:60mm;height:74mm;border:1px dashed #bbb;border-radius:4mm;padding:3mm;display:flex;flex-direction:column;align-items:center;text-align:center;break-inside:avoid}
+    .sticker svg{width:46mm;height:46mm}.sticker .cta{margin:1mm 0 0;font-size:7.5pt}.sticker .cta b{font-size:9pt}.sticker .t{font-size:10pt;padding-top:1mm;margin-top:auto}
+    @media screen{body{background:#ddd}.card,.tent,.sheet{background:#fff;margin:10px auto;box-shadow:0 1px 4px rgba(0,0,0,.2)}.tent .card{margin:0;box-shadow:none}.bar{text-align:center;padding:10px;font:14px system-ui}.bar a,.bar button{margin:0 6px}}
     @media print{.bar{display:none}}
-  </style></head>
+  `} />
+  </head>
   <body>
-    <div class="bar"><button type="button" onclick="print()">Print</button> <a href="/admin/qr">Back</a></div>
-    {tables.map((t) => (
-      <section class="sheet">
-        <p class="v">{venue.name}</p>
-        <Fragment set:html={qrSvg(`${base}/t/${t.short_code}`, `QR code for ${t.label || venue.name}`)} />
-        <p class="hint">მენიუ · Menu · Меню</p>
-        {t.label && <p class="t">{t.label}</p>}
-        <p class="u">{base.replace(/^https?:\/\//, '')}/t/{t.short_code}</p>
-      </section>
-    ))}
+    <div class="bar"><button type="button" onclick="print()">Print</button>
+      Layout: <a href="/admin/qr?print&layout=card">A6 card</a> <a href="/admin/qr?print&layout=tent">Table tent (A5, fold in half)</a> <a href="/admin/qr?print&layout=sticker">Stickers (A4, 9 per page)</a> · <a href="/admin/qr">Back</a></div>
+    {layout === 'sticker' ? (
+      <div class="sheet">
+        {tables.map((t) => (
+          <div class="sticker">
+            <Fragment set:html={code(t)} />
+            <p class="cta"><b>{design.cta.en}</b>{design.cta.ka} · {design.cta.ru}</p>
+            <p class="t">{t.label || venue.name}</p>
+          </div>
+        ))}
+      </div>
+    ) : tables.map((t) => {
+      const card = (
+        <section class="card">
+          <div class="band"></div>
+          <div class="brand">{venue.theme.logoKey ? <img src={`/media/${venue.theme.logoKey}`} alt={venue.name} /> : <b>{venue.name}</b>}</div>
+          <div class="code"><Fragment set:html={code(t)} /></div>
+          <p class="cta"><b>{design.cta.ka}</b>{design.cta.en}<br />{design.cta.ru}</p>
+          <p class="t">{t.label || venue.name}</p>
+          <p class="u">{host}/t/{t.short_code}</p>
+        </section>
+      );
+      return layout === 'tent' ? <div class="tent">{card}{card}</div> : card;
+    })}
   </body></html>
 ) : (
   <Admin title="QR codes" nav="qr">
-    <a slot="top" class="btn small" href="/admin/qr?print">Print A6 sheets</a>
+    <a slot="top" class="btn small" href="/admin/qr?print">Print</a>
+    {Astro.url.searchParams.has('designed') && <p class="notice ok" role="status">Saved. The codes and print sheets use the new design.</p>}
     <p class="small muted">Each code opens the menu and counts a scan for that table (no personal data). Scans in the last 30 days are shown under each code.</p>
     <div class="qr-grid">
       {tables.map((t) => (
         <div class="qr-card">
-          <Fragment set:html={qrSvg(`${base}/t/${t.short_code}`, `QR code for ${t.label || 'the whole venue'}`)} />
+          <Fragment set:html={code(t)} />
           {t.label ? (
             <form method="post" class="row" style="flex-wrap:nowrap">
               <input type="hidden" name="act" value="rename" /><input type="hidden" name="id" value={t.id} />
@@ -75,10 +117,58 @@ const print = Astro.url.searchParams.has('print');
             </form>
           ) : <p><b>Whole venue</b></p>}
           <p class="small muted"><a href={`/t/${t.short_code}`}>/t/{t.short_code}</a> · {scanBy.get(t.id) ?? 0} scans</p>
-          {t.label && <form method="post"><input type="hidden" name="act" value="delete" /><input type="hidden" name="id" value={t.id} /><button class="btn small danger">Delete</button></form>}
+          <p class="small"><a href={`/admin/qr-file?id=${t.id}`} download>SVG</a> · <a href="#" data-png={t.id} data-name={`qr-${(t.label || 'venue').replace(/\s+/g, '-').toLowerCase()}`}>PNG</a></p>
+          {t.label && (
+            <details class="reset">
+              <summary>Delete</summary>
+              <form method="post">
+                <input type="hidden" name="act" value="delete" /><input type="hidden" name="id" value={t.id} />
+                <p class="hint">A printed copy keeps working: it opens the menu but stops counting scans for {t.label}.</p>
+                <button class="btn small danger">Yes, delete {t.label}</button>
+              </form>
+            </details>
+          )}
         </div>
       ))}
     </div>
+    <p class="small" style="margin-top:12px"><a class="btn small secondary" href="/admin/qr-file?all=1" download>Download all as a zip (SVG)</a></p>
+    <form method="post" class="card" style="margin-top:12px" aria-labelledby="h-design">
+      <h2 id="h-design">Design</h2>
+      <input type="hidden" name="act" value="design" />
+      <fieldset class="opts"><legend>Colour</legend>
+        <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== venue.theme.accent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
+        <label class="check"><input type="radio" name="color" value="black" checked={design.color === 'black'} /> Black</label>
+      </fieldset>
+      <fieldset class="opts"><legend>Dots</legend>
+        <label class="check"><input type="radio" name="dots" value="square" checked={design.dots === 'square'} /> Square</label>
+        <label class="check"><input type="radio" name="dots" value="round" checked={design.dots === 'round'} /> Round</label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="logo" checked={design.logo} disabled={!venue.theme.logoKey} /> Logo in the middle {!venue.theme.logoKey && <span class="small muted">(add a logo under <a href="/admin/look">Look</a> first)</span>}</label>
+      <label for="layout">Print layout</label>
+      <select id="layout" name="layout">
+        <option value="card" selected={design.layout === 'card'}>A6 card, one per table</option>
+        <option value="tent" selected={design.layout === 'tent'}>Table tent: A5, fold in half, reads from both sides</option>
+        <option value="sticker" selected={design.layout === 'sticker'}>Stickers: 9 per A4 page</option>
+      </select>
+      <label for="cta_ka">Line under the code, Georgian</label><input id="cta_ka" name="cta_ka" value={design.cta.ka} placeholder={DEFAULT_CTA.ka} maxlength="60" lang="ka" />
+      <label for="cta_en">English</label><input id="cta_en" name="cta_en" value={design.cta.en} placeholder={DEFAULT_CTA.en} maxlength="60" lang="en" />
+      <label for="cta_ru">Russian</label><input id="cta_ru" name="cta_ru" value={design.cta.ru} placeholder={DEFAULT_CTA.ru} maxlength="60" lang="ru" />
+      <p class="hint">Test a printed code with two phones before printing a whole batch.</p>
+      <p><button class="btn" type="submit">Save design</button> <a class="btn secondary" href="/admin/qr?print">Preview print</a></p>
+    </form>
+    <script is:inline>
+      // PNG: draw the code's SVG on a canvas at print resolution and download it
+      document.addEventListener('click', async function (e) {
+        var a = e.target.closest && e.target.closest('[data-png]'); if (!a) return;
+        e.preventDefault();
+        var txt = await (await fetch('/admin/qr-file?id=' + a.getAttribute('data-png'))).text();
+        var img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+        await img.decode();
+        var c = document.createElement('canvas'); c.width = c.height = 1200;
+        c.getContext('2d').drawImage(img, 0, 0, 1200, 1200);
+        c.toBlob(function (b) { var u = URL.createObjectURL(b); var l = document.createElement('a'); l.href = u; l.download = a.getAttribute('data-name') + '.png'; l.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 1000); }, 'image/png');
+      });
+    </script>
     <form method="post" class="card" style="margin-top:12px">
       <h2>Add table codes</h2>
       <input type="hidden" name="act" value="add" />

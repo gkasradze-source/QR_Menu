@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function guestRow(page: Page, sub: string, name: string | RegExp) {
   await page.goto('/erdinger-batumi?lang=ka');
   await page.locator('.tile', { hasText: 'კერძები' }).click();
-  await page.locator('.sub-list:not([hidden]) .sub', { hasText: sub }).click();
+  await page.locator('.view.list:not([hidden]) .chip', { hasText: sub }).click();
   return page.locator('.view:not([hidden]) .item', { hasText: name });
 }
 
@@ -65,6 +65,8 @@ test.describe.serial('import from a POS export', () => {
     await baseline.getByRole('button', { name: 'Roll back' }).click();
     await baseline.getByRole('button', { name: 'Tap again to roll back' }).click();
     await expect(page.locator('#snapshots li', { hasText: 'before the first import' }).locator('.pill.ok')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#snapshots .pill.ok')).toHaveCount(1); // the newer version is no longer "current"
+    await expect(page.locator('#rollback-status')).toContainText('Rolled back');
     const row = await guestRow(page, 'ხინკალი', 'ხინკალი ქალაქური');
     await expect(row.locator('.item-price')).toHaveText('1.90 ₾');
     await expect(row).not.toContainText('კლასიკური');

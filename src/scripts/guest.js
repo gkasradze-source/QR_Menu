@@ -67,6 +67,7 @@
       scrollMemo[current.view] = window.scrollY;
       Object.keys(views).forEach(function (k) { views[k].hidden = !(k === r.view || (r.view === 'search' && k === 'home')); });
       doc.classList.toggle('searching', r.view === 'search');
+      if (r.view !== 'home') doc.classList.remove('hero-visible');
       if (r.view === 'search') runSearch();
     }
     if (changedView || changedCat) {
@@ -120,7 +121,6 @@
     var goTo = t.getAttribute('data-go');
     if (goTo === 'home') { if ($('#q').value) $('#q').value = ''; go('', current.view === 'home'); return; }
     if (goTo === 'search-focus') { go('', false); var q = $('#q'); q.focus(); q.scrollIntoView({ block: 'center' }); return; }
-    if (t.hasAttribute('data-section')) { pickSection(t.getAttribute('data-section'), true); return; }
     if (t.hasAttribute('data-item')) { go(hashOf(current.base, { item: t.getAttribute('data-item') }), false); return; }
     if (t.id === 'info-btn') { go(hashOf(current.base, { info: true }), false); return; }
     if (t.hasAttribute('data-close')) { closeOverlay(); return; }
@@ -129,23 +129,13 @@
     if (t.hasAttribute('data-copy')) { copy(t); return; }
   });
 
-  /* ---------- section tiles ---------- */
-  function pickSection(id, user) {
-    var subs = $('#subs-' + id);
-    if (user && subs) {
-      var links = $$('.sub', subs);
-      if (links.length === 1) { go(links[0].getAttribute('href'), false); return; }
-    }
-    $$('.tile').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-section') === id ? 'true' : 'false'); });
-    $$('.sub-list').forEach(function (s) { s.hidden = s.getAttribute('data-for') !== id; });
-    store.set('qm.sec.' + D.slug, id);
-    if (user && subs) {
-      var r = subs.getBoundingClientRect();
-      if (r.top > window.innerHeight - 120) window.scrollTo({ top: window.scrollY + r.top - bar.offsetHeight - 12, behavior: 'smooth' });
-    }
+  /* ---------- the venue name once ---------- */
+  var hero = document.getElementById('venue-title');
+  if (hero && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      doc.classList.toggle('hero-visible', es[0].isIntersecting && current.view === 'home');
+    }, { rootMargin: '-56px 0px 0px 0px' }).observe(hero);
   }
-  var savedSec = store.get('qm.sec.' + D.slug);
-  if (savedSec && $('#subs-' + savedSec)) pickSection(savedSec, false);
 
   /* ---------- sheets ---------- */
   var opener = null;
@@ -209,6 +199,33 @@
       pl.appendChild(li);
     });
     body.appendChild(pl);
+    // a big card in the venue's own language, for pointing at when ordering
+    if (D.src && D.src !== lang) {
+      var si = LANGS.indexOf(D.src);
+      var inSrc = function (v) { return v == null ? '' : typeof v === 'string' ? v : v[si] || v[0]; };
+      var card = el('div', 'waiter-card'); card.hidden = true; card.lang = D.src;
+      var wn = el('p', 'waiter-name', inSrc(it.n)); wn.lang = D.src;
+      card.appendChild(wn);
+      var wl = el('ul', 'waiter-prices');
+      it.p.forEach(function (p) {
+        var li = el('li');
+        if (inSrc(p[0])) li.appendChild(el('span', 'l', inSrc(p[0])));
+        li.appendChild(el('span', 'p', fmt(p[1])));
+        wl.appendChild(li);
+      });
+      card.appendChild(wl);
+      var wb = el('button', 'waiter-btn', tx(D.ui.showWaiter)); wb.type = 'button'; wb.setAttribute('aria-expanded', 'false');
+      wb.addEventListener('click', function () {
+        var on = card.hidden;
+        card.hidden = !on;
+        body.classList.toggle('waiter-on', on);
+        wb.textContent = tx(on ? D.ui.hideWaiter : D.ui.showWaiter);
+        wb.setAttribute('aria-expanded', String(on));
+        if (on) card.scrollIntoView({ block: 'nearest' });
+      });
+      body.appendChild(wb);
+      body.appendChild(card);
+    }
     showSheet($('#sheet'));
   }
   function openInfo() { showSheet($('#info')); }
@@ -230,7 +247,6 @@
   document.addEventListener('pointerdown', function (e) {
     if (!$('#lang-menu').hidden && !e.target.closest('.lang')) toggleLangMenu(false);
   });
-  var SHORT = { ka: 'ქა', en: 'EN', ru: 'RU' };
   function setLang(l, user) {
     if (LANGS.indexOf(l) < 0) return;
     if (user) store.set('qm.lang', l);
@@ -244,7 +260,9 @@
     }
     lang = l;
     doc.lang = l; doc.setAttribute('data-lang', l);
-    $('#lang-short').textContent = SHORT[l];
+    doc.dir = (D.rtl || []).indexOf(l) >= 0 ? 'rtl' : 'ltr';
+    var opt = $('.lang-opt[data-lang="' + l + '"]');
+    $('#lang-short').textContent = opt ? opt.getAttribute('data-short') : l.toUpperCase();
     $$('.lang-opt').forEach(function (o) { o.setAttribute('aria-pressed', o.getAttribute('data-lang') === l ? 'true' : 'false'); });
     $$('[data-k]').forEach(function (n) {
       var k = n.getAttribute('data-k').split(':');

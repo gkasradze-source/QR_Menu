@@ -1,12 +1,16 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { ctx, published } from '../../../lib/http/admin';
+import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, loadAdminMenu, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
 import SizePresets from '../../../components/SizePresets.astro';
-import { LANGS, TAGS, type Lang, type Tag } from '../../../lib/db/menu';
+import { TAGS, type Tag } from '../../../lib/db/menu';
 import { TAG_LABELS } from '../../../lib/i18n';
 import { formatMinor, parsePrice } from '../../../lib/money';
 import imageJs from '../../../scripts/admin-image.js?raw';
+import { moveItem } from '../../../lib/db/categories';
+import { learnSizes, listSizes } from '../../../lib/db/venue-sizes';
+import type { AdminCategory } from '../../../lib/db/admin';
+import { ALL_LANGS, LANG_INFO, RTL, type GuestLang } from '../../../lib/langs';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const id = Astro.params.id ?? '';
@@ -45,8 +49,8 @@ if (Astro.request.method === 'POST') {
   if (!error) {
     const edit: ItemEdit = {
       nameOverride: get('name'),
-      names: Object.fromEntries(LANGS.map((l) => [l, get(`name:${l}`)])) as Record<Lang, string>,
-      description: Object.fromEntries(LANGS.map((l) => [l, get(`desc:${l}`)])) as Record<Lang, string>,
+      names: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`name:${l}`)])),
+      description: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`desc:${l}`)])),
       sizes, newSizes, tags: f.getAll('tag').map(String).filter((t): t is Tag => (TAGS as readonly string[]).includes(t)),
       availability: (['pos', 'soldout', 'available'].includes(get('availability')) ? get('availability') : 'pos') as ItemEdit['availability'],
       visible: f.get('visible') === 'on',
@@ -54,7 +58,11 @@ if (Astro.request.method === 'POST') {
     // one batch: sizes are saved together with the rest, or not at all
     try {
       await saveItem(db, venueId, userId, id, edit);
+      await learnSizes(db, venueId, [...Object.values(sizes).map((x) => x.label), ...newSizes.map((x) => x.label)]);
+      const cat = get('category');
+      if (cat && cat !== get('category_was')) await moveItem(db, venueId, userId, id, cat);
       await published(Astro.locals, Astro.url.origin);
+      translateLater(Astro.locals, Astro.url.origin, { items: [id] });
       return Astro.redirect(`/admin/item/${id}?saved=1`, 303);
     } catch (e) {
       const m = (e as Error).message;
@@ -68,10 +76,13 @@ const menu = await loadAdminMenu(db, venueId);
 const item = menu.items.find((i) => i.id === id);
 if (!item) return new Response('Not found', { status: 404 });
 const src = menu.venue.defaultLang;
-const LN: Record<Lang, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
-const others = LANGS.filter((l) => l !== src);
+const LN = Object.fromEntries(ALL_LANGS.map((l) => [l, LANG_INFO[l].english])) as Record<GuestLang, string>;
+const others = menu.venue.langs.filter((l) => l !== src);
 const fromPos = item.source === 'pos';
-const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the source text changed'], missing: ['bad', 'Missing'], source: ['', ''] } as const;
+const catOptions: { id: string; label: string }[] = [];
+const listCats = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { catOptions.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); listCats(c.children, depth + 1); });
+listCats(menu.roots, 0);
+const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests see it; saving marks it reviewed'], stale: ['warn', 'Needs review: the source text changed'], missing: ['bad', 'Missing'], source: ['', ''] } as const;
 ---
 <Admin title={item.name} back={`/admin#i-${item.id}`} nav="menu">
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
@@ -79,6 +90,19 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
   {Astro.url.searchParams.has('created') && <p class="notice ok" role="status">Added to the menu. Guests see it now. Add a photo or the other languages below.</p>}
   {error && <p class="notice bad" role="alert">{error}</p>}
   <p class="small muted">{categoryPath(menu, item.categoryId).join(' › ')}{item.posId && <> · POS ID <code>{item.posId}</code></>}{!fromPos && <> · <span class="pill">added by hand</span></>}</p>
+
+  <section class="card guest-preview" aria-labelledby="h-gp" data-src={src}>
+    <h2 id="h-gp" class="small muted" style="margin:0 0 8px">How guests see it</h2>
+    <div class="gp-row">
+      <img class="gp-img" id="gp-img" src={item.photoKey ? `/media/p/${item.photoKey}-400.webp` : 'data:,'} alt="" hidden={!item.photoKey} />
+      <div class="grow">
+        <p class="gp-name" id="gp-name">{item.name}</p>
+        <p class="gp-desc small muted" id="gp-desc">{item.description}</p>
+        <ul class="gp-prices" id="gp-prices"></ul>
+        <p class="gp-flag small" id="gp-flag" hidden></p>
+      </div>
+    </div>
+  </section>
 
   <section class="card" aria-labelledby="h-photo">
     <h2 id="h-photo">Photo</h2>
@@ -103,14 +127,14 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
       <textarea id={`desc-${src}`} name={`desc:${src}`}>{item.description}</textarea>
       {others.map((l) => {
         const t = item.translations[l];
-        const [cls, text] = trState[item.tr[l]];
+        const [cls, text] = trState[item.tr[l] ?? 'missing'];
         return (
           <fieldset style="border:0;padding:0;margin:14px 0 0">
             <legend style="font-weight:700">{LN[l]} {text && <span class={`pill ${cls}`}>{text}</span>}</legend>
             <label for={`name-${l}`}>Name</label>
-            <input id={`name-${l}`} name={`name:${l}`} value={t?.name ?? ''} lang={l} />
+            <input id={`name-${l}`} name={`name:${l}`} value={t?.name ?? ''} lang={l} dir={RTL.includes(l) ? 'rtl' : undefined} />
             <label for={`desc-${l}`}>Description</label>
-            <textarea id={`desc-${l}`} name={`desc:${l}`} lang={l}>{t?.description ?? ''}</textarea>
+            <textarea id={`desc-${l}`} name={`desc:${l}`} lang={l} dir={RTL.includes(l) ? 'rtl' : undefined}>{t?.description ?? ''}</textarea>
           </fieldset>
         );
       })}
@@ -156,11 +180,17 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
         ))}
         <button type="button" class="btn small secondary" data-more-sizes>Add another size</button>
       </div>
-      <SizePresets />
+      <SizePresets own={await listSizes(db, venueId)} />
     </section>
 
     <section class="card" aria-labelledby="h-state">
       <h2 id="h-state">On the menu</h2>
+      <label for="category">Category</label>
+      <input type="hidden" name="category_was" value={item.categoryId} />
+      <select id="category" name="category">
+        {catOptions.map((o) => <option value={o.id} selected={o.id === item.categoryId}>{o.label}</option>)}
+      </select>
+      {fromPos && <p class="hint">The POS file decides the category again on the next import.</p>}
       <label for="availability">Availability</label>
       <select id="availability" name="availability">
         <option value="pos" selected={item.availableOverride === null}>Follow the POS ({item.isAvailable ? 'available' : 'sold out'})</option>
@@ -192,18 +222,52 @@ const trState = { ok: ['ok', 'Reviewed'], stale: ['warn', 'Needs review: the sou
   input.addEventListener('change', async function () {
     var file = input.files && input.files[0];
     if (!file) return;
+    var crop = await window.qmImage.cropDialog(file);
+    input.value = '';
+    if (!crop) return;
     status.textContent = 'Resizing and uploading…';
     try {
-      var r = await window.qmImage.uploadItemPhoto(input.getAttribute('data-item'), file);
+      var r = await window.qmImage.uploadItemPhoto(input.getAttribute('data-item'), file, 'item', crop);
       img.src = '/media/p/' + r.key + '-400.webp'; img.hidden = false;
+      var gi = document.getElementById('gp-img'); gi.src = img.src; gi.hidden = false;
       status.textContent = 'Photo saved.';
     } catch (e) { status.textContent = 'Upload failed (' + e.message + '). Try a JPEG or PNG under 20 MB.'; }
   });
   var rm = document.getElementById('photo-remove');
   if (rm) rm.addEventListener('click', async function () {
     var r = await fetch('/api/admin/photo?item=' + encodeURIComponent(rm.getAttribute('data-item')), { method: 'DELETE' });
-    if (r.ok) { img.hidden = true; rm.remove(); status.textContent = 'Photo removed.'; }
+    if (r.ok) { img.hidden = true; document.getElementById('gp-img').hidden = true; rm.remove(); status.textContent = 'Photo removed.'; }
   });
+
+  // live preview of the guest row, from what is typed in the form
+  var form = document.querySelector('form[method=post]:not(.card)');
+  var src = document.querySelector('.guest-preview').getAttribute('data-src');
+  var val = function (el) { return el ? (el.value.trim() || ((el.hasAttribute('data-size-pos') && el.placeholder !== 'no size') || /^sprice/.test(el.name) ? el.placeholder.trim() : '')) : ''; };
+  function money(v) { var n = Number(v.replace(',', '.')); return isFinite(n) && v !== '' ? (n % 1 ? n.toFixed(2) : String(n)) + ' ₾' : ''; }
+  function update() {
+    document.getElementById('gp-name').textContent = val(document.getElementById('name'));
+    document.getElementById('gp-desc').textContent = (document.getElementById('desc-' + src) || {}).value || '';
+    var ul = document.getElementById('gp-prices'); ul.textContent = '';
+    form.querySelectorAll('.size-row').forEach(function (row) {
+      if (row.hidden) return;
+      var show = row.querySelector('input[type=checkbox][name^=sshow]');
+      if (show && !show.checked) return;
+      var inputs = row.querySelectorAll('input:not([type=hidden]):not([type=checkbox])');
+      var price = money(val(inputs[1]));
+      if (!price) return;
+      var li = document.createElement('li');
+      var l = document.createElement('span'); l.textContent = val(inputs[0]);
+      var p = document.createElement('b'); p.textContent = price;
+      li.append(l, p); ul.appendChild(li);
+    });
+    var av = document.getElementById('availability'), vis = form.querySelector('input[name=visible]'), flag = document.getElementById('gp-flag');
+    flag.hidden = true;
+    if (vis && !vis.checked) { flag.hidden = false; flag.textContent = 'Hidden: guests do not see this dish.'; }
+    else if (av && /sold/i.test(av.options[av.selectedIndex].text)) { flag.hidden = false; flag.textContent = 'Shown as sold out.'; }
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
 })();
 </script>
 </Admin>

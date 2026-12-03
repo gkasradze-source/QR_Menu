@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { ctx, json, published } from '../../../../lib/http/admin';
+import { ctx, json, published, translateLater } from '../../../../lib/http/admin';
 import { applySnapshot, loadState } from '../../../../lib/import/apply';
 import { canApply, validate } from '../../../../lib/import/validate';
 import { normName } from '../../../../lib/hash';
@@ -9,7 +9,7 @@ import type { Blobs } from '../../../../lib/db/types';
 /** Applies a previewed import: one D1 transaction, then the snapshot goes to R2 and becomes current. */
 export const POST: APIRoute = async ({ locals, request, url }) => {
   const { db, media, venueId, userId } = ctx(locals);
-  const body = await request.json().catch(() => null) as { runId?: string; acknowledged?: string[] } | null;
+  const body = await request.json().catch(() => null) as { runId?: string; acknowledged?: string[]; links?: Record<string, string> } | null;
   const run = await db.prepare(`SELECT id, status, preview_key FROM sync_runs WHERE id = ? AND venue_id = ? AND kind = 'import'`).bind(body?.runId ?? '', venueId)
     .first<{ id: string; status: string; preview_key: string | null }>();
   if (!run || !run.preview_key) return json({ error: 'not_found' }, 404);
@@ -17,6 +17,11 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
   const obj = await media.get(run.preview_key);
   if (!obj) return json({ error: 'preview_expired' }, 410);
   const snapshot = JSON.parse(await obj.text()) as MenuSnapshot;
+  // "same dish" pairs the owner ticked in the preview
+  if (body?.links && typeof body.links === 'object') {
+    const keys = new Set(snapshot.items.map((i) => i.key));
+    snapshot.links = Object.fromEntries(Object.entries(body.links).filter(([k, v]) => keys.has(k) && typeof v === 'string' && /^i_[\w-]{4,40}$/.test(v)).slice(0, 2000));
+  }
   // validate again against the menu as it is now, not as it was at preview time
   const v = validate(snapshot, await loadState(db, venueId));
   const ack = Array.isArray(body?.acknowledged) ? body!.acknowledged.map(String) : [];
@@ -24,6 +29,7 @@ export const POST: APIRoute = async ({ locals, request, url }) => {
   try {
     const r = await applySnapshot(db, media as unknown as Blobs, { venueId, snapshot, syncRunId: run.id, userId });
     await published(locals, url.origin);
+    translateLater(locals, url.origin);
     // dishes whose file row has a photo URL and that have no photo yet: the browser fetches, resizes and uploads them
     const noPhoto = (await db.prepare(
       `SELECT i.id, i.pos_id, t.name FROM items i JOIN venues v ON v.id = i.venue_id JOIN item_translations t ON t.item_id = i.id AND t.lang = v.default_lang

@@ -16,8 +16,11 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
   <section class="card" id="step-file" aria-labelledby="h-file">
     <h2 id="h-file">1. Choose the export file</h2>
     <p class="small muted">Export the menu from your POS as .xlsx or .csv. Nothing changes on the menu until you check the preview and tap Apply.</p>
-    <label for="file">Export file</label>
-    <input id="file" type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+    <label class="dropzone" for="file" id="drop">
+      <span class="dz-title">Drop the export file here</span>
+      <span class="small muted">or tap to choose one · .xlsx or .csv, up to 5 MB</span>
+      <input id="file" type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+    </label>
     <p class="small" id="file-status" role="status"></p>
   </section>
 
@@ -47,6 +50,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
   <section class="card" aria-labelledby="h-hist">
     <h2 id="h-hist">Menu versions</h2>
     <p class="small muted">Every import saves a copy of the menu. Rolling back restores names, prices and availability from that copy; photos, translations and descriptions stay as they are.</p>
+    <p id="rollback-status" role="status"></p>
     <ul class="diff-list" id="snapshots">
       {snaps.map((s) => (
         <li class="row">
@@ -73,7 +77,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
 
   type Issue = { level: string; code: string; message: string; rows?: number[] };
   type Preview = {
-    runId: string; rows: number; items: number; stableIds: boolean; errors: Issue[]; warnings: Issue[]; ackRequired: string[]; photoUrls: number;
+    runId: string; rows: number; items: number; stableIds: boolean; errors: Issue[]; warnings: Issue[]; ackRequired: string[]; photoUrls: number; adopted?: number; pairs?: { key: string; itemId: string; fileName: string; menuName: string; score: number }[];
     diff: {
       added: { name: string; categoryPath: string[]; prices: { label: string; minor: number }[] }[];
       changed: { name: string; renamedFrom?: string; movedTo?: string[]; prices: { label: string; from: number | null; to: number | null }[]; restored: boolean }[];
@@ -93,6 +97,17 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     return j as T;
   }
   const ERR: Record<string, string> = { map_name_and_price: 'Choose at least the dish name and price columns.', empty_file: 'The file has no rows.', file_too_large: 'The file is over 5 MB.', not_xlsx: 'This is not an .xlsx file. Try saving it again as .xlsx or .csv.', needs_ack: 'Tick the warnings first.', has_errors: 'Fix the errors in the file first.' };
+
+  const drop = $('drop');
+  ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const files = (e as DragEvent).dataTransfer?.files;
+    if (!files?.length) return;
+    $<HTMLInputElement>('file').files = files;
+    $('file').dispatchEvent(new Event('change'));
+  });
 
   $('file').addEventListener('change', async () => {
     const input = $<HTMLInputElement>('file');
@@ -153,6 +168,12 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     if (p.warnings.length) {
       html += `<div class="notice warn"><b>Check before applying:</b>${p.warnings.map((w) => p.ackRequired.includes(w.code) ? `<label class="check" style="font-weight:400"><input type="checkbox" class="ack" value="${w.code}"> ${esc(w.message)}</label>` : `<p class="small" style="margin:8px 0">${esc(w.message)}</p>`).join('')}</div>`;
     }
+    if (p.adopted) html += `<p class="small">${p.adopted} rows had a size in the name of a dish already on the menu (like “Macallan 12 glass 50 ml”), so they update that dish’s size instead of adding a new dish.</p>`;
+    if (p.pairs?.length) {
+      html += `<div class="card pairs"><h3 style="margin-top:0">Same dish? ${p.pairs.length}</h3><p class="small muted">These look new, but a similar dish on your menu is missing from the file. Ticked pairs update the dish you have, keeping its photo, translations and the name guests see; the POS name is saved underneath.</p>`
+        + p.pairs.map((x) => `<label class="check pair"><input type="checkbox" class="pair-cb" data-key="${esc(x.key)}" data-item="${esc(x.itemId)}"${x.score >= 0.75 ? ' checked' : ''}> <span><b>${esc(x.fileName)}</b> <span class="small muted">in the file</span><br>= ${esc(x.menuName)} <span class="small muted">on your menu</span></span></label>`).join('')
+        + `</div>`;
+    }
     html += list('New', d.added.map((a) => `<li>${esc(a.name)} <span class="small muted">${esc(a.categoryPath.join(' › '))} · ${a.prices.map((x) => (x.label ? esc(x.label) + ' ' : '') + money(x.minor)).join(' · ')}</span></li>`), true);
     html += list('Changed', d.changed.map((c) => `<li>${esc(c.name)}${c.renamedFrom ? ` <span class="small muted">renamed from ${esc(c.renamedFrom)}</span>` : ''}${c.restored ? ' <span class="pill ok">back on the menu</span>' : ''}${c.movedTo ? ` <span class="small muted">moved to ${esc(c.movedTo.join(' › '))}</span>` : ''}<br>${c.prices.map((x) => `<span class="small">${x.label ? esc(x.label) + ': ' : ''}<span class="from">${money(x.from)}</span> → <b>${money(x.to)}</b></span>`).join(' · ')}</li>`), true);
     html += list(`Will be archived (missing twice in a row): ${archiving.length}`, archiving.map((m) => `<li>${esc(m.name)}</li>`), true);
@@ -173,8 +194,14 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     btn.disabled = true; btn.textContent = 'Applying…';
     const acknowledged = [...(Array.from(document.querySelectorAll('.ack:checked')) as unknown as HTMLInputElement[])].map((x) => x.value);
     try {
-      const r = await post<{ added: number; changed: number; archived: number; photosKept: number; photoTasks: { itemId: string; name: string; url: string }[] }>('/api/admin/import/apply', { runId, acknowledged });
+      const links: Record<string, string> = {};
+      (Array.from(document.querySelectorAll('.pair-cb:checked')) as unknown as HTMLInputElement[]).forEach((x) => { links[x.dataset.key!] = x.dataset.item!; });
+      const r = await post<{ added: number; changed: number; archived: number; photosKept: number; photoTasks: { itemId: string; name: string; url: string }[] }>('/api/admin/import/apply', { runId, acknowledged, links });
       $('step-preview').hidden = true;
+      $('step-map').hidden = true;
+      $<HTMLInputElement>('file').value = '';
+      $('file-status').textContent = '';
+      refreshVersions();
       $('done').innerHTML = `<p class="notice ok" role="status">The menu is updated: ${r.added} new, ${r.changed} changed, ${r.archived} archived. ${r.photosKept} photos kept. Guests see it now.</p>` +
         (r.photoTasks.length ? `<p>${r.photoTasks.length} dishes have a photo URL in the file but no photo yet.</p><button class="btn secondary" type="button" id="btn-photos">Fetch ${r.photoTasks.length} photos</button><p class="small" id="photo-progress"></p>` : '') +
         `<p><a href="/admin/import">Import another file</a> · <a href="/admin">Back to the menu</a></p>`;
@@ -196,13 +223,25 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     }
   });
 
-  (Array.from(document.querySelectorAll('[data-rollback]')) as unknown as HTMLButtonElement[]).forEach((b) => b.addEventListener('click', async () => {
+  /** Reloads the version list from the server, so the new "current" shows without a page reload. */
+  async function refreshVersions() {
+    try {
+      const html = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+      const fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('snapshots');
+      if (fresh) $('snapshots').replaceWith(fresh);
+    } catch { /* the list stays as it was; a reload shows it */ }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rollback]');
+    if (!b) return;
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to roll back'; b.classList.add('danger'); return; }
     b.disabled = true; b.textContent = 'Rolling back…';
     try {
       const r = await post<{ restored: number; archived: number }>('/api/admin/import/rollback', { snapshotId: b.dataset.rollback });
-      b.textContent = `Restored ${r.restored} items`;
-      setTimeout(() => location.reload(), 800);
-    } catch (e) { b.textContent = 'Failed: ' + (e as Error).message; }
-  }));
+      await refreshVersions();
+      const st = document.getElementById('rollback-status');
+      if (st) { st.textContent = `Rolled back: ${r.restored} items restored. Guests see it now.`; st.className = 'notice ok'; }
+    } catch (err) { b.disabled = false; b.textContent = 'Failed: ' + (err as Error).message; }
+  });
 </script>

@@ -57,6 +57,8 @@ export interface MenuSnapshot {
   items: SnapshotItem[];
   issues: Issue[];
   rowCount: number;
+  /** file item key -> menu item id: pairs the owner confirmed as the same dish in the preview */
+  links?: Record<string, string>;
 }
 
 export interface AdapterCapabilities {

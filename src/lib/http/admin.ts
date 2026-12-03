@@ -1,5 +1,6 @@
 import type { Db } from '../db/types';
 import { purgeVenue } from './cache';
+import { machineTranslate } from '../translate';
 
 type Locals = App.Locals;
 
@@ -21,3 +22,16 @@ export async function published(locals: Locals, origin: string): Promise<void> {
 }
 
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+
+/** After a save or an import: machine-translates what changed in the background, then refreshes the guest pages.
+ *  Does nothing without the ANTHROPIC_API_KEY secret. */
+export function translateLater(locals: Locals, origin: string, only?: { items?: string[]; categories?: string[] }): void {
+  const env = locals.runtime.env;
+  if (!env.ANTHROPIC_API_KEY || !locals.venueId) return;
+  const db = env.DB as unknown as Db;
+  locals.runtime.ctx.waitUntil(
+    machineTranslate(db, env, locals.venueId, only)
+      .then((r) => (r.done ? published(locals, origin) : undefined))
+      .catch((e) => console.warn('translateLater', (e as Error).message)),
+  );
+}

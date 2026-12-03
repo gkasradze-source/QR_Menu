@@ -21,3 +21,16 @@ describe('language detection', () => {
     expect(pickLang(null, 'ka')).toBe('ka');
   });
 });
+
+describe('guest languages', () => {
+  it('picks a phone language the venue offers, else English or Russian', async () => {
+    const { pickLang, uiText, tagText } = await import('../../src/lib/i18n');
+    expect(pickLang('tr-TR,tr;q=0.9', 'ka', ['ka', 'en', 'ru', 'tr'])).toBe('tr');
+    expect(pickLang('tr-TR,tr;q=0.9', 'ka')).toBe('en');
+    expect(pickLang('iw-IL', 'ka', ['ka', 'en', 'ru', 'he'])).toBe('he');
+    expect(pickLang('uk-UA', 'ka')).toBe('ru');
+    expect(uiText('soldOut', 'de')).toBe('Ausverkauft');
+    expect(tagText('spicy', 'he')).toBe('חריף');
+    expect(tagText('spicy', 'ru')).toBe('Острое');
+  });
+});

@@ -1,10 +1,12 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { ctx, published } from '../../lib/http/admin';
+import { ctx, published, translateLater } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
 import { LANGS } from '../../lib/db/menu';
+import { EXTRA_LANGS, LANG_INFO } from '../../lib/langs';
+import { mtEnabled } from '../../lib/translate';
 
-const { db, venueId, userId, role } = ctx(Astro.locals);
+const { db, venueId, userId, role, env } = ctx(Astro.locals);
 const venue = await getVenue(db, venueId);
 let error = '';
 if (Astro.request.method === 'POST') {
@@ -15,12 +17,16 @@ if (Astro.request.method === 'POST') {
   if (mapUrl && !/^https:\/\//.test(mapUrl)) error = 'The map link must start with https://';
   if (!error) {
     const info = { hours: s('hours', 500), address: s('address'), phone: s('phone', 40), wifi: s('wifi', 60), wifiPassword: s('wifiPassword', 60), mapUrl };
+    const picked = f.getAll('extraLang').map(String);
+    const extra = role === 'owner' ? EXTRA_LANGS.filter((l) => picked.includes(l)) : venue.extraLangs;
     await db.batch([
-      db.prepare('UPDATE venues SET price_note = ?, default_lang = ?, info_json = ? WHERE id = ?')
-        .bind(s('priceNote'), (LANGS as readonly string[]).includes(lang) && role === 'owner' ? lang : venue.defaultLang, JSON.stringify(info), venueId),
-      audit(db, venueId, userId, 'venue.settings', 'venue', venueId, {}),
+      db.prepare('UPDATE venues SET price_note = ?, default_lang = ?, info_json = ?, extra_langs = ? WHERE id = ?')
+        .bind(s('priceNote'), (LANGS as readonly string[]).includes(lang) && role === 'owner' ? lang : venue.defaultLang, JSON.stringify(info), JSON.stringify(extra), venueId),
+      audit(db, venueId, userId, 'venue.settings', 'venue', venueId, { extraLangs: extra }),
     ]);
     await published(Astro.locals, Astro.url.origin);
+    // a language just turned on is filled in the background
+    if (extra.some((l) => !venue.extraLangs.includes(l))) translateLater(Astro.locals, Astro.url.origin);
     return Astro.redirect('/admin/settings?saved=1', 303);
   }
 }
@@ -36,7 +42,14 @@ const i = venue.info;
     <select id="defaultLang" name="defaultLang" disabled={role !== 'owner'}>
       <option value="ka" selected={venue.defaultLang === 'ka'}>Georgian</option><option value="en" selected={venue.defaultLang === 'en'}>English</option><option value="ru" selected={venue.defaultLang === 'ru'}>Russian</option>
     </select>
-    <p class="small muted">Names in this language come from the POS. Guests in other languages see this language until a translation is reviewed.</p>
+    <p class="small muted">Names in this language come from the POS. Guests in other languages see this language until a translation is there.</p>
+    <fieldset style="border:0;padding:0;margin:14px 0 0" disabled={role !== 'owner'}>
+      <legend style="font-weight:700">More languages for guests</legend>
+      <p class="small muted" style="margin:4px 0 8px">Georgian, English and Russian are always on. Each language you add here is translated automatically by AI{mtEnabled(env) ? '' : ' once the ANTHROPIC_API_KEY secret is added'}; you can correct any dish on its page. Until a dish is translated, guests see it in English.</p>
+      <div class="opts lang-opts">
+        {EXTRA_LANGS.map((l) => <label class="check"><input type="checkbox" name="extraLang" value={l} checked={venue.extraLangs.includes(l)} /> {LANG_INFO[l].english} <span class="muted" lang={l}>· {LANG_INFO[l].native}</span></label>)}
+      </div>
+    </fieldset>
     <h2 style="margin-top:18px">Info sheet</h2>
     <label for="hours">Opening hours</label><textarea id="hours" name="hours">{i.hours ?? ''}</textarea>
     <label for="address">Address</label><input id="address" name="address" value={i.address ?? ''} />

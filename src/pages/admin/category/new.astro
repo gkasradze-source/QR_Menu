@@ -1,0 +1,46 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { ctx, published, translateLater } from '../../../lib/http/admin';
+import { loadAdminMenu, type AdminCategory } from '../../../lib/db/admin';
+import { createCategory } from '../../../lib/db/categories';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+let error = '';
+let name = '';
+let parent = Astro.url.searchParams.get('parent') ?? '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  name = String(f.get('name') ?? '');
+  parent = String(f.get('parent') ?? '');
+  try {
+    const id = await createCategory(db, venueId, userId, name, parent || null);
+    await published(Astro.locals, Astro.url.origin);
+    translateLater(Astro.locals, Astro.url.origin, { categories: [id] });
+    return Astro.redirect(`/admin/category/${id}?created=1`, 303);
+  } catch (e) {
+    const m = (e as Error).message;
+    if (m === 'name_required') error = 'Give the category a name.';
+    else if (m === 'bad_parent') error = 'Pick where it goes again.';
+    else throw e;
+  }
+}
+const menu = await loadAdminMenu(db, venueId);
+const LN = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
+const options: { id: string; label: string }[] = [];
+const list = (cs: AdminCategory[], depth: number) => cs.forEach((c) => { options.push({ id: c.id, label: `${'— '.repeat(depth)}${c.name}` }); list(c.children, depth + 1); });
+list(menu.roots, 0);
+---
+<Admin title="Add a category" back="/admin" nav="menu">
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  <form method="post" class="card">
+    <label for="name">Name in {LN[menu.venue.defaultLang]}</label>
+    <input id="name" name="name" value={name} required maxlength="80" autofocus />
+    <label for="parent">Inside</label>
+    <select id="parent" name="parent">
+      <option value="" selected={!parent}>Nothing: a new main section (like Dishes or Drinks)</option>
+      {options.map((o) => <option value={o.id} selected={o.id === parent}>{o.label}</option>)}
+    </select>
+    <p class="hint">You can add the English and Russian names and a cover photo on the next screen.</p>
+    <p><button class="btn" type="submit">Add category</button></p>
+  </form>
+</Admin>

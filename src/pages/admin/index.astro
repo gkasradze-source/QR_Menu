@@ -4,11 +4,19 @@ import { ctx, published } from '../../lib/http/admin';
 import { audit, categoryPath, filterItems, loadAdminMenu, menuHealth, moveRow, scanOverview, setupSteps, type AdminCategory } from '../../lib/db/admin';
 import { formatPrice } from '../../lib/money';
 import { formatDate } from '../../lib/i18n';
+import { removeItem } from '../../lib/db/admin';
+import { machineTranslate, mtEnabled } from '../../lib/translate';
+import { ALL_LANGS, LANG_INFO, type GuestLang } from '../../lib/langs';
 
-const { db, venueId, userId } = ctx(Astro.locals);
+const { db, venueId, userId, env } = ctx(Astro.locals);
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const act = String(f.get('act') ?? '');
+  if (act === 'translate') {
+    const r = await machineTranslate(db, env, venueId, undefined, { maxBatches: 4 });
+    if (r.done) await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect(`/admin?translated=${r.done}&failed=${r.failed}&left=${r.left}#h-health`, 303);
+  }
   const id = String(f.get('id') ?? '');
   const own = await db.prepare(`SELECT 1 AS ok FROM ${act.startsWith('cat') ? 'categories' : 'items'} WHERE id = ? AND venue_id = ?`).bind(id, venueId).first();
   if (own) {
@@ -25,6 +33,11 @@ if (Astro.request.method === 'POST') {
       await moveRow(db, venueId, 'items', id, act === 'up' ? -1 : 1);
     } else if (act === 'cat-up' || act === 'cat-down') {
       await moveRow(db, venueId, 'categories', id, act === 'cat-up' ? -1 : 1);
+    } else if (act === 'remove') {
+      if (await removeItem(db, venueId, userId, id)) {
+        await published(Astro.locals, Astro.url.origin);
+        return Astro.redirect('/admin?removed=1', 303);
+      }
     } else if (act === 'cat-hide') {
       await db.batch([db.prepare('UPDATE categories SET is_visible = 1 - is_visible WHERE id = ? AND venue_id = ?').bind(id, venueId), audit(db, venueId, userId, 'category.visibility', 'category', id)]);
     }
@@ -44,7 +57,7 @@ const STEP_TEXT = {
   menu: { title: 'Put your real menu in', body: 'Upload the export from your POS, or add dishes by hand if your POS can’t export.', href: '/admin/import', cta: 'Import a POS export' },
   photos: { title: 'Add photos of your best dishes', body: 'Open a dish and tap Add photo, or upload a zip of photos at once.', href: '/admin/photos', cta: 'Add photos' },
   info: { title: 'Fill in hours, address and Wi-Fi', body: 'Guests see them behind the i button on the menu.', href: '/admin/settings', cta: 'Edit venue info' },
-  look: { title: 'Choose the look', body: 'Set your name and logo, then pick one of three versions and your colour.', href: '/admin/look', cta: 'Choose the look' },
+  look: { title: 'Choose the look', body: 'Set your name and logo, then pick one of five versions and your colour.', href: '/admin/look', cta: 'Choose the look' },
   qr: { title: 'Print the table codes', body: 'Print a code per table; scans appear here from the first guest.', href: '/admin/qr', cta: 'Print QR codes' },
 } as const;
 const LANG_LABEL: Record<string, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
@@ -53,8 +66,8 @@ const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en
 const trend = scans && scans.previousTotal > 0 ? Math.round(((scans.total - scans.previousTotal) / scans.previousTotal) * 100) : null;
 const filtered = filter ? filterItems(menu.items, filter) : null;
 const pct = (n: number) => (health.total ? Math.round((n / health.total) * 100) : 0);
-const langName = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
-const FILTER_NAMES: Record<string, string> = { nodesc: 'without a description', nophoto: 'without a photo', 'notr-ka': 'missing Georgian', 'notr-en': 'missing English', 'notr-ru': 'missing Russian', soldout: 'sold out', hidden: 'hidden', overridden: 'overriding the POS' };
+const langName = (l: GuestLang) => LANG_INFO[l].english;
+const FILTER_NAMES: Record<string, string> = { nodesc: 'without a description', nophoto: 'without a photo', ...Object.fromEntries(ALL_LANGS.map((l) => [`notr-${l}`, `missing ${LANG_INFO[l].english}`])), soldout: 'sold out', hidden: 'hidden', overridden: 'overriding the POS' };
 const price = (i: (typeof menu.items)[number]) => i.prices.map((p) => (p.label ? p.label + ' ' : '') + formatPrice(p.overrideMinor ?? p.minor, menu.venue.currency) + (p.visible ? '' : ' (off)')).join(' · ');
 const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.lastImportAt).getTime()) / 86400_000) : null;
 ---
@@ -66,6 +79,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
       {' '}<a href="/admin/import">Import the latest export</a> so prices stay right.
     </p>
   )}
+  {Astro.url.searchParams.has('catdeleted') && <p class="notice ok" role="status">Category deleted.</p>}
   {Astro.url.searchParams.has('removed') && <p class="notice ok" role="status">Dish removed from the menu. <a href="/admin/removed">Undo</a></p>}
   {todo > 0 && (
     <section class="card" aria-labelledby="h-start">
@@ -122,9 +136,15 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
       <a href="/admin?filter=nodesc"><b>{pct(health.withDescription)}%</b><span class="small muted">have a description</span><div class="bar"><span style={`width:${pct(health.withDescription)}%`}></span></div></a>
       <a href="/admin?filter=nophoto"><b>{pct(health.withPhoto)}%</b><span class="small muted">have a photo</span><div class="bar"><span style={`width:${pct(health.withPhoto)}%`}></span></div></a>
       {health.otherLangs.map((l) => (
-        <a href={`/admin?filter=notr-${l}`}><b>{pct(health.translated[l])}%</b><span class="small muted">in {langName[l]}</span><div class="bar"><span style={`width:${pct(health.translated[l])}%`}></span></div></a>
+        <a href={`/admin?filter=notr-${l}`}><b>{pct(health.translated[l] ?? 0)}%</b><span class="small muted">in {langName(l)}</span><div class="bar"><span style={`width:${pct(health.translated[l] ?? 0)}%`}></span></div></a>
       ))}
     </div>
+    {Astro.url.searchParams.has('translated') && (
+      <p class="notice ok" role="status">Translated {Astro.url.searchParams.get('translated')} dishes and categories automatically. Guests see them now{Number(Astro.url.searchParams.get('left')) > 0 ? '. Some are still waiting: tap the button again.' : '.'}{Number(Astro.url.searchParams.get('failed')) > 0 ? ` ${Astro.url.searchParams.get('failed')} could not be translated this time.` : ''}</p>
+    )}
+    {health.otherLangs.some((l) => (health.translated[l] ?? 0) < health.total) && (mtEnabled(env)
+      ? <form method="post" class="row" style="margin:8px 0"><input type="hidden" name="act" value="translate" /><button class="btn secondary" type="submit">Translate the missing ones automatically</button><span class="small muted">Done by AI; marked “auto” until you check them.</span></form>
+      : <p class="small muted">New and renamed dishes are translated automatically once the ANTHROPIC_API_KEY secret is added.</p>)}
     <p class="small muted">{health.total} dishes and drinks on the menu. Updated {formatDate(menu.venue.menuUpdatedAt, 'en') || 'never'}. Tap a number to see what is missing.</p>
   </section>
 
@@ -144,6 +164,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
     <>
       <div class="row" style="margin:0 0 10px">
         <a class="btn small" href="/admin/item/new">Add a dish</a>
+        <a class="btn small secondary" href="/admin/category/new">Add a category</a>
         <a class="btn small secondary" href="/admin/bulk">Edit prices and stock in a table</a>
         <a class="btn small secondary" href="/admin?filter=soldout">Sold out</a>
         <a class="btn small secondary" href="/admin?filter=hidden">Hidden</a>
@@ -166,20 +187,32 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
                       <span class="tools">
                         <form method="post"><input type="hidden" name="id" value={i.id} /><button class="icon-btn" name="act" value="up" aria-label={`Move ${i.name} up`} disabled={k === 0}>↑</button></form>
                         <form method="post"><input type="hidden" name="id" value={i.id} /><button class="icon-btn" name="act" value="soldout" aria-label={i.soldOut ? `Mark ${i.name} available` : `Mark ${i.name} sold out`} title="Sold out">{i.soldOut ? '✕' : '✓'}</button></form>
+                        <details class="more-menu">
+                          <summary class="icon-btn" aria-label={`More for ${i.name}`}>⋯</summary>
+                          <div class="more-pop">
+                            <a href={`/admin/item/${i.id}`}>Edit</a>
+                            <form method="post"><input type="hidden" name="id" value={i.id} /><button name="act" value="hide">{i.visible ? 'Hide for now' : 'Show again'}</button></form>
+                            <form method="post"><input type="hidden" name="id" value={i.id} /><button name="act" value="remove" class="danger-text">Remove from the menu</button></form>
+                          </div>
+                        </details>
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
               {c.children.map((ch, k, arr) => render(ch, k, arr))}
-              {c.children.length === 0 && <div class="add-row"><a class="small" href={`/admin/item/new?category=${c.id}`}>Add a dish to {c.name}</a></div>}
+              <div class="add-row">
+                {c.children.length === 0 && <a class="small" href={`/admin/item/new?category=${c.id}`}>Add a dish to {c.name}</a>}
+                <a class="small" href={`/admin/category/new?parent=${c.id}`}>Add a category inside</a>
+                <a class="small" href={`/admin/category/${c.id}`}>Rename, photo or delete</a>
+              </div>
             </div>
           </details>
           {/* outside the summary: buttons inside a summary are a nested control that screen readers can't reach */}
           <span class="tools cat-tools">
             <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-up" aria-label={`Move ${c.name} up`} disabled={n === 0}>↑</button></form>
             <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-down" aria-label={`Move ${c.name} down`} disabled={n === all.length - 1}>↓</button></form>
-            <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-hide" aria-label={c.visible ? `Hide ${c.name}` : `Show ${c.name}`}>{c.visible ? '◉' : '○'}</button></form>
+            <form method="post"><input type="hidden" name="id" value={c.id} /><button class="icon-btn" name="act" value="cat-hide" aria-label={c.visible ? `Hide ${c.name}` : `Show ${c.name}`} title={c.visible ? 'Shown to guests: tap to hide' : 'Hidden: tap to show'}>{c.visible ? '◉' : '○'}</button></form>
           </span>
           </div>
         );

@@ -3,18 +3,19 @@
  * because Workers on workers.dev don't get the zone cache. Purged on publish.
  */
 import { pickLang } from '../i18n';
+import { ALL_LANGS } from '../langs';
 
 const FRESH_S = 60;
 const STALE_S = 86_400;
 const THEMES = ['', 'typeset', 'night', 'compass', 'plate', 'grid'];
-const LANG_KEYS = ['', 'ka', 'en', 'ru'];
+const LANG_KEYS = ['', ...ALL_LANGS];
 
 /** One cache entry per page, language and theme preview; nothing else about the request matters. */
 export function guestCacheKey(url: URL, acceptLanguage: string | null): string {
   const slug = url.pathname.split('/')[1] ?? '';
   const q = url.searchParams.get('lang');
   // '' = the venue's default language (no usable Accept-Language)
-  const lang = q === 'ka' || q === 'en' || q === 'ru' ? q : pickLang(acceptLanguage, '' as never);
+  const lang = q && (ALL_LANGS as readonly string[]).includes(q) ? q : pickLang(acceptLanguage, '' as never, ALL_LANGS);
   const t = url.searchParams.get('theme') ?? '';
   return keyFor(url.origin, slug, lang, THEMES.includes(t) ? t : '');
 }

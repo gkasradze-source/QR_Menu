@@ -12,7 +12,7 @@
 .tile:has(.tile-img){color:#fff}
 .tile-n{display:none}
 .tile-name{font-size:20px;color:inherit}
-.tile-count{position:absolute;top:10px;right:10px;padding:2px 9px;border-radius:8px;background:#fff;color:var(--fg);font-weight:600}
+.tile-count{position:absolute;top:10px;inset-inline-end:10px;padding:2px 9px;border-radius:8px;background:#fff;color:var(--fg);font-weight:600}
 .tile:disabled{opacity:1;background:#b9c1b8;color:var(--fg)}
 .tile:disabled::after{display:none}
 .tile[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent)}
@@ -41,7 +41,7 @@
 .list .item-desc{color:inherit;opacity:.82;font-size:13px;-webkit-line-clamp:1}
 .list .item-flag{color:inherit}
 .list .photo-mark{display:none}
-.list .item-price{position:absolute;top:10px;right:10px;margin:0;padding:3px 9px;border-radius:8px;background:#fff;color:var(--fg);font-size:15px;font-weight:700;max-width:calc(100% - 20px)}
+.list .item-price{position:absolute;top:10px;inset-inline-end:10px;margin:0;padding:3px 9px;border-radius:8px;background:#fff;color:var(--fg);font-size:15px;font-weight:700;max-width:calc(100% - 20px)}
 /* A dish with sizes lists each size and price under its name, so the guest sees both without opening it */
 .list .item-prices{order:2;display:flex;flex-direction:column;align-items:stretch;gap:1px;max-width:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid rgba(255,255,255,.35);color:inherit;text-align:left;font-size:13px;font-weight:600}
 .list .item-prices .v{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
@@ -57,3 +57,15 @@
 
 .sheet-photo{background:#000;object-fit:contain}
 .sheet-tags li{background:#e8ebe5}
+
+/* A dish without a photo is a full-width text row, not an empty colour block */
+.list .item:not(.has-photo){grid-column:1/-1}
+.list .item:not(.has-photo) .item-btn{aspect-ratio:auto;min-height:56px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:12px 14px;background:var(--surface);color:var(--fg)}
+.list .item:not(.has-photo) .item-btn:active{background:var(--surface);opacity:.7}
+.list .item:not(.has-photo) .item-main{flex:1 1 60%;min-width:0}
+.list .item:not(.has-photo) .item-desc{color:var(--muted);opacity:1;-webkit-line-clamp:2}
+.list .item:not(.has-photo) .item-btn:has(.item-prices) .item-desc{display:-webkit-box}
+.list .item:not(.has-photo) .item-price{position:static;padding:0;background:none;font-size:16px}
+.list .item:not(.has-photo) .item-prices{order:0;flex:1 1 100%;border-top:1px solid var(--line);font-size:14px}
+.list .item:not(.has-photo) .item-prices .vl{color:var(--muted);opacity:1}
+.list .item:not(.has-photo) .item-flag{color:var(--muted)}
