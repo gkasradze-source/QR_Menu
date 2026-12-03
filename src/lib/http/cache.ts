@@ -7,20 +7,28 @@ import { ALL_LANGS } from '../langs';
 
 const FRESH_S = 60;
 const STALE_S = 86_400;
-const THEMES = ['', 'typeset', 'night', 'compass', 'plate', 'grid'];
 const LANG_KEYS = ['', ...ALL_LANGS];
+/** Workers Free allows 50 Cache API calls per request (put, match and delete all count), shared with fetch().
+ *  A purge must stay well under that, or the admin save that triggers it fails. */
+export const MAX_PURGE_CALLS = 20;
 
-/** One cache entry per page, language and theme preview; nothing else about the request matters. */
-export function guestCacheKey(url: URL, acceptLanguage: string | null): string {
+/** One cache entry per page and language; nothing else about the request matters.
+ *  Returns null for requests that must not be cached: the admin's ?theme= previews render fresh every time. */
+export function guestCacheKey(url: URL, acceptLanguage: string | null): string | null {
+  if (url.searchParams.has('theme')) return null;
   const slug = url.pathname.split('/')[1] ?? '';
   const q = url.searchParams.get('lang');
   // '' = the venue's default language (no usable Accept-Language)
   const lang = q && (ALL_LANGS as readonly string[]).includes(q) ? q : pickLang(acceptLanguage, '' as never, ALL_LANGS);
-  const t = url.searchParams.get('theme') ?? '';
-  return keyFor(url.origin, slug, lang, THEMES.includes(t) ? t : '');
+  return keyFor(url.origin, slug, lang);
 }
-function keyFor(origin: string, slug: string, lang: string, theme: string) {
-  return `${origin}/__guest/${slug}?l=${lang}&t=${theme}`;
+function keyFor(origin: string, slug: string, lang: string) {
+  return `${origin}/__guest/${slug}?l=${lang}`;
+}
+
+/** Every cache key a venue's guest page can have. */
+export function venueCacheKeys(origin: string, slug: string): string[] {
+  return LANG_KEYS.map((l) => keyFor(origin, slug, l));
 }
 
 export async function serveCached(
@@ -58,11 +66,15 @@ function clientHeaders(h: Headers, state: string): Headers {
 }
 
 /** Drop every cached variant of a venue's guest page in this data centre, and through the zone API when configured. */
+/** Never throws: a failed purge must not turn a saved change into an error page. */
 export async function purgeVenue(origin: string, slug: string, env: { CF_PURGE_TOKEN?: string; CF_ZONE_ID?: string }): Promise<void> {
   const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
-  const keys: string[] = [];
-  for (const l of LANG_KEYS) for (const t of THEMES) keys.push(keyFor(origin, slug, l, t));
-  if (cache) await Promise.all(keys.map((k) => cache.delete(k)));
+  const keys = venueCacheKeys(origin, slug);
+  if (cache) {
+    const r = await Promise.allSettled(keys.map((k) => cache.delete(k)));
+    const failed = r.filter((x) => x.status === 'rejected') as PromiseRejectedResult[];
+    if (failed.length) console.warn('purgeVenue', failed.length, 'cache deletes failed:', String(failed[0]?.reason));
+  }
   if (env.CF_PURGE_TOKEN && env.CF_ZONE_ID) {
     // Custom-domain deployments: also purge the public URLs from the zone cache.
     const files = [`${origin}/${slug}`, ...['ka', 'en', 'ru'].map((l) => `${origin}/${slug}?lang=${l}`)];

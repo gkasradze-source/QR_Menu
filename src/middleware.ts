@@ -70,10 +70,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return res;
   }
 
-  // Guest menu pages: edge-cached per language and theme, purged on publish.
+  // Guest menu pages: edge-cached per language (theme previews are not cached), purged on publish.
   if (request.method === 'GET' && first && !RESERVED.has(first) && /^\/[a-z0-9-]+\/?$/.test(path)) {
     const key = guestCacheKey(url, request.headers.get('accept-language'));
-    const res = await serveCached(key, locals.runtime.ctx, () => next());
+    const res = key ? await serveCached(key, locals.runtime.ctx, () => next()) : await next();
     return secure(res, false);
   }
   return secure(await next(), false);
