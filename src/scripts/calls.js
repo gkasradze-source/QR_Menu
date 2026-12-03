@@ -12,6 +12,15 @@
   var baseTitle = document.title;
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  /* one span per piece, so the admin's Russian switch can translate each on its own */
+  function parts(tag, cls, pieces) {
+    var e = el(tag, cls);
+    pieces.forEach(function (p, i) {
+      if (i) e.appendChild(document.createTextNode(' · '));
+      var s = el('span', null, p.text); if (p.user) s.setAttribute('data-user', ''); e.appendChild(s);
+    });
+    return e;
+  }
   function ago(iso) {
     var m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
     return m < 1 ? t('just now') : t('{n} min ago').replace('{n}', m);
@@ -40,10 +49,10 @@
   function card(c) {
     var li = el('li', 'call ' + c.status);
     var head = el('div', 'call-head');
-    head.appendChild(el('b', 'call-table', c.table));
+    var tb = el('b', 'call-table', c.table); tb.setAttribute('data-user', ''); head.appendChild(tb);
     head.appendChild(el('span', 'call-kind', kindText(c.kind)));
     li.appendChild(head);
-    li.appendChild(el('p', 'call-meta', ago(c.createdAt) + (c.status === 'seen' ? ' · ' + t('On the way') : '')));
+    li.appendChild(parts('p', 'call-meta', [{ text: ago(c.createdAt) }].concat(c.status === 'seen' ? [{ text: t('On the way') }] : [])));
     var row = el('div', 'call-actions');
     if (c.status === 'open') {
       var b1 = el('button', 'btn', t('On my way')); b1.type = 'button';
@@ -63,7 +72,7 @@
     data.active.forEach(function (c) { list.appendChild(card(c)); });
     recent.textContent = '';
     data.recent.forEach(function (c) {
-      recent.appendChild(el('li', null, c.table + ' · ' + kindText(c.kind) + ' · ' + (c.status === 'cancelled' ? t('cancelled by the guest') : t('done')) + ' ' + ago(c.updatedAt)));
+      recent.appendChild(parts('li', null, [{ text: c.table, user: true }, { text: kindText(c.kind) }, { text: c.status === 'cancelled' ? t('cancelled by the guest') : t('done') }, { text: ago(c.updatedAt) }]));
     });
     var open = data.active.filter(function (c) { return c.status === 'open'; });
     document.title = (open.length ? '(' + open.length + ') ' : '') + baseTitle;
