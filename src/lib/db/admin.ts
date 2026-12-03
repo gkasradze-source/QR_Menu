@@ -4,6 +4,7 @@ import { newId } from '../ids';
 import type { Db, Stmt } from './types';
 import { LANGS, TAGS, parseInfo, parseTheme, type Lang, type Tag, type VenueInfo, type VenueTheme } from './menu';
 import { parseExtraLangs, venueLangs, type ExtraLang, type GuestLang } from '../langs';
+import { ALLERGENS, isAllergen, type Allergen } from '../features';
 
 /** Per language: the three the menu is written in always, the venue's extra languages when turned on. */
 export type PerLang<T> = Record<Lang, T> & Partial<Record<ExtraLang, T>>;
@@ -48,6 +49,8 @@ export interface AdminItem {
   name: string; posName: string; nameOverridden: boolean; description: string;
   photoKey: string | null; visible: boolean; soldOut: boolean; availableOverride: number | null; isAvailable: boolean;
   prices: AdminPrice[]; tags: Tag[];
+  /** the owner ticked "allergens checked": an empty list then means none of the 14 */
+  allergensChecked: boolean; allergens: Allergen[]; kcal: number | null;
   /** per non-source language: 'ok' (reviewed) | 'auto' (machine translation of the current text) | 'stale' (source changed) | 'missing' */
   tr: PerLang<'ok' | 'auto' | 'stale' | 'missing' | 'source'>;
   translations: PerLang<{ name: string; description: string; reviewed: boolean } | null>;
@@ -58,17 +61,18 @@ export interface AdminMenu { venue: AdminVenue; roots: AdminCategory[]; items: A
 export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu> {
   const venue = await getVenue(db, venueId);
   const src = venue.defaultLang;
-  const [cats, catTr, items, itemTr, prices, tags] = await Promise.all([
+  const [cats, catTr, items, itemTr, prices, tags, allergens] = await Promise.all([
     db.prepare('SELECT id, parent_id, position, is_visible, source, photo_key FROM categories WHERE venue_id = ? ORDER BY position').bind(venueId)
       .all<{ id: string; parent_id: string | null; position: number; is_visible: number; source: string; photo_key: string | null }>(),
     db.prepare('SELECT category_id AS id, lang, COALESCE(name_override, name) AS name FROM category_translations WHERE venue_id = ?').bind(venueId).all<{ id: string; lang: string; name: string }>(),
-    db.prepare('SELECT id, category_id, pos_id, source, position, photo_key, is_visible, is_available, available_override FROM items WHERE venue_id = ? AND is_archived = 0 ORDER BY position').bind(venueId)
-      .all<{ id: string; category_id: string; pos_id: string | null; source: 'pos' | 'admin'; position: number; photo_key: string | null; is_visible: number; is_available: number; available_override: number | null }>(),
+    db.prepare('SELECT id, category_id, pos_id, source, position, photo_key, is_visible, is_available, available_override, kcal, allergens_checked FROM items WHERE venue_id = ? AND is_archived = 0 ORDER BY position').bind(venueId)
+      .all<{ id: string; category_id: string; pos_id: string | null; source: 'pos' | 'admin'; position: number; photo_key: string | null; is_visible: number; is_available: number; available_override: number | null; kcal: number | null; allergens_checked: number }>(),
     db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(venueId)
       .all<{ id: string; lang: string; name: string; name_override: string | null; description: string; source_hash: string; reviewed: number }>(),
     db.prepare('SELECT id, item_id, label, label_override, price_minor, override_minor, source, is_visible FROM item_prices WHERE venue_id = ? ORDER BY position').bind(venueId)
       .all<{ id: string; item_id: string; label: string; label_override: string | null; price_minor: number; override_minor: number | null; source: 'pos' | 'admin'; is_visible: number }>(),
     db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(venueId).all<{ item_id: string; tag: Tag }>(),
+    db.prepare('SELECT item_id, allergen FROM item_allergens WHERE venue_id = ?').bind(venueId).all<{ item_id: string; allergen: Allergen }>(),
   ]);
   const group = <T extends { id: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) m.set(r.id, [...(m.get(r.id) ?? []), r]); return m; };
   const trBy = group(itemTr.results);
@@ -82,6 +86,8 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
   }
   const tagBy = new Map<string, Tag[]>();
   for (const t of tags.results) tagBy.set(t.item_id, [...(tagBy.get(t.item_id) ?? []), t.tag]);
+  const allergenBy = new Map<string, Allergen[]>();
+  for (const a of allergens.results) allergenBy.set(a.item_id, [...(allergenBy.get(a.item_id) ?? []), a.allergen]);
 
   const categories = new Map<string, AdminCategory>();
   for (const c of cats.results) {
@@ -108,6 +114,7 @@ export async function loadAdminMenu(db: Db, venueId: string): Promise<AdminMenu>
       name, posName: s?.name ?? '', nameOverridden: !!s?.name_override, description: desc,
       photoKey: i.photo_key, visible: !!i.is_visible, isAvailable: !!i.is_available, availableOverride: i.available_override,
       soldOut: !(i.available_override ?? i.is_available), prices: priceBy.get(i.id) ?? [], tags: tagBy.get(i.id) ?? [], tr, translations,
+      allergensChecked: !!i.allergens_checked, allergens: ALLERGENS.filter((a) => allergenBy.get(i.id)?.includes(a)), kcal: i.kcal ?? null,
     };
     all.push(item);
     categories.get(i.category_id)?.items.push(item);
@@ -145,13 +152,14 @@ export async function menuHealth(db: Db, menu: AdminMenu): Promise<Health> {
   };
 }
 
-export type HealthFilter = 'nodesc' | 'nophoto' | `notr-${GuestLang}` | 'soldout' | 'hidden' | 'overridden';
+export type HealthFilter = 'nodesc' | 'nophoto' | `notr-${GuestLang}` | 'soldout' | 'hidden' | 'overridden' | 'noallergens';
 export function filterItems(items: AdminItem[], f: string | null): AdminItem[] {
   if (!f) return items;
   if (f === 'nodesc') return items.filter((i) => !i.description.trim());
   if (f === 'nophoto') return items.filter((i) => !i.photoKey);
   if (f === 'soldout') return items.filter((i) => i.soldOut);
   if (f === 'hidden') return items.filter((i) => !i.visible);
+  if (f === 'noallergens') return items.filter((i) => !i.allergensChecked);
   if (f === 'overridden') return items.filter((i) => i.nameOverridden || i.prices.some((p) => p.overrideMinor !== null || p.labelOverride !== null));
   const m = /^notr-([a-z]{2})$/.exec(f);
   if (m) return items.filter((i) => { const t = i.tr[m[1] as GuestLang]; return t === 'stale' || t === 'missing'; });
@@ -175,6 +183,18 @@ export interface ItemEdit {
   tags: Tag[];
   availability: 'pos' | 'soldout' | 'available';
   visible: boolean;
+  /** left out: allergens and calories stay as they are */
+  allergens?: { checked: boolean; list: Allergen[] };
+  kcal?: number | null;
+}
+
+/** Calories as typed by the owner: a whole number 0 to 10000, '' for none; undefined when it isn't a number. */
+export function parseKcal(raw: string): number | null | undefined {
+  const s = raw.trim().replace(/\s*k?cal$/i, '');
+  if (!s) return null;
+  if (!/^\d{1,5}$/.test(s)) return undefined;
+  const n = Number(s);
+  return n <= 10000 ? n : undefined;
 }
 
 export async function saveItem(db: Db, venueId: string, userId: string, itemId: string, edit: ItemEdit, extra: Stmt[] = []): Promise<void> {
@@ -215,9 +235,17 @@ export async function saveItem(db: Db, venueId: string, userId: string, itemId: 
   stmts.push(...sizeStatements(db, venueId, item, edit));
   stmts.push(db.prepare('DELETE FROM item_tags WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId));
   for (const t of edit.tags) if ((TAGS as readonly string[]).includes(t)) stmts.push(db.prepare('INSERT INTO item_tags (item_id, venue_id, tag) VALUES (?, ?, ?)').bind(itemId, venueId, t));
+  if (edit.allergens) {
+    const list = [...new Set(edit.allergens.list.filter(isAllergen))];
+    stmts.push(db.prepare('DELETE FROM item_allergens WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId));
+    for (const a of list) stmts.push(db.prepare('INSERT INTO item_allergens (item_id, venue_id, allergen) VALUES (?, ?, ?)').bind(itemId, venueId, a));
+    // ticking an allergen is checking the dish; an empty list only counts as "none" when the owner says so
+    stmts.push(db.prepare('UPDATE items SET allergens_checked = ? WHERE id = ? AND venue_id = ?').bind(edit.allergens.checked || list.length > 0 ? 1 : 0, itemId, venueId));
+  }
+  if (edit.kcal !== undefined) stmts.push(db.prepare('UPDATE items SET kcal = ? WHERE id = ? AND venue_id = ?').bind(edit.kcal, itemId, venueId));
   const av = edit.availability === 'pos' ? null : edit.availability === 'soldout' ? 0 : 1;
   stmts.push(db.prepare('UPDATE items SET available_override = ?, is_visible = ?, updated_at = ? WHERE id = ? AND venue_id = ?').bind(av, edit.visible ? 1 : 0, now, itemId, venueId));
-  stmts.push(audit(db, venueId, userId, 'item.edit', 'item', itemId, { nameOverride: nameOv, availability: edit.availability, visible: edit.visible, tags: edit.tags }));
+  stmts.push(audit(db, venueId, userId, 'item.edit', 'item', itemId, { nameOverride: nameOv, availability: edit.availability, visible: edit.visible, tags: edit.tags, allergens: edit.allergens, kcal: edit.kcal }));
   await db.batch([...stmts, ...extra]);
 }
 

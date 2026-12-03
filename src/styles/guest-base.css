@@ -168,3 +168,67 @@ body.locked{overflow:hidden}
 [dir=rtl] .sheet-where,[dir=rtl] .sheet-title{margin-left:48px;margin-right:0}
 [dir=rtl] .back svg,[dir=rtl] .chev{transform:scaleX(-1)}
 [dir=rtl] .vp,[dir=rtl] .item-price,[dir=rtl] .sheet-prices .p,[dir=rtl] .waiter-prices .p{direction:ltr;unicode-bidi:isolate}
+
+/* Reviews: a card under the sections, a row in the info sheet */
+.rate-card{margin:22px 0 4px;padding:18px 14px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);text-align:center}
+.rate-q{margin:0;font-size:19px;font-weight:var(--title-weight);letter-spacing:-.01em}
+.rate-hint{margin:2px 0 8px;color:var(--muted);font-size:14px}
+.rate-stars{display:flex;justify-content:center;gap:2px}
+.star{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;color:var(--accent-text)}
+.star svg{width:34px;height:34px;stroke-width:1.5}
+.star.on svg{fill:var(--accent);stroke:var(--accent)}
+.star:active{background:var(--line)}
+.info-rate{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;font-size:17px;font-weight:600}
+.info-rate-btn{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+.info-rate-btn svg{width:24px;height:24px}
+
+/* Feature sheet: rating, allergy filter, waiter call */
+.fx-sheet .rate-stars{margin:8px 0 6px}
+.fx-sub{margin:0 0 12px;color:var(--muted);font-size:15px}
+.fx-note{margin:12px 0 0;color:var(--muted);font-size:13px;text-align:center}
+.fx-field{display:block;width:100%;margin:0 0 10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg);font:inherit;font-size:16px;resize:vertical}
+.fx-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin:0 0 10px;padding:0 16px;border-radius:25px;border:1px solid var(--line);background:none;color:var(--fg);font:inherit;font-weight:700;font-size:16px;text-decoration:none;cursor:pointer}
+.fx-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.fx-btn.ghost{border-color:transparent;color:var(--muted);font-weight:600}
+.fx-btn:disabled{opacity:.5}
+.fx-actions,.fx-options{display:grid;gap:0;margin-top:8px}
+.fx-center{text-align:center;margin-inline-end:0}
+.fx-done{width:76px;height:76px;margin:12px auto 10px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
+.fx-done svg{width:38px;height:38px;stroke-width:2.2}
+.fx-done.busy{animation:pulse 1s ease-in-out infinite alternate}
+.fx-seen{display:table;margin:0 auto 12px;padding:4px 12px;border-radius:14px;background:var(--surface);font-weight:700;font-size:14px}
+@keyframes pulse{to{opacity:.55}}
+
+/* Allergens: the dish card, the filter and the marks it leaves on dishes */
+.sheet-allergens{margin:0 0 14px}
+.sheet-h{margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+:lang(ka) .sheet-h{text-transform:none;letter-spacing:0}
+.al-chips{display:flex;flex-wrap:wrap;gap:8px}
+.al-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 10px;border-radius:18px;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--fg);background:none}
+.al-chip svg{width:18px;height:18px;stroke-width:1.7}
+.al-pick .al-chip{min-height:44px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.al-pick .al-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.al-chip.hit{background:#b3260e;border-color:#b3260e;color:#fff}
+.al-none{margin:0;font-weight:600}
+.al-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.sheet-kcal{margin:10px 0 0;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}
+.al-open{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-10px 0 14px;padding:0 14px 0 10px;border-radius:22px;border:1px solid var(--line);font-size:15px;font-weight:600;color:var(--fg)}
+.al-open svg{width:20px;height:20px}
+.al-open.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.al-btn{position:relative}
+.al-count{position:absolute;top:4px;inset-inline-end:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.al-warn{display:inline-block;align-self:flex-start;margin-top:6px;padding:3px 9px;border-radius:10px;font-size:12.5px;font-weight:700;line-height:1.3;background:#b3260e;color:#fff}
+.al-unknown .al-warn{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.al-hit .item-btn>:not(.item-main),.al-hit .item-main>:not(.al-warn){opacity:.38}
+.searching .home .al-open{display:none}
+
+/* Waiter calls: the table's bar */
+.has-tbar body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.tbar{position:fixed;inset-inline:0;bottom:0;z-index:30;display:flex;align-items:center;gap:8px;max-width:640px;margin:0 auto;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.tbar-table{margin:0;flex:0 0 auto;max-width:28%;font-size:13px;line-height:1.2;color:var(--muted);overflow:hidden}
+.tbar-table b{display:block;color:var(--fg);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbar-btn{flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:4px 12px;border-radius:24px;border:1px solid var(--line);font-weight:700;font-size:14px;line-height:1.15;text-align:center;color:var(--fg)}
+.tbar-btn span{min-width:0;overflow-wrap:anywhere}
+.tbar-btn.primary{flex:1.4;background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tbar-btn svg{flex:0 0 auto;width:20px;height:20px}
+.locked .tbar{visibility:hidden}

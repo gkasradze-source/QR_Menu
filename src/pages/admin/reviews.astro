@@ -1,0 +1,76 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { audit } from '../../lib/db/admin';
+import { getFeatures, listReviews, markReviewsRead, reviewStats, saveFeatures } from '../../lib/db/feedback';
+import { cleanGoogleUrl } from '../../lib/features';
+import { LANG_INFO, type GuestLang } from '../../lib/langs';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const raw = String(f.get('google') ?? '').trim();
+  const google = cleanGoogleUrl(raw);
+  if (raw && !google) error = 'That doesn’t look like a Google review link. Copy it from your Google Business Profile: Ask for reviews › Share review form. It starts with https://g.page/ or https://search.google.com/.';
+  if (!error) {
+    const cur = await getFeatures(db, venueId);
+    const next = { ...cur, reviews: { on: f.get('on') === 'on', google } };
+    await saveFeatures(db, venueId, next);
+    await audit(db, venueId, userId, 'venue.reviews', 'venue', venueId, next.reviews).run();
+    await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect('/admin/reviews?saved=1', 303);
+  }
+}
+const features = await getFeatures(db, venueId);
+const [stats, notes] = await Promise.all([reviewStats(db, venueId, 30), listReviews(db, venueId, { notesOnly: true, limit: 100 })]);
+// opening the page reads the notes; the dot shows which were new this time
+await markReviewsRead(db, venueId);
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const max = Math.max(1, ...stats.byStars);
+const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
+---
+<Admin title="Reviews" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
+  {error && <p class="notice bad" role="alert">{error}</p>}
+
+  <section class="card" aria-labelledby="h-rate">
+    <h2 id="h-rate">Last 30 days</h2>
+    {stats.count === 0
+      ? <p class="small muted">No ratings yet. {features.reviews.on ? 'Guests rate from the card under the sections on the menu’s first screen, and from the info sheet.' : 'Turn reviews on below to ask guests.'}</p>
+      : (
+        <div class="row" style="align-items:flex-start;gap:24px">
+          <div><p class="big-num" style="margin:0">{stats.average?.toFixed(1)}</p><p class="small muted" style="margin:4px 0 0">{`average of ${stats.count} ${stats.count === 1 ? 'rating' : 'ratings'}`}</p></div>
+          <div class="bars grow" aria-label="Ratings by stars">
+            {[5, 4, 3, 2, 1].map((n) => (
+              <div><span>{n} ★</span><span><i style={`width:${Math.round(((stats.byStars[n - 1] ?? 0) / max) * 100)}%`}></i></span><span class="small">{stats.byStars[n - 1]}</span></div>
+            ))}
+          </div>
+        </div>
+      )}
+  </section>
+
+  <section class="card" aria-labelledby="h-notes">
+    <h2 id="h-notes">Notes from guests</h2>
+    <p class="hint" style="margin:0 0 8px">Only you and your team see these. Guests who gave 1 to 3 stars are asked to write here instead of on Google.</p>
+    {notes.length === 0 && <p class="small muted">No notes yet.</p>}
+    {notes.map((r) => (
+      <article class:list={['review', { unread: !r.readAt }]}>
+        <p class="stars-row" aria-label={`${r.stars} of 5 stars`}>{stars(r.stars)}</p>
+        {r.note && <p data-user>{r.note}</p>}
+        {r.contact && <p class="small">Contact: <b data-user>{r.contact}</b></p>}
+        <p class="meta"><span data-nt>{when(r.createdAt)}</span>{r.table && <> · <span data-user>{r.table}</span></>}{r.lang && LANG_INFO[r.lang as GuestLang] && <> · <span data-nt>{LANG_INFO[r.lang as GuestLang].native}</span></>}{!r.readAt && <> · <span class="pill ok">new</span></>}</p>
+      </article>
+    ))}
+  </section>
+
+  <form method="post" class="card" aria-labelledby="h-rset">
+    <h2 id="h-rset">Settings</h2>
+    <label class="check"><input type="checkbox" name="on" checked={features.reviews.on} /> Ask guests to rate their visit</label>
+    <p class="hint">Shows “How was your visit?” under the sections on the menu’s first screen, and “Rate your visit” in the info sheet.</p>
+    <label for="google">Your Google review link</label>
+    <input id="google" name="google" type="url" inputmode="url" value={features.reviews.google} data-user placeholder="https://g.page/r/…/review" />
+    <p class="hint">Guests who give 4 or 5 stars are asked to post on Google. Guests who give fewer are asked to write to you first, with a small link to Google too: Google doesn’t allow offering the link only to happy guests. Without a link, every rating stays here.</p>
+    <button class="btn" type="submit" style="margin-top:12px">Save</button>
+  </form>
+</Admin>

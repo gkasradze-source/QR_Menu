@@ -16,7 +16,7 @@ async function inRussian(res: Response): Promise<Response> {
   return out;
 }
 
-const RESERVED = new Set(['admin', 'api', 'media', 't', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
+const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
 const SECURITY: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
