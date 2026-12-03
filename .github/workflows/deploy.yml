@@ -101,6 +101,20 @@ jobs:
           ls photos-out/p | xargs -P 8 -I{} npx wrangler r2 object put "qr-menu-media/p/{}" --file "photos-out/p/{}" --content-type image/webp --cache-control "public, max-age=31536000, immutable" --remote
           npx wrangler d1 execute DB --remote --file=photos-out/photos.sql
           echo "Dish photos added: $(grep -c '^UPDATE' photos-out/photos.sql)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Erdinger front page (once; the dark look Giorgi drew, never replaces an owner's own front page or logo)
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          q() { npx wrangler d1 execute DB --remote --json --command "$1"; }
+          V="v_$(printf %s erdinger-batumi | sha256sum | cut -c1-12)"
+          done=$(q "SELECT COUNT(*) AS n FROM audit_log WHERE venue_id = '$V' AND action = 'home.seeded'" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(String(JSON.parse(s)[0].results[0].n)))")
+          if [ "$done" != "0" ]; then echo "Front page already set up, skipped."; exit 0; fi
+          q "SELECT c.id, COALESCE(t.name_override, t.name) AS name FROM categories c LEFT JOIN category_translations t ON t.category_id = c.id AND t.lang = 'en' WHERE c.venue_id = '$V' AND c.parent_id IS NULL AND c.is_visible = 1 ORDER BY c.position" > sections.json
+          npm install --no-save --no-audit --no-fund sharp@0.34.5
+          node scripts/seed-front.mjs sections.json front-out
+          for f in $(cd front-out && find p l -type f); do npx wrangler r2 object put "qr-menu-media/$f" --file "front-out/$f" --content-type image/webp --cache-control "public, max-age=31536000, immutable" --remote; done
+          npx wrangler d1 execute DB --remote --file=front-out/front.sql
+          echo "Front page set up (dark look, switched on)." >> "$GITHUB_STEP_SUMMARY"
       - name: Automatic translation (optional)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
