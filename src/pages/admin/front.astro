@@ -1,7 +1,7 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
-import { audit, loadAdminMenu, type AdminCategory } from '../../lib/db/admin';
+import { audit, loadAdminMenu, photoInUse, type AdminCategory } from '../../lib/db/admin';
 import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
 import { MAX_TILES, cleanHref, parseHome, starterHome, type HomeConfig, type HomeText, type HomeTile, type TileTo } from '../../lib/home';
 import imageJs from '../../scripts/admin-image.js?raw';
@@ -111,6 +111,9 @@ const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undef
         const body = t.to.kind === 'page' ? t.to.body : {};
         const href = t.to.kind === 'url' ? t.to.href : '';
         const missing = t.to.kind === 'cat' && !menu.categories.get(t.to.id)?.visible;
+        // without its own photo, a category tile shows the category's cover or a dish photo: show it here too
+        const tcat = t.to.kind === 'cat' ? menu.categories.get(t.to.id) : undefined;
+        const inUse = !t.photo && tcat && venue.theme.photos ? photoInUse(tcat) : null;
         return (
           <fieldset class="tile-ed" data-tile>
             <legend>Tile {i + 1}</legend>
@@ -142,14 +145,16 @@ const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undef
               <label for={`t${i}-href`}>Link</label>
               <input id={`t${i}-href`} name={`t${i}.href`} value={href} placeholder="https://…" maxlength="500" />
             </div>
-            <div class="photo-box" data-photo>
-              <img class="home-thumb" src={img(t.photo)} alt="" hidden={!t.photo} />
+            <div class="photo-box" data-photo data-auto={inUse ? `/media/p/${inUse.key}-800.webp` : undefined}>
+              <img class:list={['home-thumb', { 'auto-photo': !!inUse }]} src={t.photo ? img(t.photo) : inUse ? `/media/p/${inUse.key}-800.webp` : 'data:,'} alt="" hidden={!t.photo && !inUse} />
               <div class="grow">
                 <div class="row">
                   <label class="btn small secondary" style="margin:0"><span data-add>{t.photo ? 'Replace photo' : 'Add photo'}</span><input type="file" accept="image/*" class="sr-only" /></label>
                   <button type="button" class="btn small secondary" data-remove hidden={!t.photo}>Remove photo</button>
                 </div>
-                <p class="small muted" role="status" data-status></p>
+                <p class="small muted" role="status" data-status>{inUse && (inUse.from
+                  ? <>Guests now see the photo of the dish <a href={`/admin/item/${inUse.from.id}`}>{inUse.from.name}</a>, picked automatically. Add a photo to choose your own.</>
+                  : <>Guests now see this category's <a href={`/admin/category/${tcat!.id}`}>cover photo</a>. Add a photo to use a different one here.</>)}</p>
               </div>
               <input type="hidden" name={`t${i}.photo`} value={t.photo ?? ''} />
             </div>
@@ -204,8 +209,10 @@ const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undef
         var input = box.querySelector('input[type=file]'), hidden = box.querySelector('input[type=hidden]');
         var thumb = box.querySelector('.home-thumb'), status = box.querySelector('[data-status]');
         var remove = box.querySelector('[data-remove]'), add = box.querySelector('[data-add]');
+        var auto = box.getAttribute('data-auto');
         function set(key) {
-          hidden.value = key || ''; thumb.hidden = !key; if (key) thumb.src = '/media/p/' + key + '-800.webp';
+          hidden.value = key || ''; thumb.hidden = !key && !auto; thumb.src = key ? '/media/p/' + key + '-800.webp' : auto || 'data:,';
+          thumb.classList.toggle('auto-photo', !key && !!auto);
           remove.hidden = !key; add.textContent = key ? 'Replace photo' : 'Add photo';
         }
         input.addEventListener('change', async function () {

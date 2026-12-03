@@ -547,7 +547,6 @@ export const RU: Record<string, string> = {
   'Category added. Add dishes to it from the menu list, or give it a photo below.': 'Категория добавлена. Добавьте в неё блюда из списка меню или задайте фото ниже.',
   'from POS': 'из POS',
   'Cover photo': 'Обложка',
-  'Shown on the section tile in Night table and Plate grid. Without one, the first dish photo is used.': 'Показывается на плитке раздела в вариантах «Ночной стол» и «Сетка тарелок». Без неё используется фото первого блюда.',
   'Name and place': 'Название и место',
   'Inside': 'Внутри',
   'Nothing: it’s a main section': 'Ничего: это основной раздел',
@@ -769,4 +768,15 @@ export const RU: Record<string, string> = {
   '· on, dark': '· включена, тёмная',
   '· on, light': '· включена, светлая',
   'A welcome screen with a big photo and large tiles in front of the menu (beer menu, dishes, live sports, promotions, address). Light or dark. Edit it ›': 'Приветственный экран с большим фото и крупными плитками перед меню (пиво, блюда, спорт, акции, адрес). Светлый или тёмный. Изменить ›',
+  // ── pictures guests see that were picked automatically ──
+  'Shown on the section tile in Night table and Plate grid, and on the front page tile for this category. Without one, the first dish photo is used.': 'Показывается на плитке раздела в версиях Night table и Plate grid и на плитке этой категории на главной странице. Без неё берётся первое фото блюда.',
+  'Guests now see the photo of the dish': 'Сейчас гости видят фото блюда',
+  ', picked automatically. Add a photo to choose your own.': ', выбранное автоматически. Добавьте фото, чтобы выбрать своё.',
+  'Guests now see this category\'s': 'Сейчас гости видят',
+  'cover photo': 'обложку этой категории',
+  '. Add a photo to use a different one here.': '. Добавьте фото, чтобы поставить здесь другое.',
+  'Guests now see': 'Сейчас гости видят',
+  ', picked automatically': ', выбранное автоматически',
+  ', picked automatically. To change its picture, open the dish and replace its photo.': ', выбранное автоматически. Чтобы сменить картинку, откройте блюдо и замените его фото.',
+  '. To change its picture, open the dish and replace its photo.': '. Чтобы сменить картинку, откройте блюдо и замените его фото.',
 };

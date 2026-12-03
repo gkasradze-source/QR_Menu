@@ -463,3 +463,20 @@ export async function setupSteps(db: Db, venueId: string, health: Health, venue:
     { id: 'qr', done: (tables?.n ?? 0) > 0 && (scans?.n ?? 0) > 0 },
   ];
 }
+
+/**
+ * The picture guests see for a category, picked the way the guest page picks it: the owner's cover photo,
+ * else the first dish photo inside it (its own dishes first, then its sub-categories, in menu order).
+ * `from` is the dish whose photo stands in, so the admin can say where an automatic picture comes from.
+ */
+export function photoInUse(c: AdminCategory): { key: string; from: AdminItem | null } | null {
+  if (c.photoKey) return { key: c.photoKey, from: null };
+  const find = (x: AdminCategory): AdminItem | null => {
+    const own = x.items.find((i) => i.visible && i.photoKey);
+    if (own) return own;
+    for (const ch of x.children) { if (!ch.visible) continue; const hit = find(ch); if (hit) return hit; }
+    return null;
+  };
+  const it = find(c);
+  return it ? { key: it.photoKey!, from: it } : null;
+}

@@ -264,3 +264,5 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 @media (min-width:720px){.look-pick{grid-template-columns:1fr 1fr;gap:8px}}
 .sticky-save{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:5;margin:0}
 @media (min-width:900px){.sticky-save{bottom:12px}}
+/* a picture guests see that the owner didn't choose (picked automatically): shown, marked with a dashed edge */
+.photo-box img.auto-photo{outline:2px dashed var(--field-line);outline-offset:2px;opacity:.9}
