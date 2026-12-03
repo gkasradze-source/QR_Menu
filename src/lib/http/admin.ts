@@ -15,9 +15,8 @@ export async function published(locals: Locals, origin: string): Promise<void> {
   const db = locals.runtime.env.DB;
   const v = await db.prepare('SELECT slug FROM venues WHERE id = ?').bind(locals.venueId ?? '').first<{ slug: string }>();
   if (v) {
-    const p = purgeVenue(origin, v.slug, locals.runtime.env);
-    locals.runtime.ctx.waitUntil(p);
-    await p;
+    // purgeVenue never throws, so a cache hiccup can't turn a saved change into an error page
+    await purgeVenue(origin, v.slug, locals.runtime.env);
   }
 }
 
