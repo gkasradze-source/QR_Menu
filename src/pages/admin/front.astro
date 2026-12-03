@@ -37,6 +37,8 @@ if (Astro.request.method === 'POST') {
   tiles = tiles.slice(0, MAX_TILES);
   const home = parseHome(JSON.stringify({
     on: f.get('on') === 'on', look: get('look'), pattern: f.get('pattern') === 'on', hero: photo('hero'),
+    accent: f.get('accentOwn') === 'on' ? get('accent') : null, lines: f.get('linesOwn') === 'on' ? get('lines') : null,
+    headFont: get('headFont'), textFont: get('textFont'),
     kicker: texts('kicker'), headline: texts('headline'), tagline: texts('tagline'), tiles,
     location: { on: f.get('loc.on') === 'on', title: texts('loc.title'), sub: texts('loc.sub'), photo: photo('loc.photo') },
   }));
@@ -59,6 +61,8 @@ menu.roots.forEach((c) => walk(c, 0));
 const catName = (id: string) => menu.categories.get(id)?.name ?? '';
 const img = (k: string | null) => (k ? `/media/p/${k}-800.webp` : 'data:,');
 const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
+// each look's own colours, shown in the pickers until the owner picks theirs
+const LOOK_ACC = { light: '#c8102e', dark: '#dcae52' }, LOOK_LINES = { light: '#b8915a', dark: '#dcae52' };
 ---
 <Admin title="Front page" nav="look" back="/admin/look">
   <a slot="top" class="btn small secondary" href={`/${venue.slug}?home=${h.look}`} target="_blank" rel="noopener">Preview</a>
@@ -75,6 +79,34 @@ const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undef
       </div>
       <label class="check"><input type="checkbox" name="pattern" checked={h.pattern} /> Diamond pattern in the corner of the photo</label>
       <p class="hint">The dish lists keep the version you chose under Look. Preview links show the front page even while it is off.</p>
+    </section>
+
+    <section class="card" aria-labelledby="style-h">
+      <h2 id="style-h">Colours and fonts</h2>
+      <p class="small muted">Leave these off to keep the look's own colours and type.</p>
+      <div class="color-row">
+        <label class="check"><input type="checkbox" name="accentOwn" checked={!!h.accent} /> My own accent colour</label>
+        <input type="color" name="accent" value={h.accent ?? LOOK_ACC[h.look]} aria-label="Accent colour" />
+      </div>
+      <p class="small muted" style="margin-top:2px">The line under the headline, the map pin, buttons.</p>
+      <div class="color-row">
+        <label class="check"><input type="checkbox" name="linesOwn" checked={!!h.lines} /> My own line colour</label>
+        <input type="color" name="lines" value={h.lines ?? LOOK_LINES[h.look]} aria-label="Line colour" />
+      </div>
+      <p class="small muted" style="margin-top:2px">Tile edges, arrows, the tagline and the last word of a tile title in the dark look.</p>
+      <label for="headFont">Headings</label>
+      <select id="headFont" name="headFont">
+        <option value="auto" selected={h.headFont === 'auto'}>The look's own (serif in light, tall and narrow in dark)</option>
+        <option value="display" selected={h.headFont === 'display'}>Tall and narrow</option>
+        <option value="serif" selected={h.headFont === 'serif'}>Serif</option>
+        <option value="sans" selected={h.headFont === 'sans'}>Plain</option>
+      </select>
+      <label for="textFont">Other text</label>
+      <select id="textFont" name="textFont">
+        <option value="sans" selected={h.textFont === 'sans'}>Plain</option>
+        <option value="serif" selected={h.textFont === 'serif'}>Serif</option>
+      </select>
+      <p class="hint">Georgian has no tall and narrow letters: Georgian headings use the plain font with it.</p>
     </section>
 
     <section class="card" aria-labelledby="hero-h">

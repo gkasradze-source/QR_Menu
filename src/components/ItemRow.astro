@@ -4,8 +4,9 @@ import type { GuestLang } from '../lib/langs';
 import { formatPrice } from '../lib/money';
 import { uiText } from '../lib/i18n';
 
-interface Props { item: PublicItem; lang: GuestLang; photos: boolean; currency: string }
-const { item, lang, photos, currency } = Astro.props;
+/** soldOut: the owner's wording for "Sold out" in this language, if any */
+interface Props { item: PublicItem; lang: GuestLang; photos: boolean; currency: string; soldOut?: string }
+const { item, lang, photos, currency, soldOut } = Astro.props;
 const multi = item.prices.length > 1 || (item.prices[0]?.label.en ?? '') !== '';
 const showPhoto = photos && !!item.photo;
 ---
@@ -17,7 +18,7 @@ const showPhoto = photos && !!item.photo;
     <span class="item-main">
       <span class="item-name" data-k={`i:${item.id}`}>{item.name[lang]}</span>
       {item.description[lang] && <span class="item-desc" data-k={`d:${item.id}`}>{item.description[lang]}</span>}
-      {item.soldOut && <span class="item-flag" data-k="u:soldOut">{uiText('soldOut', lang)}</span>}
+      {item.soldOut && <span class="item-flag" data-k="u:soldOut">{soldOut ?? uiText('soldOut', lang)}</span>}
     </span>
     {photos && item.photo && <svg class="photo-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-8 8" /></svg>}
     {!multi ? (

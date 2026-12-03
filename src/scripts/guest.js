@@ -293,6 +293,7 @@
       else if (k[0] === 'd') v = D.items[k[1]] && D.items[k[1]].d;
       else if (k[0] === 'l') v = D.items[k[1]] && D.items[k[1]].p[+k[2]] && D.items[k[1]].p[+k[2]][0];
       else if (k[0] === 'x' && k[1] === 'updated') v = D.updated;
+      else if (k[0] === 'v') v = D.vi && D.vi[k[1]];
       else if (k[0] === 'h') {
         v = D.home && D.home[k.slice(1).join(':')];
         // tile titles keep their last word in its own span (the accent in the dark look)

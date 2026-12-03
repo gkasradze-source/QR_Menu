@@ -20,7 +20,7 @@ async function leftovers(page: Page, names: string[]): Promise<string[]> {
         if (t) out.push(strip(t));
       } else {
         const el = n as Element;
-        for (const a of ['placeholder', 'aria-label', 'title', 'alt']) { const v = el.getAttribute(a); if (v && !el.closest('[data-user],[lang]:not(html)')) out.push(strip(v)); }
+        for (const a of ['placeholder', 'aria-label', 'title', 'alt']) { const v = el.getAttribute(a); if (v && !el.closest('[data-user],[data-nt],[lang]:not(html)')) out.push(strip(v)); }
       }
     }
     return out;
@@ -28,7 +28,7 @@ async function leftovers(page: Page, names: string[]): Promise<string[]> {
 }
 
 const PAGES = ['/admin', '/admin/import', '/admin/qr', '/admin/look', '/admin/more', '/admin/settings', '/admin/sizes', '/admin/team', '/admin/account',
-  '/admin/bulk', '/admin/photos', '/admin/removed', '/admin/item/new', '/admin/category/new', '/admin/reviews', '/admin/calls', '/admin/front'];
+  '/admin/bulk', '/admin/photos', '/admin/removed', '/admin/item/new', '/admin/category/new', '/admin/reviews', '/admin/calls', '/admin/front', '/admin/words', '/admin/tags'];
 
 test('the admin reads in Russian after the switch, and back in English', async ({ page }) => {
   // dish, category and venue names are the restaurant's own text: they stay as they are

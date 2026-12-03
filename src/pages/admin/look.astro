@@ -15,7 +15,8 @@ if (Astro.request.method === 'POST') {
   if (f.get('form') === 'brand') {
     const name = String(f.get('name') ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (name) {
-      const theme = { ...venue.theme, logoHasName: f.get('logoHasName') === 'on', logoPlate: f.get('logoPlate') === 'on' };
+      const appName = String(f.get('appName') ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+      const theme = { ...venue.theme, logoHasName: f.get('logoHasName') === 'on', logoPlate: f.get('logoPlate') === 'on', appName: appName || undefined };
       await db.batch([
         db.prepare('UPDATE venues SET name = ?, theme_json = ? WHERE id = ?').bind(name, JSON.stringify(theme), venueId),
         audit(db, venueId, userId, 'venue.brand', 'venue', venueId, { name, logoHasName: theme.logoHasName, logoPlate: theme.logoPlate }),
@@ -83,6 +84,9 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       <input type="hidden" name="form" value="brand" />
       <label for="name">Restaurant name</label>
       <input id="name" name="name" value={venue.name} required maxlength="80" />
+      <label for="appName">Name under the phone icon</label>
+      <input id="appName" name="appName" value={t.appName ?? ''} maxlength="30" placeholder={venue.name.slice(0, 12)} data-nt />
+      <p class="small muted" style="margin-top:4px">When a guest adds the menu to the phone's home screen. Short names fit best (about 12 letters). The icon is your logo, and its background follows the front page colour when the front page is on.</p>
       <label>Logo</label>
       <div class="photo-box">
         <img id="logo" class="logo-thumb" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="Current logo" hidden={!t.logoKey} />

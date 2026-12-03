@@ -3,22 +3,27 @@ import { listSizes, sizeKey, sizeTexts } from './venue-sizes';
 import type { Db } from './types';
 import { parseFeatures, type Allergen, type Features } from '../features';
 import { parseHome, type HomeConfig } from '../home';
+import { cleanInfoTr, parseWords, type InfoTr, type Words } from '../words';
 
 import { LANGS, isExtra, parseExtraLangs, venueLangs, type ExtraLang, type GuestLang, type Lang } from '../langs';
 export { LANGS, type Lang };
-export const TAGS = ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature'] as const;
-export type Tag = (typeof TAGS)[number];
+export { BUILTIN_TAGS as TAGS } from '../words';
+/** a built-in tag (vegan, spicy, ...) or one of the venue's own (c + id); see src/lib/words.ts */
+export type Tag = string;
 
 export type ThemeStyle = 'typeset' | 'night' | 'compass' | 'plate' | 'grid';
 /** logoW/logoH: pixel size of the stored logo (for layout without jumps). logoHasName: the logo already shows the name, so guests see the logo in place of the text name. logoPlate: a white backing so a dark logo shows on dark versions. */
 export interface VenueTheme { style: ThemeStyle; accent: string; photos: boolean; logoKey?: string; logoW?: number; logoH?: number; logoHasName?: boolean; logoPlate?: boolean;
   /** the dish at the top of the Black plate menu: a dish id, 'none', or unset for the automatic pick */
-  featured?: string }
-export interface VenueInfo { hours?: string; address?: string; phone?: string; wifi?: string; wifiPassword?: string; mapUrl?: string }
+  featured?: string;
+  /** the name under the icon when a guest adds the menu to the phone's home screen; unset = the first 12 letters of the name */
+  appName?: string }
+/** tr: the price note, hours and address in other languages (the plain fields are the main language) */
+export interface VenueInfo { hours?: string; address?: string; phone?: string; wifi?: string; wifiPassword?: string; mapUrl?: string; tr?: InfoTr }
 
 export interface VenueRow {
   id: string; slug: string; name: string; currency: string; default_lang: string;
-  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null; extra_langs?: string; features_json?: string; home_json?: string;
+  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null; extra_langs?: string; features_json?: string; home_json?: string; words_json?: string;
 }
 
 export function parseTheme(json: string): VenueTheme {
@@ -29,9 +34,14 @@ export function parseTheme(json: string): VenueTheme {
     ? { logoKey: t.logoKey, logoW: dim(t.logoW) ?? 192, logoH: dim(t.logoH) ?? 192, logoHasName: t.logoHasName === true, logoPlate: t.logoPlate === true }
     : {};
   return { style, accent: /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? t.accent! : '#0b3d91', photos: t.photos !== false, ...logo,
-    ...(typeof t.featured === 'string' && /^[\w-]{1,64}$/.test(t.featured) ? { featured: t.featured } : {}) };
+    ...(typeof t.featured === 'string' && /^[\w-]{1,64}$/.test(t.featured) ? { featured: t.featured } : {}),
+    ...(typeof t.appName === 'string' && t.appName.trim() ? { appName: t.appName.trim().slice(0, 30) } : {}) };
 }
-export function parseInfo(json: string): VenueInfo { return safeJson<VenueInfo>(json, {}); }
+export function parseInfo(json: string): VenueInfo {
+  const i = safeJson<VenueInfo>(json, {});
+  const tr = cleanInfoTr(i.tr);
+  return { ...i, tr };
+}
 export function safeJson<T>(s: string | null | undefined, fallback: T): T {
   try { return s ? (JSON.parse(s) as T) : fallback; } catch { return fallback; }
 }
@@ -49,7 +59,7 @@ export interface PublicItem {
 }
 export interface PublicCategory { id: string; name: Texts; photo?: string | null; items: PublicItem[]; children: PublicCategory[]; count: number }
 export interface PublicMenu {
-  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; langs: GuestLang[]; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo; features: Features; home: HomeConfig };
+  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; langs: GuestLang[]; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo; features: Features; home: HomeConfig; words: Words };
   sections: PublicCategory[];
   itemCount: number;
 }
@@ -146,7 +156,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   return {
     venue: {
       id: v.id, slug: v.slug, name: v.name, currency: v.currency, defaultLang: src, langs, priceNote: v.price_note,
-      updatedAt: v.menu_updated_at, theme, info: parseInfo(v.info_json), features: parseFeatures(v.features_json), home: parseHome(v.home_json),
+      updatedAt: v.menu_updated_at, theme, info: parseInfo(v.info_json), features: parseFeatures(v.features_json), home: parseHome(v.home_json), words: parseWords(v.words_json),
     },
     sections,
     itemCount: sections.reduce((s, c) => s + c.count, 0),

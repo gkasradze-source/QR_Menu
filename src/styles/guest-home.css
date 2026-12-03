@@ -116,3 +116,11 @@ html[data-home=light]:is(.at-landing,.at-page) .menu-btn{color:var(--lp-acc)}
 .lp-page-title{font-family:"LP Serif",serif;font-style:italic;font-weight:800;text-transform:none}
 .lp-page-body{white-space:pre-line;font-size:17px;line-height:1.55;margin:0 0 8px}
 @media (prefers-reduced-motion:reduce){.lp-tile:active,.lp-loc:active{transform:none}}
+
+/* The owner's fonts (Admin → Front page): headings and body text */
+html[data-hfont=display] :is(.lp-headline,.lp-tile-title,.lp-page-title,.lp-top .brand-hero){font-family:"LP Display","LP Sans",sans-serif}
+html[data-hfont=serif] :is(.lp-headline,.lp-tile-title,.lp-page-title,.lp-top .brand-hero){font-family:"LP Serif",serif}
+html[data-hfont=sans] :is(.lp-headline,.lp-tile-title,.lp-page-title,.lp-top .brand-hero){font-family:"LP Sans",sans-serif}
+html[data-tfont=serif]:is(.at-landing,.at-page){--font:"LP Serif"}
+/* the dark headline is sized for narrow letters: wider ones get a smaller size so a word never breaks */
+html[data-home=dark]:is([data-hfont=serif],[data-hfont=sans]) .lp-headline{font-size:min(120px,calc((min(100vw,640px) - 24px) / (var(--hl-chars,8) * .78)));line-height:.95}

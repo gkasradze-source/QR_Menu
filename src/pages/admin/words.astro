@@ -1,0 +1,72 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { audit, getVenue } from '../../lib/db/admin';
+import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
+import { WORD_GROUPS, defaultWord, parseWords, word, type HomeText } from '../../lib/words';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+const venue = await getVenue(db, venueId);
+const langs = venue.langs;
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const w: Record<string, HomeText> = {};
+  const broken: string[] = [];
+  for (const { k, what } of WORD_GROUPS.flatMap((g) => g.keys)) {
+    const t: HomeText = {};
+    for (const l of langs) {
+      const s = String(f.get(`${k}.${l}`) ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      // the built-in text typed again is no change
+      if (!s || s === defaultWord(k, l)) continue;
+      if (defaultWord(k, 'en').includes('{n}') && !s.includes('{n}')) { broken.push(`${what} (${LANG_INFO[l].english})`); continue; }
+      t[l] = s;
+    }
+    if (Object.keys(t).length) w[k] = t;
+  }
+  const next = parseWords(JSON.stringify({ ...venue.words, w }));
+  await db.batch([
+    db.prepare('UPDATE venues SET words_json = ? WHERE id = ?').bind(JSON.stringify(next), venueId),
+    audit(db, venueId, userId, 'venue.words', 'venue', venueId, { words: Object.keys(next.w).length }),
+  ]);
+  await published(Astro.locals, Astro.url.origin);
+  if (!broken.length) return Astro.redirect('/admin/words?saved=1', 303);
+  error = broken.join('; ');
+  venue.words = next;
+}
+const W = venue.words;
+const main = venue.defaultLang;
+const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
+const own = Object.keys(W.w).length;
+---
+<Admin title="Guest words" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see your wording now.</p>}
+  {error && <p class="notice bad" role="alert"><span>Saved, except these words, which lost the number mark</span> <code data-nt>{'{n}'}</code>: <span data-nt>{error}</span></p>}
+  <form method="post">
+    <section class="card">
+      <p class="small muted" style="margin-top:0">The buttons and short texts on the guest menu. Open a word to change it in any language. An empty box keeps the built-in text, so you only fill in what you want to change. Dish and section names are edited on their own pages; tag names under <a href="/admin/tags">Dish tags</a>.</p>
+      {own > 0 && <p class="small" style="margin-bottom:0"><span>Words with your own wording:</span> <b>{own}</b></p>}
+    </section>
+    {WORD_GROUPS.map((g) => (
+      <section class="card">
+        <h2>{g.title}</h2>
+        <ul class="word-list">
+          {g.keys.map(({ k, what }) => (
+            <li>
+              <p class="word-what">{what}</p>
+              <p class="word-now"><span class:list={{ 'word-own': !!W.w[k]?.[main] }} lang={main} data-nt>{word(W, k, main)}</span>{W.w[k] && <span> · your wording</span>}</p>
+              <details class="other-langs">
+                <summary>Change</summary>
+                {langs.map((l) => (
+                  <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`${k}.${l}`} value={W.w[k]?.[l] ?? ''} maxlength="300" placeholder={defaultWord(k, l)} {...field(l)} data-nt /></div>
+                ))}
+              </details>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    <p class="small muted">The 14 allergen names and the allergen safety notes are fixed: they follow the EU allergen list, so every guest reads the same legal wording.</p>
+    <div class="sticky-actions"><button class="btn block" type="submit">Save</button></div>
+  </form>
+</Admin>

@@ -67,15 +67,25 @@ const encText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 const encAttr = (s: string) => encText(s).replace(/"/g, '&quot;');
 const ATTRS = /(\s(?:placeholder|aria-label|title|alt|label|data-tr)=")([^"]*)(")/g;
 
-/** Translates the text and the visible attributes of an HTML page; scripts, styles and textareas are left alone. */
+const VOID = /^<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b/i;
+/**
+ * Translates the text and the visible attributes of an HTML page; scripts, styles and textareas are left alone,
+ * and so is anything inside an element marked data-nt (the restaurant's own text, guest-language words).
+ */
 export function translateHtml(html: string, tr: (s: string) => string = ru): string {
+  let nt = 0; // depth inside a data-nt element
   return html.split(/(<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<textarea\b[\s\S]*?<\/textarea>|<[^>]+>)/i).map((part) => {
     if (!part) return part;
     if (part.startsWith('<')) {
       if (/^<(script|style|textarea|!--)/i.test(part)) return part;
       if (/^<html\b/i.test(part)) return part.replace(/\slang="en"/, ' lang="ru"');
+      const closing = part.startsWith('</');
+      const opens = !closing && !VOID.test(part) && !part.endsWith('/>');
+      if (nt > 0) { if (closing) nt--; else if (opens) nt++; return part; }
+      if (/\sdata-nt[\s=>]/.test(part)) { if (opens) nt = 1; return part; }
       return part.replace(ATTRS, (all, a: string, v: string, z: string) => { const d = decode(v); const t = tr(d); return t === d ? all : a + encAttr(t) + z; });
     }
+    if (nt > 0) return part;
     const d = decode(part);
     const t = tr(d);
     return t === d ? part : encText(t);

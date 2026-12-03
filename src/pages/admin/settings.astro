@@ -3,7 +3,8 @@ import Admin from '../../layouts/Admin.astro';
 import { ctx, published, translateLater } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
 import { LANGS } from '../../lib/db/menu';
-import { EXTRA_LANGS, LANG_INFO } from '../../lib/langs';
+import { EXTRA_LANGS, LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
+import { cleanInfoTr, INFO_TEXTS } from '../../lib/words';
 import { mtEnabled } from '../../lib/translate';
 
 const { db, venueId, userId, role, env } = ctx(Astro.locals);
@@ -16,7 +17,9 @@ if (Astro.request.method === 'POST') {
   const mapUrl = s('mapUrl', 500);
   if (mapUrl && !/^https:\/\//.test(mapUrl)) error = 'The map link must start with https://';
   if (!error) {
-    const info = { hours: s('hours', 500), address: s('address'), phone: s('phone', 40), wifi: s('wifi', 60), wifiPassword: s('wifiPassword', 60), mapUrl };
+    // the same texts in the other guest languages; an empty box shows the main text
+    const tr = cleanInfoTr(Object.fromEntries(INFO_TEXTS.map((k) => [k, Object.fromEntries(venue.langs.map((l) => [l, s(`${k}.${l}`, k === 'hours' ? 500 : 300)]))])));
+    const info = { hours: s('hours', 500), address: s('address'), phone: s('phone', 40), wifi: s('wifi', 60), wifiPassword: s('wifiPassword', 60), mapUrl, tr };
     const picked = f.getAll('extraLang').map(String);
     const extra = role === 'owner' ? EXTRA_LANGS.filter((l) => picked.includes(l)) : venue.extraLangs;
     await db.batch([
@@ -31,13 +34,21 @@ if (Astro.request.method === 'POST') {
   }
 }
 const i = venue.info;
+const others = venue.langs.filter((l) => l !== venue.defaultLang);
+const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
+const filled = (k: (typeof INFO_TEXTS)[number]) => others.filter((l) => i.tr?.[k]?.[l]).length;
 ---
 <Admin title="Settings" back="/admin/more" nav="more">
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved.</p>}
   {error && <p class="notice bad" role="alert">{error}</p>}
   <form method="post" class="card">
     <p class="small muted" style="margin-top:0">The restaurant's name and logo are under <a href="/admin/look">Look</a>.</p>
-    <label for="priceNote">Price note (menu footer)</label><input id="priceNote" name="priceNote" value={venue.priceNote} />
+    <label for="priceNote">Price note (menu footer), in {LANG_INFO[venue.defaultLang].english}</label><input id="priceNote" name="priceNote" value={venue.priceNote} />
+    <details class="other-langs">
+      <summary>In other languages{filled('priceNote') > 0 && ` (${filled('priceNote')} written)`}</summary>
+      <p class="small muted">Empty: guests in that language see the text above.</p>
+      {others.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`priceNote.${l}`} value={i.tr?.priceNote?.[l] ?? ''} maxlength="300" {...field(l)} /></div>)}
+    </details>
     <label for="defaultLang">Main language of the menu</label>
     <select id="defaultLang" name="defaultLang" disabled={role !== 'owner'}>
       <option value="ka" selected={venue.defaultLang === 'ka'}>Georgian</option><option value="en" selected={venue.defaultLang === 'en'}>English</option><option value="ru" selected={venue.defaultLang === 'ru'}>Russian</option>
@@ -52,7 +63,17 @@ const i = venue.info;
     </fieldset>
     <h2 style="margin-top:18px">Info sheet</h2>
     <label for="hours">Opening hours</label><textarea id="hours" name="hours">{i.hours ?? ''}</textarea>
+    <details class="other-langs">
+      <summary>In other languages{filled('hours') > 0 && ` (${filled('hours')} written)`}</summary>
+      <p class="small muted">Empty: guests in that language see the text above.</p>
+      {others.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><textarea name={`hours.${l}`} rows="3" maxlength="500" {...field(l)}>{i.tr?.hours?.[l] ?? ''}</textarea></div>)}
+    </details>
     <label for="address">Address</label><input id="address" name="address" value={i.address ?? ''} />
+    <details class="other-langs">
+      <summary>In other languages{filled('address') > 0 && ` (${filled('address')} written)`}</summary>
+      <p class="small muted">Empty: guests in that language see the text above.</p>
+      {others.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`address.${l}`} value={i.tr?.address?.[l] ?? ''} maxlength="300" {...field(l)} /></div>)}
+    </details>
     <label for="mapUrl">Map link</label><input id="mapUrl" name="mapUrl" type="url" value={i.mapUrl ?? ''} placeholder="https://maps.google.com/…" />
     <label for="phone">Phone</label><input id="phone" name="phone" type="tel" value={i.phone ?? ''} />
     <label for="wifi">Wi-Fi name</label><input id="wifi" name="wifi" value={i.wifi ?? ''} />

@@ -14,9 +14,17 @@ export type TileTo =
   | { kind: 'page'; body: HomeText }
   | { kind: 'url'; href: string };
 export interface HomeTile { id: string; title: HomeText; photo: string | null; to: TileTo }
+export type HeadFont = 'auto' | 'display' | 'serif' | 'sans';
+export type TextFont = 'sans' | 'serif';
 export interface HomeConfig {
   on: boolean;
   look: HomeLook;
+  /** the owner's colours: accent (buttons, pin, rule) and lines (tile edges, arrows); null = the look's own */
+  accent: string | null;
+  lines: string | null;
+  /** headings (headline, tile titles, page titles): auto = the look's own (serif light, condensed dark) */
+  headFont: HeadFont;
+  textFont: TextFont;
   /** Bavarian-style lozenge pattern in a corner of the hero */
   pattern: boolean;
   hero: string | null;
@@ -64,9 +72,14 @@ export function parseHome(json: string | null | undefined): HomeConfig {
   const photo = (p: unknown) => (typeof p === 'string' && PHOTO.test(p) ? p : null);
   const tiles = Array.isArray(h.tiles) ? h.tiles : [];
   const loc = (h.location && typeof h.location === 'object' ? h.location : {}) as Record<string, unknown>;
+  const hex = (c: unknown) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null);
   return {
     on: h.on === true,
     look: h.look === 'dark' ? 'dark' : 'light',
+    accent: hex(h.accent),
+    lines: hex(h.lines),
+    headFont: h.headFont === 'display' || h.headFont === 'serif' || h.headFont === 'sans' ? h.headFont : 'auto',
+    textFont: h.textFont === 'serif' ? 'serif' : 'sans',
     pattern: h.pattern !== false,
     hero: photo(h.hero),
     kicker: cleanText(h.kicker, 60),
@@ -94,8 +107,19 @@ export function perLang(t: HomeText, langs: readonly GuestLang[], main: GuestLan
 /** A first front page for a venue that has none: one tile per section, then the address. */
 export function starterHome(sections: { id: string; name: HomeText }[]): HomeConfig {
   return {
-    on: false, look: 'light', pattern: true, hero: null, kicker: {}, headline: {}, tagline: {},
+    on: false, look: 'light', accent: null, lines: null, headFont: 'auto', textFont: 'sans', pattern: true, hero: null, kicker: {}, headline: {}, tagline: {},
     tiles: sections.slice(0, 4).map((s, n) => ({ id: `t${n + 1}`, title: { ...s.name }, photo: null, to: { kind: 'cat', id: s.id } as TileTo })),
     location: { on: true, title: { ka: 'მისამართი', en: 'Location', ru: 'Как нас найти' }, sub: {}, photo: null },
   };
+}
+
+/** The page background of each look, for the phone's status bar and home screen icon. */
+export const HOME_BG: Record<HomeLook, string> = { light: '#f7f1e6', dark: '#0b0906' };
+
+/** CSS variables for the owner's colours on the front page (empty when the look's own are kept). */
+export function homeColorVars(h: HomeConfig): string {
+  let s = '';
+  if (h.accent) s += `;--lp-acc:${h.accent}`;
+  if (h.lines) s += `;--lp-gold:${h.lines};--lp-edge:color-mix(in srgb,${h.lines} 55%,transparent)`;
+  return s;
 }
