@@ -6,6 +6,8 @@ const { role } = ctx(Astro.locals);
 <Admin title="More" nav="more">
   <nav class="card" aria-label="More">
     <ul class="diff-list links">
+      <li><a href="/admin/calls">Waiter calls<span>Guests call a waiter or ask for the bill from their table</span></a></li>
+      <li><a href="/admin/reviews">Reviews<span>Ratings and private notes from guests</span></a></li>
       <li><a href="/admin/item/new">Add a dish by hand<span>For dishes not in your POS export</span></a></li>
       <li><a href="/admin/removed">Removed dishes<span>Put a dish you removed back on the menu</span></a></li>
       <li><a href="/admin/settings">Venue settings and info sheet<span>Hours, Wi-Fi, address, price note</span></a></li>

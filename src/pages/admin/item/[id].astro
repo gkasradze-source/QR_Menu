@@ -1,7 +1,8 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import { ctx, published, translateLater } from '../../../lib/http/admin';
-import { categoryPath, loadAdminMenu, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
+import { categoryPath, loadAdminMenu, parseKcal, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
+import { ALLERGENS, ALLERGEN_TEXT, isAllergen } from '../../../lib/features';
 import SizePresets from '../../../components/SizePresets.astro';
 import { TAGS, type Tag } from '../../../lib/db/menu';
 import { TAG_LABELS } from '../../../lib/i18n';
@@ -46,6 +47,8 @@ if (Astro.request.method === 'POST') {
     }
     newSizes.push({ label: nLabels[n] ?? '', minor: price });
   });
+  const kcal = parseKcal(get('kcal'));
+  if (kcal === undefined) error ||= `“${get('kcal')}” is not a calorie count. Use a whole number like 650, or leave it empty.`;
   if (!error) {
     const edit: ItemEdit = {
       nameOverride: get('name'),
@@ -54,6 +57,8 @@ if (Astro.request.method === 'POST') {
       sizes, newSizes, tags: f.getAll('tag').map(String).filter((t): t is Tag => (TAGS as readonly string[]).includes(t)),
       availability: (['pos', 'soldout', 'available'].includes(get('availability')) ? get('availability') : 'pos') as ItemEdit['availability'],
       visible: f.get('visible') === 'on',
+      allergens: { checked: f.get('allergens_checked') === 'on', list: f.getAll('allergen').map(String).filter(isAllergen) },
+      kcal: kcal ?? null,
     };
     // one batch: sizes are saved together with the rest, or not at all
     try {
@@ -183,6 +188,21 @@ const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests se
       <SizePresets own={await listSizes(db, venueId)} />
     </section>
 
+    <section class="card" aria-labelledby="h-allergens">
+      <h2 id="h-allergens">Allergens and calories</h2>
+      <p class="hint" style="margin:0 0 8px">Guests see these in the dish card, and can hide dishes with an allergen they can't eat. Imports never change them.</p>
+      <fieldset class="allergen-grid" style="border:0;padding:0;margin:0">
+        <legend class="sr-only">Allergens in this dish</legend>
+        {ALLERGENS.map((a) => <label class="check"><input type="checkbox" name="allergen" value={a} checked={item.allergens.includes(a)} data-allergen /> {ALLERGEN_TEXT[a].en}</label>)}
+      </fieldset>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="allergens_checked" id="allergens-checked" checked={item.allergensChecked} /> I've checked this dish's allergens</label>
+      <p class="hint" id="allergens-hint">{item.allergensChecked
+        ? (item.allergens.length ? 'Guests see the allergens ticked above.' : 'Guests see “None of the 14 main allergens”.')
+        : 'Not checked yet: guests are told to ask the waiter, and the allergy filter never shows this dish as safe.'}</p>
+      <label for="kcal">Calories per portion, kcal</label>
+      <input id="kcal" name="kcal" inputmode="numeric" value={item.kcal ?? ''} placeholder="e.g. 650" style="max-width:160px" />
+    </section>
+
     <section class="card" aria-labelledby="h-state">
       <h2 id="h-state">On the menu</h2>
       <label for="category">Category</label>
@@ -265,6 +285,9 @@ const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests se
     if (vis && !vis.checked) { flag.hidden = false; flag.textContent = 'Hidden: guests do not see this dish.'; }
     else if (av && (av.value === 'soldout' || (av.value === 'pos' && av.getAttribute('data-pos-sold') === '1'))) { flag.hidden = false; flag.textContent = 'Shown as sold out.'; }
   }
+  // ticking an allergen is checking the dish
+  var chk = document.getElementById('allergens-checked');
+  form.querySelectorAll('[data-allergen]').forEach(function (b) { b.addEventListener('change', function () { if (b.checked) chk.checked = true; }); });
   form.addEventListener('input', update);
   form.addEventListener('change', update);
   update();

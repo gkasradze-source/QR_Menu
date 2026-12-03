@@ -14,6 +14,7 @@ import plateCss from '../../styles/theme-plate.css?raw';
 import gridCss from '../../styles/theme-grid.css?raw';
 import brandCss from '../../styles/guest-brand.css?raw';
 import guestJs from '../../scripts/guest.js?raw';
+import { ALLERGENS, ALLERGEN_TEXT, FX_TEXT } from '../../lib/features';
 
 const { venue: slug } = Astro.params;
 const env = Astro.locals.runtime.env;
@@ -38,6 +39,7 @@ const sections = menu.sections;
 const tri = (t: Partial<Record<GuestLang, string>>) => { const a = langs.map((l) => t[l] ?? t.en ?? ''); return a.every((x) => x === a[0]) ? a[0] : a; };
 const perLang = (f: (l: GuestLang) => string) => Object.fromEntries(langs.map((l) => [l, f(l)])) as Record<GuestLang, string>;
 const itemsData: Record<string, unknown> = {};
+let anyAllergens = false;
 const catsData: Record<string, unknown> = {};
 const parentOf: Record<string, string> = {};
 const walk = (c: PublicCategory, sectionId: string, trail: string[]) => {
@@ -46,7 +48,11 @@ const walk = (c: PublicCategory, sectionId: string, trail: string[]) => {
     itemsData[i.id] = {
       n: tri(i.name), d: tri(i.description), p: i.prices.map((p) => [tri(p.label), p.minor]),
       t: i.tags, ph: photos ? i.photo : null, c: c.id, s: sectionId, so: i.soldOut ? 1 : 0,
+      // allergens: indexes into D.al, in the legal order; left out when the owner hasn't checked the dish
+      ...(i.allergens ? { a: ALLERGENS.flatMap((x, n) => (i.allergens!.includes(x) ? [n] : [])) } : {}),
+      ...(i.kcal !== null ? { k: i.kcal } : {}),
     };
+    if (i.allergens) anyAllergens = true;
   }
   for (const ch of c.children) { parentOf[ch.id] = c.id; walk(ch, sectionId, [...trail, ch.id]); }
 };
@@ -56,7 +62,18 @@ for (const k of Object.keys(UI) as (keyof typeof UI)[]) ui[k] = tri(perLang((l) 
 const tags: Record<string, unknown> = {};
 for (const k of ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature']) tags[k] = tri(perLang((l) => tagText(k, l)));
 const updated = perLang((l) => formatDate(v.updatedAt, l));
-const data = { lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style };
+// reviews, allergens and waiter calls: their words travel only when the venue uses them
+const fx = v.features;
+const useWaiter = fx.waiter.on;
+const useReviews = fx.reviews.on;
+const fxUi: Record<string, unknown> = {};
+if (useReviews || useWaiter || anyAllergens) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(FX_TEXT[k]);
+const al = anyAllergens ? ALLERGENS.map((a) => tri(ALLERGEN_TEXT[a])) : [];
+const data = {
+  lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style,
+  fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, w: useWaiter ? { bill: fx.waiter.bill ? 1 : 0 } : 0 },
+};
+const fxText = (k: keyof typeof FX_TEXT) => FX_TEXT[k][lang];
 const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -156,6 +173,11 @@ Astro.response.headers.set('Content-Language', lang);
       <input id="q" type="search" name="q" autocomplete="off" enterkeyhint="search" spellcheck="false"
         placeholder={uiText('searchCount', lang).replace('{n}', String(menu.itemCount))} data-ph={JSON.stringify(langs.map((l) => uiText('searchCount', l).replace('{n}', String(menu.itemCount))))} />
     </form>
+    {anyAllergens && (
+      <button type="button" class="al-open" data-al-open aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></svg><span class="al-open-text" data-k="f:allergies">{fxText('allergies')}</span>
+      </button>
+    )}
     <nav class="sections" aria-labelledby="venue-title">
       <ul class="tiles">
         {sections.map((s, n) => {
@@ -173,6 +195,17 @@ Astro.response.headers.set('Content-Language', lang);
         })}
       </ul>
     </nav>
+    {useReviews && (
+      <div class="rate-card">
+        <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
+        <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>
+        <div class="rate-stars" role="group" aria-labelledby="rate-q">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{fxText('starsOf').replace('{n}', String(n))}</span></button>
+          ))}
+        </div>
+      </div>
+    )}
   </section>
 
   <section class="view results" data-view="search" hidden aria-live="polite">
@@ -189,6 +222,7 @@ Astro.response.headers.set('Content-Language', lang);
         <div class="list-bar-top">
           <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
           <span class="crumb"><span class="crumb-n">{pad(sections.indexOf(s) + 1)} · </span><span data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span></span>
+          {anyAllergens && <button type="button" class="icon-btn al-btn" data-al-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></svg><span class="al-count" data-al-count hidden></span><span class="sr-only" data-k="f:allergies">{fxText('allergies')}</span></button>}
           <button type="button" class="icon-btn" data-go="search-focus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><span class="sr-only" data-k="u:search">{uiText('search', lang)}</span></button>
         </div>
         <nav class="sec-switch" aria-label="Sections">
@@ -258,7 +292,25 @@ Astro.response.headers.set('Content-Language', lang);
         {info.phone && <div><dt data-k="u:phone">{uiText('phone', lang)}</dt><dd><a href={`tel:${info.phone.replace(/[^+\d]/g, '')}`}>{info.phone}</a></dd></div>}
         {info.wifi && <div><dt data-k="u:wifi">{uiText('wifi', lang)}</dt><dd>{info.wifi}{info.wifiPassword && <><br /><span data-k="u:password">{uiText('password', lang)}</span>: <code id="wifi-pass">{info.wifiPassword}</code> <button type="button" class="copy" data-copy={info.wifiPassword} data-k="u:copy">{uiText('copy', lang)}</button></>}</dd></div>}
       </dl>
+      {useReviews && (
+        <div class="info-rate">
+          <span data-k="f:rateRow">{fxText('rateRow')}</span>
+          <button type="button" class="info-rate-btn" data-rate="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span data-k="f:rateRow" class="sr-only">{fxText('rateRow')}</span></button>
+        </div>
+      )}
     </div>
+  </div>
+)}
+<div class="sheet fx-sheet" id="fx" role="dialog" aria-modal="true" aria-labelledby="fx-title" hidden tabindex="-1">
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiText('close', lang)}</span></button>
+  <div class="sheet-body" id="fx-body"></div>
+</div>
+{useWaiter && (
+  <div class="tbar" id="tbar" hidden>
+    <p class="tbar-table"><b id="tbar-name"></b></p>
+    <button type="button" class="tbar-btn primary" data-call="waiter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg><span data-k="f:callWaiter">{fxText('callWaiter')}</span></button>
+    {fx.waiter.bill && <button type="button" class="tbar-btn" data-call="bill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg><span data-k="f:bill">{fxText('bill')}</span></button>}
   </div>
 )}
 <script type="application/json" id="d" set:html={json}></script>

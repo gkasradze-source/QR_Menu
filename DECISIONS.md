@@ -132,3 +132,24 @@ The first deploy created D1 `qr-menu` in WNAM (North America) because no locatio
   rows in the same category then share a name, so a lone "Borjomi 0.5" keeps its POS name. This is shown in the
   preview without needing a tick. A venue whose earlier imports made "Saperavi glass" and "Saperavi bottle" separate
   dishes will see them become one dish; the second one is reported missing and archived after two imports.
+
+## Reviews, allergens, calories and waiter calls (3 Dec 2026)
+
+Giorgi picked these from the options board (https://claude.ai/artifact/PuxvcXTCqkFvYJneR7fGWt): R1+R4, A2+A3, W2, plus calories.
+- **All three are off until the owner turns them on** (Admin › More › Reviews / Waiter calls), stored in
+  `venues.features_json`. The allergy filter appears by itself once any dish has its allergens checked.
+- **Reviews.** A "How was your visit?" card sits under the sections on the first screen and a "Rate your visit" row in
+  the info sheet. Stars are saved on the tap. 1 to 3 stars ask for a private note (and optional contact) to the
+  manager; 4 and 5 ask to post on Google. The low-star form still carries a small Google link, because Google's
+  policy forbids offering the review link only to happy guests. Nothing identifies the guest: no IP or device id is
+  stored; a per-review key in the guest's session lets them add the note, and a cap of 500 ratings a day per venue
+  limits abuse.
+- **Allergens** are the 14 EU major allergens, ticked per dish by the owner. A dish nobody checked is never shown as
+  safe: the dish card says "Allergens not listed" and the filter marks it as unknown, not as fine. "Checked, none" is
+  stored separately from "not checked". Imports never touch allergens or calories.
+- **Calories** are one whole number per dish (kcal per portion, 0 to 10,000), shown in the dish card.
+- **Waiter calls** only appear after a table's own QR code (`/t/<code>` now redirects with `?t=`), so a shared menu
+  link can't call anyone. The code is kept for 4 hours in the session and removed from the address bar. A repeat call
+  within a minute returns the same call. Staff see calls on the admin page or a sign-in-free staff link (a 24-letter
+  key the owner can replace); both poll every 5 seconds and ring on a new call. The guest sees "Seen by the staff"
+  once someone taps "On my way", and says "Waiter called", not "on the way", until then.

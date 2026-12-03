@@ -1,0 +1,73 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { audit } from '../../lib/db/admin';
+import { getFeatures, saveFeatures, withStaffKey } from '../../lib/db/feedback';
+import callsJs from '../../scripts/calls.js?raw';
+
+const { db, venueId, userId, role } = ctx(Astro.locals);
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const cur = await getFeatures(db, venueId);
+  let next = cur;
+  if (f.get('act') === 'renew') {
+    if (role !== 'owner') return new Response('Only the owner can do this.', { status: 403 });
+    next = withStaffKey(cur, true);
+  } else {
+    next = { ...cur, waiter: { ...cur.waiter, on: f.get('on') === 'on', bill: f.get('bill') === 'on' } };
+    if (next.waiter.on) next = withStaffKey(next);
+  }
+  await saveFeatures(db, venueId, next);
+  await audit(db, venueId, userId, f.get('act') === 'renew' ? 'venue.waiter.renew' : 'venue.waiter', 'venue', venueId, { on: next.waiter.on, bill: next.waiter.bill }).run();
+  await published(Astro.locals, Astro.url.origin);
+  return Astro.redirect(`/admin/calls?${f.get('act') === 'renew' ? 'renewed' : 'saved'}=1`, 303);
+}
+const features = await getFeatures(db, venueId);
+const w = features.waiter;
+const staffUrl = w.staffKey ? `${Astro.url.origin}/staff/${w.staffKey}` : '';
+const text = { 'Waiter': 'Waiter', 'Bill, by card': 'Bill, by card', 'Bill, in cash': 'Bill, in cash' };
+---
+<Admin title="Waiter calls" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the change now.</p>}
+  {Astro.url.searchParams.has('renewed') && <p class="notice ok" role="status">New staff link made. The old link has stopped working; open the new one on the staff phone or tablet.</p>}
+
+  {w.on && (
+    <section class="card" aria-labelledby="h-live" id="calls" data-api="/api/admin/calls">
+      <div class="row"><h2 id="h-live" class="grow" style="margin:0">Calls now</h2><button type="button" class="btn small secondary" id="calls-sound">Turn on sound</button></div>
+      <p id="calls-status" class="small muted" role="status">Loading…</p>
+      <ul id="calls-active" class="calls-list"></ul>
+      <details style="margin-top:8px"><summary class="small">Finished in the last 30 minutes</summary><ul id="calls-recent" class="small muted calls-recent"></ul></details>
+    </section>
+  )}
+
+  <form method="post" class="card" aria-labelledby="h-wset">
+    <h2 id="h-wset">Settings</h2>
+    <label class="check"><input type="checkbox" name="on" checked={w.on} /> Let guests call a waiter from the menu</label>
+    <p class="hint">Guests who scan a table’s QR code see a bar at the bottom with the table name, Call waiter and Bill. The plain menu link and the venue-wide code show no bar, so nobody can call from outside.</p>
+    <label class="check"><input type="checkbox" name="bill" checked={w.bill} /> Show the Bill button (guest picks card or cash)</label>
+    <button class="btn" type="submit" style="margin-top:12px">Save</button>
+  </form>
+
+  {w.on && staffUrl && (
+    <section class="card" aria-labelledby="h-staff">
+      <h2 id="h-staff">Staff link</h2>
+      <p class="hint" style="margin:0 0 8px">Open this on the phone or tablet at the bar. It shows the calls and rings, without signing in. Anyone with the link can see the calls, so keep it with your staff.</p>
+      <div class="staff-link"><input id="staff-url" readonly value={staffUrl} aria-label="Staff link" /><button type="button" class="btn small secondary" id="copy-staff">Copy</button></div>
+      <p style="margin:10px 0 0"><a href={staffUrl} target="_blank" rel="noopener">Open the staff screen</a></p>
+      {role === 'owner' && (
+        <form method="post" style="margin-top:12px">
+          <input type="hidden" name="act" value="renew" />
+          <button class="btn small secondary" type="submit">Make a new link (the old one stops working)</button>
+        </form>
+      )}
+    </section>
+  )}
+  <script is:inline set:html={`window.__callsText=${JSON.stringify(text)};`}></script>
+  <script is:inline set:html={callsJs}></script>
+  <script is:inline>
+  (function () {
+    var b = document.getElementById('copy-staff');
+    if (b) b.addEventListener('click', function () { var i = document.getElementById('staff-url'); if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(function () { b.textContent = 'Copied'; }); });
+  })();
+  </script>
+</Admin>

@@ -8,7 +8,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/api')) return;
+  if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/api') || url.pathname.startsWith('/staff')) return;
   if (req.mode === 'navigate') {
     // network first; fall back to the stored copy of this menu
     e.respondWith(fetch(req).then((res) => {
