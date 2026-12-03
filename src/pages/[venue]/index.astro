@@ -1,7 +1,8 @@
 ---
 import { loadPublicMenu, type PublicCategory, type PublicItem, type ThemeStyle } from '../../lib/db/menu';
 import { THEMES, accentVars } from '../../lib/themes';
-import { UI, formatDate, pickLang, tagText, uiText } from '../../lib/i18n';
+import { UI, formatDate, pickLang, uiText } from '../../lib/i18n';
+import { infoText, tagName, venueTags } from '../../lib/words';
 import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
 import ItemRow from '../../components/ItemRow.astro';
 import { formatPrice } from '../../lib/money';
@@ -16,7 +17,7 @@ import brandCss from '../../styles/guest-brand.css?raw';
 import homeCss from '../../styles/guest-home.css?raw';
 import guestJs from '../../scripts/guest.js?raw';
 import { ALLERGENS, ALLERGEN_TEXT, FX_TEXT } from '../../lib/features';
-import { pick, perLang as homeLang, type HomeConfig, type HomeTile } from '../../lib/home';
+import { HOME_BG, homeColorVars, pick, perLang as homeLang, type HomeConfig, type HomeTile } from '../../lib/home';
 import { HOME_FONTS } from '../../lib/themes';
 
 const { venue: slug } = Astro.params;
@@ -43,6 +44,10 @@ const qHome = url.searchParams.get('home');
 const home = v_home(menu.venue.home, qHome);
 const css = baseCss + brandCss + (home ? homeCss : '') + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const v = menu.venue;
+// the owner's own wording (Admin → Guest words); anything left empty reads as built in
+const W = v.words;
+const uiT = (k: keyof typeof UI, l: GuestLang) => W.w[`u:${k}`]?.[l] ?? uiText(k, l);
+const fxW = (k: keyof typeof FX_TEXT, l: GuestLang) => W.w[`f:${k}`]?.[l] ?? FX_TEXT[k][l];
 const sections = menu.sections;
 
 // Compact data for language switching, search and the dish sheet.
@@ -72,22 +77,22 @@ const walk = (c: PublicCategory, sectionId: string, trail: string[]) => {
 };
 sections.forEach((s) => walk(s, s.id, [s.id]));
 const ui: Record<string, unknown> = {};
-for (const k of Object.keys(UI) as (keyof typeof UI)[]) ui[k] = tri(perLang((l) => uiText(k, l)));
+for (const k of Object.keys(UI) as (keyof typeof UI)[]) ui[k] = tri(perLang((l) => uiT(k, l)));
 const tags: Record<string, unknown> = {};
-for (const k of ['vegan', 'vegetarian', 'spicy', 'nuts', 'new', 'signature']) tags[k] = tri(perLang((l) => tagText(k, l)));
+for (const k of venueTags(W)) tags[k] = tri(perLang((l) => tagName(W, k, l)));
 const updated = perLang((l) => formatDate(v.updatedAt, l));
 // reviews, allergens and waiter calls: their words travel only when the venue uses them
 const fx = v.features;
 const useWaiter = fx.waiter.on;
 const useReviews = fx.reviews.on;
 const fxUi: Record<string, unknown> = {};
-if (useReviews || useWaiter || anyAllergens) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(FX_TEXT[k]);
+if (useReviews || useWaiter || anyAllergens) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(perLang((l) => fxW(k, l)));
 const al = anyAllergens ? ALLERGENS.map((a) => tri(ALLERGEN_TEXT[a])) : [];
 const data = {
   lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style,
   fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, w: useWaiter ? { bill: fx.waiter.bill ? 1 : 0 } : 0 },
 };
-const fxText = (k: keyof typeof FX_TEXT) => FX_TEXT[k][lang];
+const fxText = (k: keyof typeof FX_TEXT) => fxW(k, lang);
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
@@ -120,6 +125,11 @@ const featured = (() => {
   return best as Hit | null;
 })();
 const info = v.info;
+// price note, hours and address: the owner's text in the guest's language, else the main one (switched by the script under D.vi)
+const iT = (k: 'priceNote' | 'hours' | 'address', l: GuestLang) => infoText(info.tr, k, k === 'priceNote' ? v.priceNote : info[k] ?? '', l);
+const vi: Record<string, unknown> = {};
+for (const k of ['priceNote', 'hours', 'address'] as const) if (info.tr?.[k]) vi[k] = tri(perLang((l) => iT(k, l)));
+(data as Record<string, unknown>).vi = vi;
 const hasInfo = !!(info.hours || info.address || info.phone || info.wifi || info.mapUrl);
 const canonical = `${url.origin}/${v.slug}`;
 // front page: tile links, photos and texts (lang switch data under D.home)
@@ -150,11 +160,12 @@ if (home) {
     tiles.push({ tile: t, href, external, img, title: ht(title) });
   }
   const L = home.location;
-  locSub = ht(L.sub) || info.address || '';
+  locSub = ht(L.sub) || iT('address', lang);
   if (L.on && (locSub || info.mapUrl || hasInfo)) {
-    locTitle = ht(L.title) || uiText('address', lang);
-    homeData['loc-t'] = Object.keys(L.title).length ? homeLang(L.title, langs, main) : tri(perLang((l) => uiText('address', l)));
+    locTitle = ht(L.title) || uiT('address', lang);
+    homeData['loc-t'] = Object.keys(L.title).length ? homeLang(L.title, langs, main) : tri(perLang((l) => uiT('address', l)));
     if (Object.keys(L.sub).length) homeData['loc-s'] = homeLang(L.sub, langs, main);
+    else if (vi.address) homeData['loc-s'] = vi.address;
     if (info.mapUrl) { locHref = info.mapUrl; locExternal = true; } else if (hasInfo) locHref = '#/info';
   }
 }
@@ -163,7 +174,7 @@ if (home) {
 const split = (s: string) => { const i = s.trimEnd().lastIndexOf(' '); return i > 0 ? [s.slice(0, i + 1), s.slice(i + 1)] : [s, '']; };
 const longest = (s: string) => Math.max(4, ...s.split(/\s+/).map((w) => [...w].length));
 const pages = home ? tiles.filter((x) => x.tile.to.kind === 'page') : [];
-const homeStyle = home ? (home.look === 'dark' ? ';--lp-hero-h:min(118vw,620px)' : ';--lp-hero-h:min(128vw,640px)') : '';
+const homeStyle = home ? (home.look === 'dark' ? ';--lp-hero-h:min(118vw,620px)' : ';--lp-hero-h:min(128vw,640px)') + homeColorVars(home) : '';
 
 const json = JSON.stringify(data).replace(/</g, '\\u003c');
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
@@ -171,15 +182,16 @@ Astro.response.headers.set('Vary', 'Accept-Language');
 Astro.response.headers.set('Content-Language', lang);
 ---
 <!doctype html>
-<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={home ? home.look : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
+<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={home ? home.look : undefined} data-hfont={home && home.headFont !== 'auto' ? home.headFont : undefined} data-tfont={home && home.textFont !== 'sans' ? home.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>{v.name} · Menu</title>
 <meta name="description" content={`${v.name}: menu and prices`} />
-<meta name="theme-color" content={home ? (home.look === 'dark' ? '#0b0906' : '#f7f1e6') : theme.themeColor} />
+<meta name="theme-color" content={home ? HOME_BG[home.look] : theme.themeColor} />
 <link rel="canonical" href={canonical} />
 <link rel="manifest" href={`/${v.slug}/manifest.webmanifest`} />
+<meta name="apple-mobile-web-app-title" content={v.theme.appName || v.name} />
 {v.theme.logoKey ? <><link rel="icon" href={`/media/${v.theme.logoKey}`} /><link rel="apple-touch-icon" href={`/media/${v.theme.logoKey}`} /></> : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
 {theme.preload.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
 {lang === 'ka' && <link rel="preload" href={style === 'plate' ? '/fonts/noto-serif-georgian.woff2' : '/fonts/noto-sans-georgian.woff2'} as="font" type="font/woff2" crossorigin />}
@@ -187,7 +199,7 @@ Astro.response.headers.set('Content-Language', lang);
 {home && home.hero && <link rel="preload" as="image" href={`/media/p/${home.hero}-800.webp`} imagesrcset={`/media/p/${home.hero}-800.webp 800w, /media/p/${home.hero}-1600.webp 1600w`} imagesizes="100vw" />}
 </head>
 <body>
-<a class="skip" href="#main" data-k="u:search">{uiText('search', lang)}</a>
+<a class="skip" href="#main" data-k="u:search">{uiT('search', lang)}</a>
 <header class="bar" id="bar">
   <button class="venue" type="button" data-go="home">
     <VenueBrand place="bar" name={v.name} theme={v.theme} />
@@ -196,12 +208,12 @@ Astro.response.headers.set('Content-Language', lang);
     {hasInfo && (
       <button class="icon-btn" type="button" id="info-btn" aria-haspopup="dialog" aria-controls="info">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.6v.4" /></svg>
-        <span class="sr-only" data-k="u:info">{uiText('info', lang)}</span>
+        <span class="sr-only" data-k="u:info">{uiT('info', lang)}</span>
       </button>
     )}
     <div class="lang">
       <button class="lang-btn" type="button" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu">
-        <span class="sr-only" data-k="u:language">{uiText('language', lang)}</span><span id="lang-short" aria-hidden="true">{LANG_INFO[lang].short}</span>
+        <span class="sr-only" data-k="u:language">{uiT('language', lang)}</span><span id="lang-short" aria-hidden="true">{LANG_INFO[lang].short}</span>
       </button>
       <ul class="lang-menu" id="lang-menu" role="list" hidden>
         {langs.map((l) => (
@@ -212,7 +224,7 @@ Astro.response.headers.set('Content-Language', lang);
     {home && (
       <button class="icon-btn menu-btn" type="button" data-go="menu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-        <span class="sr-only" data-k="u:menu">{uiText('menu', lang)}</span>
+        <span class="sr-only" data-k="u:menu">{uiT('menu', lang)}</span>
       </button>
     )}
   </div>
@@ -251,12 +263,12 @@ Astro.response.headers.set('Content-Language', lang);
           <a class:list={['lp-loc', { 'has-img': !!home.location.photo }]} href={locHref} target={locExternal ? '_blank' : undefined} rel={locExternal ? 'noopener' : undefined}>
             {home.location.photo && <img class="lp-tile-img" src={`/media/p/${home.location.photo}-800.webp`} alt="" loading="lazy" decoding="async" />}
             <svg class="lp-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></svg>
-            <span class="lp-loc-text"><b data-k="h:loc-t">{locTitle}</b>{locSub && <span data-k={Object.keys(home.location.sub).length ? 'h:loc-s' : undefined}>{locSub}</span>}</span>
+            <span class="lp-loc-text"><b data-k="h:loc-t">{locTitle}</b>{locSub && <span data-k={homeData['loc-s'] ? 'h:loc-s' : undefined}>{locSub}</span>}</span>
             <span class="lp-loc-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></span>
           </a>
         )}
       </nav>
-      <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiText('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
+      <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiT('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
       {useReviews && (
         <div class="rate-card">
           <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
@@ -273,12 +285,12 @@ Astro.response.headers.set('Content-Language', lang);
   {pages.map((x) => x.tile.to.kind === 'page' && (
     <section class="view lp-page" data-view={`p:${x.tile.id}`} hidden aria-labelledby={`pt-${x.tile.id}`}>
       <div class="results-bar">
-        <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
+        <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiT('back', lang)}</span></button>
       </div>
       {x.img && <img class="lp-page-img" src={x.img} alt="" loading="lazy" decoding="async" />}
       <h1 class="list-title lp-page-title" id={`pt-${x.tile.id}`} data-k={`h:t-${x.tile.id}`}>{x.title}</h1>
       {ht(x.tile.to.body) && <div class="lp-page-body" data-k={`h:b-${x.tile.id}`}>{ht(x.tile.to.body)}</div>}
-      <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiText('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
+      <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiT('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
     </section>
   ))}
   <section class="view home" data-view={home ? 'menu' : 'home'} hidden={!!home} aria-labelledby={home ? 'menu-title' : 'venue-title'}>
@@ -294,10 +306,10 @@ Astro.response.headers.set('Content-Language', lang);
       </button>
     )}
     <form class="search" role="search" id="search-form">
-      <label class="sr-only" for="q" data-k="u:search">{uiText('search', lang)}</label>
+      <label class="sr-only" for="q" data-k="u:search">{uiT('search', lang)}</label>
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input id="q" type="search" name="q" autocomplete="off" enterkeyhint="search" spellcheck="false"
-        placeholder={uiText('searchCount', lang).replace('{n}', String(menu.itemCount))} data-ph={JSON.stringify(langs.map((l) => uiText('searchCount', l).replace('{n}', String(menu.itemCount))))} />
+        placeholder={uiT('searchCount', lang).replace('{n}', String(menu.itemCount))} data-ph={JSON.stringify(langs.map((l) => uiT('searchCount', l).replace('{n}', String(menu.itemCount))))} />
     </form>
     {anyAllergens && (
       <button type="button" class="al-open" data-al-open aria-haspopup="dialog">
@@ -314,7 +326,7 @@ Astro.response.headers.set('Content-Language', lang);
                 {(style === 'night' || style === 'grid') && ph && <img class="tile-img" src={`/media/p/${ph}-${style === 'grid' ? 400 : 800}.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
                 <span class="tile-n" aria-hidden="true">{pad(n + 1)}</span>
                 <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span>
-                <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{uiText('soon', lang)}</span>}</span>
+                <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{uiT('soon', lang)}</span>}</span>
               </a>
             </li>
           );
@@ -336,7 +348,7 @@ Astro.response.headers.set('Content-Language', lang);
 
   <section class="view results" data-view="search" hidden aria-live="polite">
     <div class="results-bar">
-      <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
+      <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiT('back', lang)}</span></button>
       <p class="results-meta" id="results-meta"></p>
     </div>
     <div id="results"></div>
@@ -346,10 +358,10 @@ Astro.response.headers.set('Content-Language', lang);
     <section class="view list" data-view={`s:${s.id}`} hidden aria-labelledby={`t-${s.id}`}>
       <div class="list-bar">
         <div class="list-bar-top">
-          <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
+          <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiT('back', lang)}</span></button>
           <span class="crumb"><span class="crumb-n">{pad(sections.indexOf(s) + 1)} · </span><span data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span></span>
           {anyAllergens && <button type="button" class="icon-btn al-btn" data-al-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></svg><span class="al-count" data-al-count hidden></span><span class="sr-only" data-k="f:allergies">{fxText('allergies')}</span></button>}
-          <button type="button" class="icon-btn" data-go="search-focus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><span class="sr-only" data-k="u:search">{uiText('search', lang)}</span></button>
+          <button type="button" class="icon-btn" data-go="search-focus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><span class="sr-only" data-k="u:search">{uiT('search', lang)}</span></button>
         </div>
         <nav class="sec-switch" aria-label="Sections">
           {sections.filter((x) => x.count > 0).map((x) => (
@@ -362,27 +374,27 @@ Astro.response.headers.set('Content-Language', lang);
           </nav>
         )}
         <a class="now" href={`#/s/${s.id}`} data-now>
-          <span class="now-label" data-k="u:nowShowing">{uiText('nowShowing', lang)}</span>
+          <span class="now-label" data-k="u:nowShowing">{uiT('nowShowing', lang)}</span>
           <span class="now-name" data-now-name>{(s.children[0] ?? s).name[lang] ?? ''}</span>
         </a>
         <div class="progress" aria-hidden="true"><span data-progress></span></div>
       </div>
       <h1 class="list-title" id={`t-${s.id}`}><span data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span><span class="list-count">{s.count}</span></h1>
       {s.items.length > 0 && (
-        <ul class="items">{s.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>
+        <ul class="items">{s.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} soldOut={uiT('soldOut', lang)} />)}</ul>
       )}
       {s.children.map((c) => (
         <section class="group" id={`g-${c.id}`} data-group={c.id}>
           <h2 class="group-title"><span data-k={`c:${c.id}`}>{c.name[lang] ?? ''}</span><span class="group-count">{c.count}</span></h2>
-          {c.items.length > 0 && <ul class="items">{c.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>}
+          {c.items.length > 0 && <ul class="items">{c.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} soldOut={uiT('soldOut', lang)} />)}</ul>}
           {c.children.map((g) => (
             <section class="subgroup" id={`g-${g.id}`}>
               <h3 class="subgroup-title"><span data-k={`c:${g.id}`}>{g.name[lang] ?? ''}</span><span class="group-count">{g.count}</span></h3>
-              <ul class="items">{g.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>
+              <ul class="items">{g.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} soldOut={uiT('soldOut', lang)} />)}</ul>
               {g.children.map((h) => (
                 <section class="subgroup deep" id={`g-${h.id}`}>
                   <h4 class="subgroup-title"><span data-k={`c:${h.id}`}>{h.name[lang] ?? ''}</span></h4>
-                  <ul class="items">{h.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} />)}</ul>
+                  <ul class="items">{h.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} soldOut={uiT('soldOut', lang)} />)}</ul>
                 </section>
               ))}
             </section>
@@ -394,29 +406,29 @@ Astro.response.headers.set('Content-Language', lang);
 </main>
 
 <footer class="foot">
-  {v.priceNote && <p class="price-note">{v.priceNote}</p>}
-  {v.updatedAt && <p class="updated"><span data-k="u:updated">{uiText('updated', lang)}</span> <span data-k="x:updated">{updated[lang]}</span></p>}
-  <p class="offline-note" id="offline-note" hidden data-k="u:offline">{uiText('offline', lang)}</p>
+  {v.priceNote && <p class="price-note" data-k={vi.priceNote ? 'v:priceNote' : undefined}>{iT('priceNote', lang)}</p>}
+  {v.updatedAt && <p class="updated"><span data-k="u:updated">{uiT('updated', lang)}</span> <span data-k="x:updated">{updated[lang]}</span></p>}
+  <p class="offline-note" id="offline-note" hidden data-k="u:offline">{uiT('offline', lang)}</p>
 </footer>
 
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden tabindex="-1">
   <div class="sheet-grip" aria-hidden="true"></div>
-  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiText('close', lang)}</span></button>
+  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
   <div class="sheet-body" id="sheet-body"></div>
 </div>
 {hasInfo && (
   <div class="sheet info-sheet" id="info" role="dialog" aria-modal="true" aria-labelledby="info-title" hidden tabindex="-1">
     <div class="sheet-grip" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiText('close', lang)}</span></button>
+    <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
     <div class="sheet-body">
       <h2 class="sheet-title" id="info-title">{v.name}</h2>
       <dl class="info-list">
-        {info.hours && <div><dt data-k="u:hours">{uiText('hours', lang)}</dt><dd class="pre">{info.hours}</dd></div>}
-        {info.address && <div><dt data-k="u:address">{uiText('address', lang)}</dt><dd>{info.address}{info.mapUrl && <><br /><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{uiText('map', lang)}</a></>}</dd></div>}
-        {!info.address && info.mapUrl && <div><dt data-k="u:address">{uiText('address', lang)}</dt><dd><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{uiText('map', lang)}</a></dd></div>}
-        {info.phone && <div><dt data-k="u:phone">{uiText('phone', lang)}</dt><dd><a href={`tel:${info.phone.replace(/[^+\d]/g, '')}`}>{info.phone}</a></dd></div>}
-        {info.wifi && <div><dt data-k="u:wifi">{uiText('wifi', lang)}</dt><dd>{info.wifi}{info.wifiPassword && <><br /><span data-k="u:password">{uiText('password', lang)}</span>: <code id="wifi-pass">{info.wifiPassword}</code> <button type="button" class="copy" data-copy={info.wifiPassword} data-k="u:copy">{uiText('copy', lang)}</button></>}</dd></div>}
+        {info.hours && <div><dt data-k="u:hours">{uiT('hours', lang)}</dt><dd class="pre" data-k={vi.hours ? 'v:hours' : undefined}>{iT('hours', lang)}</dd></div>}
+        {info.address && <div><dt data-k="u:address">{uiT('address', lang)}</dt><dd><span data-k={vi.address ? 'v:address' : undefined}>{iT('address', lang)}</span>{info.mapUrl && <><br /><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{uiT('map', lang)}</a></>}</dd></div>}
+        {!info.address && info.mapUrl && <div><dt data-k="u:address">{uiT('address', lang)}</dt><dd><a href={info.mapUrl} rel="noopener" target="_blank" data-k="u:map">{uiT('map', lang)}</a></dd></div>}
+        {info.phone && <div><dt data-k="u:phone">{uiT('phone', lang)}</dt><dd><a href={`tel:${info.phone.replace(/[^+\d]/g, '')}`}>{info.phone}</a></dd></div>}
+        {info.wifi && <div><dt data-k="u:wifi">{uiT('wifi', lang)}</dt><dd>{info.wifi}{info.wifiPassword && <><br /><span data-k="u:password">{uiT('password', lang)}</span>: <code id="wifi-pass">{info.wifiPassword}</code> <button type="button" class="copy" data-copy={info.wifiPassword} data-k="u:copy">{uiT('copy', lang)}</button></>}</dd></div>}
       </dl>
       {useReviews && (
         <div class="info-rate">
@@ -429,7 +441,7 @@ Astro.response.headers.set('Content-Language', lang);
 )}
 <div class="sheet fx-sheet" id="fx" role="dialog" aria-modal="true" aria-labelledby="fx-title" hidden tabindex="-1">
   <div class="sheet-grip" aria-hidden="true"></div>
-  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiText('close', lang)}</span></button>
+  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
   <div class="sheet-body" id="fx-body"></div>
 </div>
 {useWaiter && (

@@ -1,11 +1,10 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import { ctx, published, translateLater } from '../../../lib/http/admin';
-import { categoryPath, loadAdminMenu, parseKcal, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
+import { categoryPath, getVenue, loadAdminMenu, parseKcal, removeItem, saveItem, type ItemEdit } from '../../../lib/db/admin';
 import { ALLERGENS, ALLERGEN_TEXT, isAllergen } from '../../../lib/features';
 import SizePresets from '../../../components/SizePresets.astro';
-import { TAGS, type Tag } from '../../../lib/db/menu';
-import { TAG_LABELS } from '../../../lib/i18n';
+import { isVenueTag, tagName, venueTags } from '../../../lib/words';
 import { formatMinor, parsePrice } from '../../../lib/money';
 import imageJs from '../../../scripts/admin-image.js?raw';
 import { moveItem } from '../../../lib/db/categories';
@@ -48,13 +47,14 @@ if (Astro.request.method === 'POST') {
     newSizes.push({ label: nLabels[n] ?? '', minor: price });
   });
   const kcal = parseKcal(get('kcal'));
+  const tagWords = (await getVenue(db, venueId)).words;
   if (kcal === undefined) error ||= `“${get('kcal')}” is not a calorie count. Use a whole number like 650, or leave it empty.`;
   if (!error) {
     const edit: ItemEdit = {
       nameOverride: get('name'),
       names: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`name:${l}`)])),
       description: Object.fromEntries(ALL_LANGS.map((l) => [l, get(`desc:${l}`)])),
-      sizes, newSizes, tags: f.getAll('tag').map(String).filter((t): t is Tag => (TAGS as readonly string[]).includes(t)),
+      sizes, newSizes, tags: f.getAll('tag').map(String).filter((t) => isVenueTag(tagWords, t)),
       availability: (['pos', 'soldout', 'available'].includes(get('availability')) ? get('availability') : 'pos') as ItemEdit['availability'],
       visible: f.get('visible') === 'on',
       allergens: { checked: f.get('allergens_checked') === 'on', list: f.getAll('allergen').map(String).filter(isAllergen) },
@@ -220,7 +220,8 @@ const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests se
       <label class="check"><input type="checkbox" name="visible" checked={item.visible} /> Show on the menu</label>
       <fieldset style="border:0;padding:0;margin:8px 0 0">
         <legend style="font-weight:600;font-size:14px">Tags</legend>
-        {TAGS.map((t) => <label class="check"><input type="checkbox" name="tag" value={t} checked={item.tags.includes(t)} /> {TAG_LABELS[t]?.en}</label>)}
+        {venueTags(menu.venue.words).map((t) => <label class="check"><input type="checkbox" name="tag" value={t} checked={item.tags.includes(t)} /> {tagName(menu.venue.words, t, 'en') || tagName(menu.venue.words, t, src)}</label>)}
+        <p class="small muted"><a href="/admin/tags">Rename tags or add your own ›</a></p>
       </fieldset>
     </section>
     <div class="sticky-actions"><button class="btn block" type="submit">Save</button></div>

@@ -42,3 +42,17 @@ describe('front page settings', () => {
     expect(h.tiles.map((t) => t.to)).toEqual([{ kind: 'cat', id: 's1' }, { kind: 'cat', id: 's2' }]);
   });
 });
+
+import { photoInUse, type AdminCategory, type AdminItem } from '../../src/lib/db/admin';
+describe('the picture guests see for a category', () => {
+  const item = (id: string, photoKey: string | null, visible = true) => ({ id, photoKey, visible }) as AdminItem;
+  const cat = (o: Partial<AdminCategory>) => ({ photoKey: null, visible: true, items: [], children: [], ...o }) as AdminCategory;
+  it('is the cover when there is one', () => {
+    expect(photoInUse(cat({ photoKey: 'cover', items: [item('a', 'dish')] }))).toEqual({ key: 'cover', from: null });
+  });
+  it('else the first shown dish photo, own dishes before sub-categories, hidden ones skipped', () => {
+    const c = cat({ items: [item('a', null), item('b', 'hidden', false)], children: [cat({ visible: false, items: [item('x', 'off')] }), cat({ items: [item('c', 'sub')] })] });
+    expect(photoInUse(c)).toMatchObject({ key: 'sub', from: { id: 'c' } });
+  });
+  it('is nothing when no dish has a photo', () => { expect(photoInUse(cat({ items: [item('a', null)] }))).toBeNull(); });
+});

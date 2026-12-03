@@ -2,7 +2,8 @@
 import { sourceHash } from '../hash';
 import { newId } from '../ids';
 import type { Db, Stmt } from './types';
-import { LANGS, TAGS, parseInfo, parseTheme, type Lang, type Tag, type VenueInfo, type VenueTheme } from './menu';
+import { parseWords, type Words } from '../words';
+import { LANGS, parseInfo, parseTheme, type Lang, type Tag, type VenueInfo, type VenueTheme } from './menu';
 import { parseExtraLangs, venueLangs, type ExtraLang, type GuestLang } from '../langs';
 import { ALLERGENS, isAllergen, type Allergen } from '../features';
 
@@ -14,11 +15,13 @@ export interface AdminVenue {
   /** extra guest languages turned on, and every guest language */
   extraLangs: ExtraLang[]; langs: GuestLang[];
   theme: VenueTheme; info: VenueInfo; menuUpdatedAt: string | null;
+  /** the owner's guest wording and dish tags */
+  words: Words;
 }
 
 export async function getVenue(db: Db, venueId: string): Promise<AdminVenue> {
   const v = await db.prepare('SELECT * FROM venues WHERE id = ?').bind(venueId).first<{
-    id: string; slug: string; name: string; currency: string; default_lang: string; price_note: string; theme_json: string; info_json: string; menu_updated_at: string | null; extra_langs?: string;
+    id: string; slug: string; name: string; currency: string; default_lang: string; price_note: string; theme_json: string; info_json: string; menu_updated_at: string | null; extra_langs?: string; words_json?: string;
   }>();
   if (!v) throw new Error('venue_not_found');
   const extraLangs = parseExtraLangs(v.extra_langs);
@@ -26,6 +29,7 @@ export async function getVenue(db: Db, venueId: string): Promise<AdminVenue> {
     id: v.id, slug: v.slug, name: v.name, currency: v.currency, extraLangs, langs: venueLangs(extraLangs),
     defaultLang: ((LANGS as readonly string[]).includes(v.default_lang) ? v.default_lang : 'ka') as Lang,
     priceNote: v.price_note, theme: parseTheme(v.theme_json), info: parseInfo(v.info_json), menuUpdatedAt: v.menu_updated_at,
+    words: parseWords(v.words_json),
   };
 }
 
@@ -234,7 +238,8 @@ export async function saveItem(db: Db, venueId: string, userId: string, itemId: 
   }
   stmts.push(...sizeStatements(db, venueId, item, edit));
   stmts.push(db.prepare('DELETE FROM item_tags WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId));
-  for (const t of edit.tags) if ((TAGS as readonly string[]).includes(t)) stmts.push(db.prepare('INSERT INTO item_tags (item_id, venue_id, tag) VALUES (?, ?, ?)').bind(itemId, venueId, t));
+  // the dish page passes only tags the venue has (built-in or its own)
+  for (const t of new Set(edit.tags)) if (/^[a-z0-9]{1,40}$/.test(t)) stmts.push(db.prepare('INSERT INTO item_tags (item_id, venue_id, tag) VALUES (?, ?, ?)').bind(itemId, venueId, t));
   if (edit.allergens) {
     const list = [...new Set(edit.allergens.list.filter(isAllergen))];
     stmts.push(db.prepare('DELETE FROM item_allergens WHERE item_id = ? AND venue_id = ?').bind(itemId, venueId));
@@ -462,4 +467,21 @@ export async function setupSteps(db: Db, venueId: string, health: Health, venue:
     { id: 'look', done: (look?.n ?? 0) > 0 || !!venue.theme.logoKey },
     { id: 'qr', done: (tables?.n ?? 0) > 0 && (scans?.n ?? 0) > 0 },
   ];
+}
+
+/**
+ * The picture guests see for a category, picked the way the guest page picks it: the owner's cover photo,
+ * else the first dish photo inside it (its own dishes first, then its sub-categories, in menu order).
+ * `from` is the dish whose photo stands in, so the admin can say where an automatic picture comes from.
+ */
+export function photoInUse(c: AdminCategory): { key: string; from: AdminItem | null } | null {
+  if (c.photoKey) return { key: c.photoKey, from: null };
+  const find = (x: AdminCategory): AdminItem | null => {
+    const own = x.items.find((i) => i.visible && i.photoKey);
+    if (own) return own;
+    for (const ch of x.children) { if (!ch.visible) continue; const hit = find(ch); if (hit) return hit; }
+    return null;
+  };
+  const it = find(c);
+  return it ? { key: it.photoKey!, from: it } : null;
 }

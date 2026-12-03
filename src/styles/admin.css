@@ -264,3 +264,16 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 @media (min-width:720px){.look-pick{grid-template-columns:1fr 1fr;gap:8px}}
 .sticky-save{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:5;margin:0}
 @media (min-width:900px){.sticky-save{bottom:12px}}
+/* a picture guests see that the owner didn't choose (picked automatically): shown, marked with a dashed edge */
+.photo-box img.auto-photo{outline:2px dashed var(--field-line);outline-offset:2px;opacity:.9}
+.color-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.color-row input[type=color]{width:56px;height:40px;padding:2px;border:1px solid var(--field-line);border-radius:8px;background:none}
+.other-langs{margin:6px 0 4px}
+.other-langs summary{cursor:pointer;font-size:14px;color:var(--muted);padding:6px 0}
+.other-langs[open] summary{margin-bottom:4px}
+.word-list{margin:0;padding:0;list-style:none}
+.word-list>li{border-top:1px solid var(--line);padding:10px 0}
+.word-list>li:first-child{border-top:0}
+.word-what{font-size:14px;font-weight:600;margin:0 0 2px}
+.word-now{font-size:13px;color:var(--muted);margin:0}
+.word-own{color:var(--fg);font-weight:600}

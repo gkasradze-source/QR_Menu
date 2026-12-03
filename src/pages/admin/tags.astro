@@ -1,0 +1,80 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { audit, getVenue } from '../../lib/db/admin';
+import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
+import { tagText } from '../../lib/i18n';
+import { randomBase32 } from '../../lib/ids';
+import { BUILTIN_TAGS, MAX_CUSTOM_TAGS, parseWords, tagName, type CustomTag, type HomeText } from '../../lib/words';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+const venue = await getVenue(db, venueId);
+const langs = venue.langs;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const texts = (p: string): HomeText => Object.fromEntries(langs.map((l) => [l, String(f.get(`${p}.${l}`) ?? '').replace(/\s+/g, ' ').trim()]).filter(([, s]) => s));
+  // built-in tags: only what differs from the built-in name
+  const tags: Record<string, HomeText> = {};
+  for (const id of BUILTIN_TAGS) {
+    const t = texts(id);
+    for (const l of Object.keys(t) as GuestLang[]) if (t[l] === tagText(id, l)) delete t[l];
+    if (Object.keys(t).length) tags[id] = t;
+  }
+  const removed = venue.words.custom.filter((c) => f.get(`${c.id}.remove`) === 'on').map((c) => c.id);
+  const custom: CustomTag[] = venue.words.custom.filter((c) => !removed.includes(c.id)).map((c) => ({ id: c.id, name: texts(c.id) }));
+  const fresh = texts('add');
+  if (Object.keys(fresh).length && custom.length < MAX_CUSTOM_TAGS) custom.push({ id: `c${randomBase32(8)}`, name: fresh });
+  const next = parseWords(JSON.stringify({ ...venue.words, tags, custom }));
+  // a tag with every name cleared is dropped too: take it off its dishes
+  const gone = venue.words.custom.filter((c) => !next.custom.some((x) => x.id === c.id)).map((c) => c.id);
+  await db.batch([
+    db.prepare('UPDATE venues SET words_json = ? WHERE id = ?').bind(JSON.stringify(next), venueId),
+    ...gone.map((id) => db.prepare('DELETE FROM item_tags WHERE venue_id = ? AND tag = ?').bind(venueId, id)),
+    audit(db, venueId, userId, 'venue.tags', 'venue', venueId, { custom: next.custom.length, removed: gone }),
+  ]);
+  await published(Astro.locals, Astro.url.origin);
+  return Astro.redirect('/admin/tags?saved=1', 303);
+}
+const W = venue.words;
+const main = venue.defaultLang;
+const counts = new Map((await db.prepare('SELECT tag, COUNT(*) AS n FROM item_tags WHERE venue_id = ? GROUP BY tag').bind(venueId).all<{ tag: string; n: number }>()).results.map((r) => [r.tag, r.n]));
+const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
+const used = (id: string) => { const n = counts.get(id) ?? 0; return n === 1 ? '1 dish' : `${n} dishes`; };
+---
+<Admin title="Dish tags" back="/admin/more" nav="more">
+  {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the new tag names now.</p>}
+  <form method="post">
+    <section class="card">
+      <p class="small muted" style="margin-top:0">Tags show on a dish's card and help guests search (“spicy”, “vegan”). Rename the built-in ones in any language, or add your own, like “Draught” or “Chef's pick”. You put tags on a dish on the dish's page.</p>
+    </section>
+    <section class="card" aria-labelledby="own-h">
+      <h2 id="own-h">Your own tags</h2>
+      {W.custom.length === 0 && <p class="small muted">None yet.</p>}
+      {W.custom.map((c) => (
+        <fieldset class="lang-set tag-ed">
+          <legend><span data-nt>{tagName(W, c.id, main)}</span> · <span class="small muted">{used(c.id)}</span></legend>
+          {langs.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`${c.id}.${l}`} value={c.name[l] ?? ''} maxlength="40" {...field(l)} /></div>)}
+          <label class="check"><input type="checkbox" name={`${c.id}.remove`} /> Remove this tag (it comes off its dishes)</label>
+        </fieldset>
+      ))}
+      {W.custom.length < MAX_CUSTOM_TAGS && (
+        <fieldset class="lang-set tag-ed">
+          <legend>Add a tag</legend>
+          {langs.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`add.${l}`} maxlength="40" placeholder={l === 'en' ? 'Chef’s pick' : ''} {...field(l)} data-nt /></div>)}
+          <p class="hint">A language left empty shows the English name.</p>
+        </fieldset>
+      )}
+    </section>
+    <section class="card" aria-labelledby="builtin-h">
+      <h2 id="builtin-h">Built-in tags</h2>
+      <p class="small muted">An empty box keeps the built-in name, shown in grey.</p>
+      {BUILTIN_TAGS.map((id) => (
+        <details class="other-langs tag-ed">
+          <summary><span data-nt>{tagName(W, id, main)}</span> · <span class="small">{used(id)}</span>{W.tags[id] && <> · <span class="small">renamed</span></>}</summary>
+          {langs.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`${id}.${l}`} value={W.tags[id]?.[l] ?? ''} maxlength="40" placeholder={tagText(id, l)} {...field(l)} data-nt /></div>)}
+        </details>
+      ))}
+    </section>
+    <div class="sticky-actions"><button class="btn block" type="submit">Save</button></div>
+  </form>
+</Admin>

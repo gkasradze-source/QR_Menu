@@ -15,7 +15,8 @@ if (Astro.request.method === 'POST') {
   if (f.get('form') === 'brand') {
     const name = String(f.get('name') ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (name) {
-      const theme = { ...venue.theme, logoHasName: f.get('logoHasName') === 'on', logoPlate: f.get('logoPlate') === 'on' };
+      const appName = String(f.get('appName') ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+      const theme = { ...venue.theme, logoHasName: f.get('logoHasName') === 'on', logoPlate: f.get('logoPlate') === 'on', appName: appName || undefined };
       await db.batch([
         db.prepare('UPDATE venues SET name = ?, theme_json = ? WHERE id = ?').bind(name, JSON.stringify(theme), venueId),
         audit(db, venueId, userId, 'venue.brand', 'venue', venueId, { name, logoHasName: theme.logoHasName, logoPlate: theme.logoPlate }),
@@ -57,6 +58,14 @@ const withPhoto = menu.items.filter((i) => i.photoKey && i.visible);
 const groups = new Map<string, typeof withPhoto>();
 for (const i of withPhoto) { const k = catPath(i.categoryId); groups.set(k, [...(groups.get(k) ?? []), i]); }
 const pickedGone = !!t.featured && t.featured !== 'none' && !withPhoto.some((i) => i.id === t.featured);
+// the dish guests see at the top of Black plate now: the owner's pick, else the automatic one (as the guest page picks it)
+const shownItem = (i: (typeof menu.items)[number]) => i.visible && !!i.photoKey && !i.soldOut;
+const all = (c: (typeof menu.roots)[number]): (typeof menu.items) => [...c.items.filter((i) => i.visible), ...c.children.filter((x) => x.visible).flatMap(all)];
+const top = (i: (typeof menu.items)[number]) => Math.max(...i.prices.filter((p) => p.visible).map((p) => p.overrideMinor ?? p.minor), 0);
+const firstSection = menu.roots.filter((c) => c.visible).find((c) => all(c).length > 0);
+const autoPick = firstSection ? all(firstSection).filter(shownItem).reduce<(typeof menu.items)[number] | null>((b, i) => (!b || top(i) > top(b) ? i : b), null) : null;
+const ownPick = t.featured && t.featured !== 'none' ? menu.items.find((i) => i.id === t.featured && shownItem(i)) ?? null : null;
+const featuredNow = t.featured === 'none' || !t.photos ? null : ownPick ?? autoPick;
 const home = parseHome((await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>())?.home_json);
 const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
 ---
@@ -75,6 +84,9 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       <input type="hidden" name="form" value="brand" />
       <label for="name">Restaurant name</label>
       <input id="name" name="name" value={venue.name} required maxlength="80" />
+      <label for="appName">Name under the phone icon</label>
+      <input id="appName" name="appName" value={t.appName ?? ''} maxlength="30" placeholder={venue.name.slice(0, 12)} data-nt />
+      <p class="small muted" style="margin-top:4px">When a guest adds the menu to the phone's home screen. Short names fit best (about 12 letters). The icon is your logo, and its background follows the front page colour when the front page is on.</p>
       <label>Logo</label>
       <div class="photo-box">
         <img id="logo" class="logo-thumb" src={t.logoKey ? `/media/${t.logoKey}` : 'data:,'} alt="Current logo" hidden={!t.logoKey} />
@@ -132,6 +144,12 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       ))}
     </select>
     {pickedGone && <p class="small muted">The dish you chose earlier is hidden or lost its photo, so the automatic pick is shown.</p>}
+    {featuredNow && (
+      <div class="photo-box" style="margin-top:10px">
+        <img src={`/media/p/${featuredNow.photoKey}-400.webp`} alt="" class:list={{ 'auto-photo': !ownPick }} />
+        <p class="small muted grow">Guests now see <a href={`/admin/item/${featuredNow.id}`}>{featuredNow.name}</a>{!ownPick && ', picked automatically'}. To change its picture, open the dish and replace its photo.</p>
+      </div>
+    )}
     <p class="small muted">If the chosen dish sells out, guests see the automatic pick until it is back.</p>
     <p><button class="btn block" type="submit">Save dish</button> <a class="small" href={`/${venue.slug}?theme=plate`} target="_blank" rel="noopener">Preview</a></p>
   </form>
