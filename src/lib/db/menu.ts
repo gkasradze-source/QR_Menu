@@ -2,6 +2,7 @@ import { sourceHash } from '../hash';
 import { listSizes, sizeKey, sizeTexts } from './venue-sizes';
 import type { Db } from './types';
 import { parseFeatures, type Allergen, type Features } from '../features';
+import { parseHome, type HomeConfig } from '../home';
 
 import { LANGS, isExtra, parseExtraLangs, venueLangs, type ExtraLang, type GuestLang, type Lang } from '../langs';
 export { LANGS, type Lang };
@@ -17,7 +18,7 @@ export interface VenueInfo { hours?: string; address?: string; phone?: string; w
 
 export interface VenueRow {
   id: string; slug: string; name: string; currency: string; default_lang: string;
-  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null; extra_langs?: string; features_json?: string;
+  theme_json: string; info_json: string; price_note: string; menu_updated_at: string | null; extra_langs?: string; features_json?: string; home_json?: string;
 }
 
 export function parseTheme(json: string): VenueTheme {
@@ -48,7 +49,7 @@ export interface PublicItem {
 }
 export interface PublicCategory { id: string; name: Texts; photo?: string | null; items: PublicItem[]; children: PublicCategory[]; count: number }
 export interface PublicMenu {
-  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; langs: GuestLang[]; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo; features: Features };
+  venue: { id: string; slug: string; name: string; currency: string; defaultLang: Lang; langs: GuestLang[]; priceNote: string; updatedAt: string | null; theme: VenueTheme; info: VenueInfo; features: Features; home: HomeConfig };
   sections: PublicCategory[];
   itemCount: number;
 }
@@ -145,7 +146,7 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   return {
     venue: {
       id: v.id, slug: v.slug, name: v.name, currency: v.currency, defaultLang: src, langs, priceNote: v.price_note,
-      updatedAt: v.menu_updated_at, theme, info: parseInfo(v.info_json), features: parseFeatures(v.features_json),
+      updatedAt: v.menu_updated_at, theme, info: parseInfo(v.info_json), features: parseFeatures(v.features_json), home: parseHome(v.home_json),
     },
     sections,
     itemCount: sections.reduce((s, c) => s + c.count, 0),

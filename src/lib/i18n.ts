@@ -29,6 +29,8 @@ export const UI = {
   copied: { ka: 'დაკოპირდა', en: 'Copied', ru: 'Скопировано' },
   offline: { ka: 'ოფლაინ რეჟიმი: ნაჩვენებია ბოლო შენახული მენიუ', en: 'Offline: showing the last saved menu', ru: 'Офлайн: показано последнее сохранённое меню' },
   items: { ka: 'პოზიცია', en: 'items', ru: 'позиций' },
+  menu: { ka: 'მენიუ', en: 'Menu', ru: 'Меню' },
+  fullMenu: { ka: 'სრული მენიუ', en: 'Full menu', ru: 'Всё меню' },
 } satisfies Record<string, Record<Lang, string>>;
 
 type UiKey = keyof typeof UI;
@@ -39,55 +41,55 @@ export const UI_EXTRA: Record<ExtraLang, Record<UiKey, string>> = {
     search: 'Menüde ara', searchCount: '{n} yemek ve içecekte ara', info: 'Bilgi', language: 'Dil', back: 'Geri', close: 'Kapat', soon: 'yakında',
     inSection: 'Bölüm', nowShowing: 'Şu an', updated: 'Menü güncellendi', showWaiter: 'Garsona göster', hideWaiter: 'Yemeğe dön', soldOut: 'Tükendi',
     noResults: 'Hiçbir şey bulunamadı', results: 'sonuç', browseAll: 'Tüm menüye göz at', hours: 'Çalışma saatleri', address: 'Adres', phone: 'Telefon',
-    wifi: 'Wi-Fi', password: 'Şifre', map: 'Haritada aç', copy: 'Kopyala', copied: 'Kopyalandı', offline: 'Çevrimdışı: son kaydedilen menü gösteriliyor', items: 'ürün',
+    wifi: 'Wi-Fi', password: 'Şifre', map: 'Haritada aç', copy: 'Kopyala', copied: 'Kopyalandı', offline: 'Çevrimdışı: son kaydedilen menü gösteriliyor', items: 'ürün', menu: 'Menü', fullMenu: 'Tüm menü',
   },
   he: {
     search: 'חיפוש בתפריט', searchCount: 'חיפוש בין {n} מנות ומשקאות', info: 'מידע', language: 'שפה', back: 'חזרה', close: 'סגירה', soon: 'בקרוב',
     inSection: 'במדור', nowShowing: 'מוצג כעת', updated: 'התפריט עודכן', showWaiter: 'להראות למלצר', hideWaiter: 'חזרה למנה', soldOut: 'אזל',
     noResults: 'לא נמצא דבר', results: 'תוצאה|תוצאות', browseAll: 'לכל התפריט', hours: 'שעות פתיחה', address: 'כתובת', phone: 'טלפון',
-    wifi: 'Wi-Fi', password: 'סיסמה', map: 'פתיחה במפות', copy: 'העתקה', copied: 'הועתק', offline: 'אין חיבור: מוצג התפריט האחרון שנשמר', items: 'פריטים',
+    wifi: 'Wi-Fi', password: 'סיסמה', map: 'פתיחה במפות', copy: 'העתקה', copied: 'הועתק', offline: 'אין חיבור: מוצג התפריט האחרון שנשמר', items: 'פריטים', menu: 'תפריט', fullMenu: 'התפריט המלא',
   },
   ar: {
     search: 'ابحث في القائمة', searchCount: 'ابحث بين {n} طبقًا ومشروبًا', info: 'معلومات', language: 'اللغة', back: 'رجوع', close: 'إغلاق', soon: 'قريبًا',
     inSection: 'في قسم', nowShowing: 'المعروض الآن', updated: 'تم تحديث القائمة', showWaiter: 'اعرضه على النادل', hideWaiter: 'العودة إلى الطبق', soldOut: 'نفد',
     noResults: 'لم يتم العثور على شيء', results: 'نتيجة|نتائج|نتيجة|نتيجة', browseAll: 'تصفح القائمة كاملة', hours: 'ساعات العمل', address: 'العنوان', phone: 'الهاتف',
-    wifi: 'Wi-Fi', password: 'كلمة المرور', map: 'افتح في الخرائط', copy: 'نسخ', copied: 'تم النسخ', offline: 'غير متصل: تُعرض آخر قائمة محفوظة', items: 'عنصر',
+    wifi: 'Wi-Fi', password: 'كلمة المرور', map: 'افتح في الخرائط', copy: 'نسخ', copied: 'تم النسخ', offline: 'غير متصل: تُعرض آخر قائمة محفوظة', items: 'عنصر', menu: 'القائمة', fullMenu: 'القائمة كاملة',
   },
   uk: {
     search: 'Пошук у меню', searchCount: 'Пошук серед {n} страв і напоїв', info: 'Інформація', language: 'Мова', back: 'Назад', close: 'Закрити', soon: 'незабаром',
     inSection: 'У розділі', nowShowing: 'Зараз', updated: 'Меню оновлено', showWaiter: 'Показати офіціанту', hideWaiter: 'Назад до страви', soldOut: 'Немає в наявності',
     noResults: 'Нічого не знайдено', results: 'результат|результати|результатів', browseAll: 'Переглянути все меню', hours: 'Години роботи', address: 'Адреса', phone: 'Телефон',
-    wifi: 'Wi-Fi', password: 'Пароль', map: 'Відкрити на карті', copy: 'Копіювати', copied: 'Скопійовано', offline: 'Офлайн: показано останнє збережене меню', items: 'позицій',
+    wifi: 'Wi-Fi', password: 'Пароль', map: 'Відкрити на карті', copy: 'Копіювати', copied: 'Скопійовано', offline: 'Офлайн: показано останнє збережене меню', items: 'позицій', menu: 'Меню', fullMenu: 'Усе меню',
   },
   de: {
     search: 'Speisekarte durchsuchen', searchCount: '{n} Gerichte und Getränke durchsuchen', info: 'Info', language: 'Sprache', back: 'Zurück', close: 'Schließen', soon: 'bald',
     inSection: 'In', nowShowing: 'Jetzt', updated: 'Speisekarte aktualisiert', showWaiter: 'Dem Kellner zeigen', hideWaiter: 'Zurück zum Gericht', soldOut: 'Ausverkauft',
     noResults: 'Nichts gefunden', results: 'Ergebnis|Ergebnisse', browseAll: 'Ganze Speisekarte ansehen', hours: 'Öffnungszeiten', address: 'Adresse', phone: 'Telefon',
-    wifi: 'WLAN', password: 'Passwort', map: 'In Karten öffnen', copy: 'Kopieren', copied: 'Kopiert', offline: 'Offline: zuletzt gespeicherte Speisekarte', items: 'Positionen',
+    wifi: 'WLAN', password: 'Passwort', map: 'In Karten öffnen', copy: 'Kopieren', copied: 'Kopiert', offline: 'Offline: zuletzt gespeicherte Speisekarte', items: 'Positionen', menu: 'Speisekarte', fullMenu: 'Ganze Speisekarte',
   },
   fr: {
     search: 'Rechercher dans le menu', searchCount: 'Rechercher parmi {n} plats et boissons', info: 'Infos', language: 'Langue', back: 'Retour', close: 'Fermer', soon: 'bientôt',
     inSection: 'Dans', nowShowing: 'Affiché', updated: 'Menu mis à jour', showWaiter: 'Montrer au serveur', hideWaiter: 'Retour au plat', soldOut: 'Épuisé',
     noResults: 'Aucun résultat', results: 'résultat|résultats', browseAll: 'Voir tout le menu', hours: 'Horaires', address: 'Adresse', phone: 'Téléphone',
-    wifi: 'Wi-Fi', password: 'Mot de passe', map: 'Ouvrir dans Plans', copy: 'Copier', copied: 'Copié', offline: 'Hors ligne : dernier menu enregistré', items: 'articles',
+    wifi: 'Wi-Fi', password: 'Mot de passe', map: 'Ouvrir dans Plans', copy: 'Copier', copied: 'Copié', offline: 'Hors ligne : dernier menu enregistré', items: 'articles', menu: 'Menu', fullMenu: 'Toute la carte',
   },
   hy: {
     search: 'Որոնել ճաշացանկում', searchCount: 'Որոնել {n} ուտեստների և ըմպելիքների մեջ', info: 'Տեղեկություն', language: 'Լեզու', back: 'Հետ', close: 'Փակել', soon: 'շուտով',
     inSection: 'Բաժին', nowShowing: 'Հիմա', updated: 'Ճաշացանկը թարմացվել է', showWaiter: 'Ցույց տալ մատուցողին', hideWaiter: 'Վերադառնալ ուտեստին', soldOut: 'Սպառված է',
     noResults: 'Ոչինչ չի գտնվել', results: 'արդյունք', browseAll: 'Դիտել ամբողջ ճաշացանկը', hours: 'Աշխատանքային ժամեր', address: 'Հասցե', phone: 'Հեռախոս',
-    wifi: 'Wi-Fi', password: 'Գաղտնաբառ', map: 'Բացել քարտեզում', copy: 'Պատճենել', copied: 'Պատճենված է', offline: 'Անցանց. ցուցադրվում է վերջին պահված ճաշացանկը', items: 'դիրք',
+    wifi: 'Wi-Fi', password: 'Գաղտնաբառ', map: 'Բացել քարտեզում', copy: 'Պատճենել', copied: 'Պատճենված է', offline: 'Անցանց. ցուցադրվում է վերջին պահված ճաշացանկը', items: 'դիրք', menu: 'Ճաշացանկ', fullMenu: 'Ամբողջ ճաշացանկը',
   },
   az: {
     search: 'Menyuda axtar', searchCount: '{n} yemək və içki arasında axtar', info: 'Məlumat', language: 'Dil', back: 'Geri', close: 'Bağla', soon: 'tezliklə',
     inSection: 'Bölmə', nowShowing: 'İndi', updated: 'Menyu yeniləndi', showWaiter: 'Ofisianta göstər', hideWaiter: 'Yeməyə qayıt', soldOut: 'Bitib',
     noResults: 'Heç nə tapılmadı', results: 'nəticə', browseAll: 'Bütün menyuya bax', hours: 'İş saatları', address: 'Ünvan', phone: 'Telefon',
-    wifi: 'Wi-Fi', password: 'Şifrə', map: 'Xəritədə aç', copy: 'Kopyala', copied: 'Kopyalandı', offline: 'Oflayn: son saxlanmış menyu göstərilir', items: 'mövqe',
+    wifi: 'Wi-Fi', password: 'Şifrə', map: 'Xəritədə aç', copy: 'Kopyala', copied: 'Kopyalandı', offline: 'Oflayn: son saxlanmış menyu göstərilir', items: 'mövqe', menu: 'Menyu', fullMenu: 'Bütün menyu',
   },
   zh: {
     search: '搜索菜单', searchCount: '在 {n} 道菜品和饮品中搜索', info: '信息', language: '语言', back: '返回', close: '关闭', soon: '即将推出',
     inSection: '分类', nowShowing: '当前', updated: '菜单更新于', showWaiter: '出示给服务员', hideWaiter: '返回菜品', soldOut: '已售罄',
     noResults: '未找到结果', results: '个结果', browseAll: '浏览完整菜单', hours: '营业时间', address: '地址', phone: '电话',
-    wifi: 'Wi-Fi', password: '密码', map: '在地图中打开', copy: '复制', copied: '已复制', offline: '离线：显示上次保存的菜单', items: '项',
+    wifi: 'Wi-Fi', password: '密码', map: '在地图中打开', copy: '复制', copied: '已复制', offline: '离线：显示上次保存的菜单', items: '项', menu: '菜单', fullMenu: '完整菜单',
   },
 };
 

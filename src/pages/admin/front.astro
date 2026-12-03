@@ -1,0 +1,231 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { ctx, published } from '../../lib/http/admin';
+import { audit, loadAdminMenu, type AdminCategory } from '../../lib/db/admin';
+import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
+import { MAX_TILES, cleanHref, parseHome, starterHome, type HomeConfig, type HomeText, type HomeTile, type TileTo } from '../../lib/home';
+import imageJs from '../../scripts/admin-image.js?raw';
+
+const { db, venueId, userId } = ctx(Astro.locals);
+const menu = await loadAdminMenu(db, venueId);
+const venue = menu.venue;
+const langs = venue.langs;
+const row = await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>();
+const stored = row?.home_json && row.home_json !== '{}' ? parseHome(row.home_json) : null;
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const get = (k: string) => String(f.get(k) ?? '');
+  const texts = (prefix: string): HomeText => Object.fromEntries(langs.map((l) => [l, get(`${prefix}.${l}`)]));
+  const photo = (k: string) => (/^[a-f0-9]{16,64}$/.test(get(k)) ? get(k) : null);
+  const n = Math.min(MAX_TILES + 1, Math.max(0, Number(get('tiles')) || 0));
+  let tiles: HomeTile[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = `t${i}`;
+    const to = get(`${p}.to`);
+    let dest: TileTo = { kind: 'menu' };
+    if (to.startsWith('cat:')) dest = { kind: 'cat', id: to.slice(4) };
+    else if (to === 'page') dest = { kind: 'page', body: texts(`${p}.body`) };
+    else if (to === 'url') dest = { kind: 'url', href: cleanHref(get(`${p}.href`)) };
+    tiles.push({ id: /^[\w-]{1,64}$/.test(get(`${p}.id`)) ? get(`${p}.id`) : `t${Date.now().toString(36)}${i}`, title: texts(`${p}.title`), photo: photo(`${p}.photo`), to: dest });
+  }
+  const op = get('op');
+  const at = Number(op.split(':')[1]);
+  if (op.startsWith('up:') && at > 0 && at < tiles.length) tiles.splice(at - 1, 0, tiles.splice(at, 1)[0]!);
+  if (op.startsWith('del:') && at >= 0 && at < tiles.length) tiles.splice(at, 1);
+  if (op === 'add' && tiles.length < MAX_TILES) tiles.push({ id: `t${Date.now().toString(36)}`, title: {}, photo: null, to: { kind: 'menu' } });
+  tiles = tiles.slice(0, MAX_TILES);
+  const home = parseHome(JSON.stringify({
+    on: f.get('on') === 'on', look: get('look'), pattern: f.get('pattern') === 'on', hero: photo('hero'),
+    kicker: texts('kicker'), headline: texts('headline'), tagline: texts('tagline'), tiles,
+    location: { on: f.get('loc.on') === 'on', title: texts('loc.title'), sub: texts('loc.sub'), photo: photo('loc.photo') },
+  }));
+  await db.batch([
+    db.prepare('UPDATE venues SET home_json = ? WHERE id = ?').bind(JSON.stringify(home), venueId),
+    audit(db, venueId, userId, 'venue.home', 'venue', venueId, { on: home.on, look: home.look, tiles: home.tiles.length }),
+  ]);
+  await published(Astro.locals, Astro.url.origin);
+  const anchor = op.startsWith('up:') || op.startsWith('del:') || op === 'add' ? '#tiles-h' : '';
+  return Astro.redirect(`/admin/front?saved=${op ? 'tiles' : '1'}${anchor}`, 303);
+}
+
+const sectionsForStarter = menu.roots.filter((c) => c.visible).map((c) => ({ id: c.id, name: c.names as HomeText }));
+const h: HomeConfig = stored ?? starterHome(sectionsForStarter);
+const saved = Astro.url.searchParams.get('saved');
+// categories a tile can open, with their path, in menu order
+const cats: { id: string; label: string }[] = [];
+const walk = (c: AdminCategory, depth: number) => { if (!c.visible) return; cats.push({ id: c.id, label: `${'  '.repeat(depth * 2)}${c.name}` }); c.children.forEach((ch) => walk(ch, depth + 1)); };
+menu.roots.forEach((c) => walk(c, 0));
+const catName = (id: string) => menu.categories.get(id)?.name ?? '';
+const img = (k: string | null) => (k ? `/media/p/${k}-800.webp` : 'data:,');
+const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
+---
+<Admin title="Front page" nav="look" back="/admin/look">
+  <a slot="top" class="btn small secondary" href={`/${venue.slug}?home=${h.look}`} target="_blank" rel="noopener">Preview</a>
+  {saved && <p class="notice ok" role="status">{h.on ? 'Saved. Guests see the new front page now.' : 'Saved. Guests don’t see the front page until you turn it on.'}</p>}
+  <form method="post" id="front">
+    <section class="card" aria-labelledby="front-h">
+      <h2 id="front-h">Front page</h2>
+      <p class="small muted">A welcome screen in front of the menu: a big photo, your headline and a few large tiles that lead to the menu, a section, a page of your own (live sports, promotions) or a link. Without it, the menu opens on the list of sections.</p>
+      <label class="check"><input type="checkbox" name="on" checked={h.on} /> Show the front page to guests</label>
+      <p class="label-like">Look</p>
+      <div class="look-pick">
+        <label class="theme-opt"><input type="radio" name="look" value="light" checked={h.look === 'light'} /><span><b>Light</b><br /><span class="small muted">Cream and navy, your logo in the middle, a serif headline over the photo, tiles two to a row.</span><br /><a class="small" href={`/${venue.slug}?home=light`} target="_blank" rel="noopener">Preview</a></span></label>
+        <label class="theme-opt"><input type="radio" name="look" value="dark" checked={h.look === 'dark'} /><span><b>Dark</b><br /><span class="small muted">Black and gold, a huge headline over the photo, one wide tile per row.</span><br /><a class="small" href={`/${venue.slug}?home=dark`} target="_blank" rel="noopener">Preview</a></span></label>
+      </div>
+      <label class="check"><input type="checkbox" name="pattern" checked={h.pattern} /> Diamond pattern in the corner of the photo</label>
+      <p class="hint">The dish lists keep the version you chose under Look. Preview links show the front page even while it is off.</p>
+    </section>
+
+    <section class="card" aria-labelledby="hero-h">
+      <h2 id="hero-h">Photo and headline</h2>
+      <p class="small muted">Your name and logo from Look sit at the top. A wide photo works best, at least 1600 pixels across; it is never cropped here, the page frames it.</p>
+      <div class="photo-box" data-photo="hero">
+        <img class="home-thumb" src={img(h.hero)} alt="" hidden={!h.hero} />
+        <div class="grow">
+          <div class="row">
+            <label class="btn secondary" style="margin:0"><span data-add>{h.hero ? 'Replace photo' : 'Add photo'}</span><input type="file" accept="image/*" class="sr-only" /></label>
+            <button type="button" class="btn secondary" data-remove hidden={!h.hero}>Remove photo</button>
+          </div>
+          <p class="small muted" role="status" data-status></p>
+        </div>
+        <input type="hidden" name="hero" value={h.hero ?? ''} />
+      </div>
+      {([['kicker', 'Small line', 'RESTAURANT & BAR', 60], ['headline', 'Headline', 'ERDINGER IN BATUMI', 80], ['tagline', 'Tagline', 'GERMAN TRADITION BY THE SEA', 120]] as const).map(([k, label, ph, max]) => (
+        <fieldset class="lang-set">
+          <legend>{label}</legend>
+          {langs.map((l) => (
+            <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`${k}.${l}`} value={h[k][l] ?? ''} maxlength={max} placeholder={l === 'en' ? ph : ''} {...field(l)} /></div>
+          ))}
+        </fieldset>
+      ))}
+      <p class="hint">An empty language shows the English text. In the dark look the headline is set very large: one or two short words read best.</p>
+    </section>
+
+    <section class="card" aria-labelledby="tiles-h">
+      <h2 id="tiles-h">Tiles</h2>
+      <p class="small muted">Up to {MAX_TILES}. A tile that opens a category shows that category's first dish photo until you add one of its own.</p>
+      <input type="hidden" name="tiles" value={h.tiles.length} />
+      {h.tiles.map((t, i) => {
+        const to = t.to.kind === 'cat' ? `cat:${t.to.id}` : t.to.kind;
+        const body = t.to.kind === 'page' ? t.to.body : {};
+        const href = t.to.kind === 'url' ? t.to.href : '';
+        const missing = t.to.kind === 'cat' && !menu.categories.get(t.to.id)?.visible;
+        return (
+          <fieldset class="tile-ed" data-tile>
+            <legend>Tile {i + 1}</legend>
+            <input type="hidden" name={`t${i}.id`} value={t.id} />
+            <label for={`t${i}-to`}>Opens</label>
+            <select id={`t${i}-to`} name={`t${i}.to`} data-to>
+              <option value="menu" selected={to === 'menu'}>The full menu (all sections)</option>
+              <optgroup label="A category">
+                {cats.map((c) => <option value={`cat:${c.id}`} selected={to === `cat:${c.id}`}>{c.label}</option>)}
+              </optgroup>
+              <option value="page" selected={to === 'page'}>A page of your own (live sports, promotions)</option>
+              <option value="url" selected={to === 'url'}>A link (booking, Instagram, phone)</option>
+            </select>
+            {missing && <p class="hint">The category this tile opened is hidden or gone, so guests don't see the tile. Choose another.</p>}
+            <div class="lang-set">
+              <span class="label-like">Title</span>
+              {langs.map((l) => (
+                <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`t${i}.title.${l}`} value={t.title[l] ?? ''} maxlength="40" placeholder={t.to.kind === 'cat' ? (menu.categories.get(t.to.id)?.names[l] ?? catName(t.to.id)) : ''} {...field(l)} /></div>
+              ))}
+            </div>
+            <div class="lang-set" data-show="page" hidden={to !== 'page'}>
+              <span class="label-like">Page text</span>
+              {langs.map((l) => (
+                <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><textarea name={`t${i}.body.${l}`} rows="3" maxlength="2000" {...field(l)}>{body[l] ?? ''}</textarea></div>
+              ))}
+              <p class="hint">For example tonight's match and kick-off time, or this week's offers. Line breaks are kept.</p>
+            </div>
+            <div data-show="url" hidden={to !== 'url'}>
+              <label for={`t${i}-href`}>Link</label>
+              <input id={`t${i}-href`} name={`t${i}.href`} value={href} placeholder="https://…" maxlength="500" />
+            </div>
+            <div class="photo-box" data-photo>
+              <img class="home-thumb" src={img(t.photo)} alt="" hidden={!t.photo} />
+              <div class="grow">
+                <div class="row">
+                  <label class="btn small secondary" style="margin:0"><span data-add>{t.photo ? 'Replace photo' : 'Add photo'}</span><input type="file" accept="image/*" class="sr-only" /></label>
+                  <button type="button" class="btn small secondary" data-remove hidden={!t.photo}>Remove photo</button>
+                </div>
+                <p class="small muted" role="status" data-status></p>
+              </div>
+              <input type="hidden" name={`t${i}.photo`} value={t.photo ?? ''} />
+            </div>
+            <div class="row">
+              {i > 0 && <button class="btn small secondary" name="op" value={`up:${i}`}>Move up</button>}
+              <button class="btn small secondary" name="op" value={`del:${i}`}>Remove tile</button>
+            </div>
+          </fieldset>
+        );
+      })}
+      {h.tiles.length < MAX_TILES && <p><button class="btn secondary" name="op" value="add">Add a tile</button></p>}
+    </section>
+
+    <section class="card" aria-labelledby="loc-h">
+      <h2 id="loc-h">Address row</h2>
+      <p class="small muted">A wide row under the tiles. It opens your map link from <a href="/admin/settings">Venue settings</a>, or the info sheet when there is no map link.</p>
+      <label class="check"><input type="checkbox" name="loc.on" checked={h.location.on} /> Show the address row</label>
+      <div class="lang-set">
+        <span class="label-like">Title</span>
+        {langs.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`loc.title.${l}`} value={h.location.title[l] ?? ''} maxlength="40" placeholder={l === 'en' ? 'Location' : ''} {...field(l)} /></div>)}
+      </div>
+      <div class="lang-set">
+        <span class="label-like">Second line</span>
+        {langs.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`loc.sub.${l}`} value={h.location.sub[l] ?? ''} maxlength="120" placeholder={l === 'en' ? (venue.info.address ? 'Empty: your address from settings' : 'Batumi, Old Town') : ''} {...field(l)} /></div>)}
+      </div>
+      <div class="photo-box" data-photo>
+        <img class="home-thumb" src={img(h.location.photo)} alt="" hidden={!h.location.photo} />
+        <div class="grow">
+          <div class="row">
+            <label class="btn small secondary" style="margin:0"><span data-add>{h.location.photo ? 'Replace photo' : 'Add photo'}</span><input type="file" accept="image/*" class="sr-only" /></label>
+            <button type="button" class="btn small secondary" data-remove hidden={!h.location.photo}>Remove photo</button>
+          </div>
+          <p class="small muted" role="status" data-status></p>
+        </div>
+        <input type="hidden" name="loc.photo" value={h.location.photo ?? ''} />
+      </div>
+    </section>
+    <p class="sticky-save"><button class="btn block" type="submit">Save front page</button></p>
+  </form>
+  <script is:inline set:html={imageJs}></script>
+  <script is:inline>
+    (function () {
+      var form = document.getElementById('front');
+      // the hidden fields under a tile follow what it opens
+      form.addEventListener('change', function (e) {
+        var sel = e.target.closest('[data-to]'); if (!sel) return;
+        var tile = sel.closest('[data-tile]');
+        tile.querySelectorAll('[data-show]').forEach(function (b) { b.hidden = b.getAttribute('data-show') !== sel.value; });
+      });
+      // photos: the whole picture, 800 and 1600 px wide, uploaded at once; the key is saved with the form
+      form.querySelectorAll('[data-photo]').forEach(function (box) {
+        var input = box.querySelector('input[type=file]'), hidden = box.querySelector('input[type=hidden]');
+        var thumb = box.querySelector('.home-thumb'), status = box.querySelector('[data-status]');
+        var remove = box.querySelector('[data-remove]'), add = box.querySelector('[data-add]');
+        function set(key) {
+          hidden.value = key || ''; thumb.hidden = !key; if (key) thumb.src = '/media/p/' + key + '-800.webp';
+          remove.hidden = !key; add.textContent = key ? 'Replace photo' : 'Add photo';
+        }
+        input.addEventListener('change', async function () {
+          var file = input.files && input.files[0]; if (!file) return;
+          status.textContent = 'Uploading…';
+          try {
+            var bmp = await window.qmImage.toBitmap(file);
+            if (!bmp.width) throw new Error('This image could not be read');
+            var fd = new FormData();
+            fd.append('f800', await window.qmImage.encode(bmp, 800, false), 'p800');
+            fd.append('f1600', await window.qmImage.encode(bmp, 1600, false), 'p1600');
+            var r = await fetch('/api/admin/home-photo', { method: 'POST', body: fd });
+            var j = await r.json();
+            if (!r.ok) throw new Error(j.error || 'failed');
+            set(j.key); status.textContent = 'Photo ready. Save the front page to show it to guests.';
+          } catch (err) { status.textContent = 'Upload failed: ' + err.message; }
+          input.value = '';
+        });
+        remove.addEventListener('click', function () { set(''); status.textContent = 'Removed. Save the front page to take it off.'; });
+      });
+    })();
+  </script>
+</Admin>
