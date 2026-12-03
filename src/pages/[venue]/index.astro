@@ -13,8 +13,11 @@ import compassCss from '../../styles/theme-compass.css?raw';
 import plateCss from '../../styles/theme-plate.css?raw';
 import gridCss from '../../styles/theme-grid.css?raw';
 import brandCss from '../../styles/guest-brand.css?raw';
+import homeCss from '../../styles/guest-home.css?raw';
 import guestJs from '../../scripts/guest.js?raw';
 import { ALLERGENS, ALLERGEN_TEXT, FX_TEXT } from '../../lib/features';
+import { pick, perLang as homeLang, type HomeConfig, type HomeTile } from '../../lib/home';
+import { HOME_FONTS } from '../../lib/themes';
 
 const { venue: slug } = Astro.params;
 const env = Astro.locals.runtime.env;
@@ -22,6 +25,11 @@ const menu = slug ? await loadPublicMenu(env.DB, slug) : null;
 if (!menu) return new Response('Not found', { status: 404 });
 
 const url = Astro.url;
+function v_home(h: HomeConfig, q: string | null): HomeConfig | null {
+  if (q === 'light' || q === 'dark') return { ...h, on: true, look: q };
+  if (q === 'off') return null;
+  return h.on ? h : null;
+}
 const qLang = url.searchParams.get('lang');
 const langs = menu.venue.langs;
 const lang: GuestLang = (langs as readonly string[]).includes(qLang ?? '') ? (qLang as GuestLang) : pickLang(Astro.request.headers.get('accept-language'), menu.venue.defaultLang, langs);
@@ -30,7 +38,10 @@ const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme =
 const theme = THEMES[style];
 const accent = qTheme && qTheme !== menu.venue.theme.style ? theme.defaultAccent : menu.venue.theme.accent;
 const photos = menu.venue.theme.photos;
-const css = baseCss + brandCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
+// The front page: on when the owner turned it on; ?home=light|dark previews it from the admin before that.
+const qHome = url.searchParams.get('home');
+const home = v_home(menu.venue.home, qHome);
+const css = baseCss + brandCss + (home ? homeCss : '') + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const v = menu.venue;
 const sections = menu.sections;
 
@@ -42,8 +53,11 @@ const itemsData: Record<string, unknown> = {};
 let anyAllergens = false;
 const catsData: Record<string, unknown> = {};
 const parentOf: Record<string, string> = {};
+const sectionOf: Record<string, string> = {};
+const catById: Record<string, PublicCategory> = {};
 const walk = (c: PublicCategory, sectionId: string, trail: string[]) => {
   catsData[c.id] = tri(c.name);
+  sectionOf[c.id] = sectionId; catById[c.id] = c;
   for (const i of c.items) {
     itemsData[i.id] = {
       n: tri(i.name), d: tri(i.description), p: i.prices.map((p) => [tri(p.label), p.minor]),
@@ -74,7 +88,6 @@ const data = {
   fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, w: useWaiter ? { bill: fx.waiter.bill ? 1 : 0 } : 0 },
 };
 const fxText = (k: keyof typeof FX_TEXT) => FX_TEXT[k][lang];
-const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
@@ -109,24 +122,69 @@ const featured = (() => {
 const info = v.info;
 const hasInfo = !!(info.hours || info.address || info.phone || info.wifi || info.mapUrl);
 const canonical = `${url.origin}/${v.slug}`;
+// front page: tile links, photos and texts (lang switch data under D.home)
+const main = v.defaultLang;
+const ht = (t: Partial<Record<GuestLang, string>>) => pick(t, lang, main);
+const homeData: Record<string, unknown> = {};
+type ShownTile = { tile: HomeTile; href: string; external: boolean; img: string | null; title: string };
+const tiles: ShownTile[] = [];
+let locHref = '', locExternal = false, locTitle = '', locSub = '';
+if (home) {
+  for (const k of ['kicker', 'headline', 'tagline'] as const) homeData[k] = homeLang(home[k], langs, main);
+  for (const t of home.tiles) {
+    let href = '', external = false, img = t.photo ? `/media/p/${t.photo}-800.webp` : null;
+    if (t.to.kind === 'menu') href = '#/menu';
+    else if (t.to.kind === 'page') href = `#/p/${t.id}`;
+    else if (t.to.kind === 'url') { href = t.to.href; external = true; }
+    else {
+      const c = catById[t.to.id];
+      if (!c) continue; // hidden or removed: the tile goes too
+      const sec = sectionOf[c.id]!;
+      href = sec === c.id ? `#/s/${c.id}` : `#/s/${sec}/${c.id}`;
+      if (!img) { const ph = firstPhoto(c); if (ph) img = `/media/p/${ph}-800.webp`; }
+    }
+    // a tile without its own title uses the category's name
+    const title = t.to.kind === 'cat' && !Object.keys(t.title).length ? catById[t.to.id]!.name : t.title;
+    homeData[`t-${t.id}`] = homeLang(title, langs, main);
+    if (t.to.kind === 'page') homeData[`b-${t.id}`] = homeLang(t.to.body, langs, main);
+    tiles.push({ tile: t, href, external, img, title: ht(title) });
+  }
+  const L = home.location;
+  locSub = ht(L.sub) || info.address || '';
+  if (L.on && (locSub || info.mapUrl || hasInfo)) {
+    locTitle = ht(L.title) || uiText('address', lang);
+    homeData['loc-t'] = Object.keys(L.title).length ? homeLang(L.title, langs, main) : tri(perLang((l) => uiText('address', l)));
+    if (Object.keys(L.sub).length) homeData['loc-s'] = homeLang(L.sub, langs, main);
+    if (info.mapUrl) { locHref = info.mapUrl; locExternal = true; } else if (hasInfo) locHref = '#/info';
+  }
+}
+(data as Record<string, unknown>).home = home ? homeData : 0;
+// the last word of a tile title in the accent (dark look); the JS keeps it on language switch
+const split = (s: string) => { const i = s.trimEnd().lastIndexOf(' '); return i > 0 ? [s.slice(0, i + 1), s.slice(i + 1)] : [s, '']; };
+const longest = (s: string) => Math.max(4, ...s.split(/\s+/).map((w) => [...w].length));
+const pages = home ? tiles.filter((x) => x.tile.to.kind === 'page') : [];
+const homeStyle = home ? (home.look === 'dark' ? ';--lp-hero-h:min(118vw,620px)' : ';--lp-hero-h:min(128vw,640px)') : '';
+
+const json = JSON.stringify(data).replace(/</g, '\\u003c');
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
 Astro.response.headers.set('Vary', 'Accept-Language');
 Astro.response.headers.set('Content-Language', lang);
 ---
 <!doctype html>
-<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} style={accentVars(style, accent)}>
+<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={home ? home.look : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>{v.name} · Menu</title>
 <meta name="description" content={`${v.name}: menu and prices`} />
-<meta name="theme-color" content={theme.themeColor} />
+<meta name="theme-color" content={home ? (home.look === 'dark' ? '#0b0906' : '#f7f1e6') : theme.themeColor} />
 <link rel="canonical" href={canonical} />
 <link rel="manifest" href={`/${v.slug}/manifest.webmanifest`} />
 {v.theme.logoKey ? <><link rel="icon" href={`/media/${v.theme.logoKey}`} /><link rel="apple-touch-icon" href={`/media/${v.theme.logoKey}`} /></> : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
 {theme.preload.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
 {lang === 'ka' && <link rel="preload" href={style === 'plate' ? '/fonts/noto-serif-georgian.woff2' : '/fonts/noto-sans-georgian.woff2'} as="font" type="font/woff2" crossorigin />}
-<style is:inline set:html={theme.fonts + css}></style>
+<style is:inline set:html={theme.fonts + (home ? HOME_FONTS : '') + css}></style>
+{home && home.hero && <link rel="preload" as="image" href={`/media/p/${home.hero}-800.webp`} imagesrcset={`/media/p/${home.hero}-800.webp 800w, /media/p/${home.hero}-1600.webp 1600w`} imagesizes="100vw" />}
 </head>
 <body>
 <a class="skip" href="#main" data-k="u:search">{uiText('search', lang)}</a>
@@ -151,12 +209,80 @@ Astro.response.headers.set('Content-Language', lang);
         ))}
       </ul>
     </div>
+    {home && (
+      <button class="icon-btn menu-btn" type="button" data-go="menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <span class="sr-only" data-k="u:menu">{uiText('menu', lang)}</span>
+      </button>
+    )}
   </div>
 </header>
 
 <main id="main">
-  <section class="view home" data-view="home" aria-labelledby="venue-title">
-    <VenueBrand place="hero" id="venue-title" name={v.name} theme={v.theme} />
+  {home && (
+    <section class="view landing" data-view="home" aria-labelledby="venue-title">
+      <div class:list={['lp-hero', { 'has-photo': !!home.hero }]}>
+        {home.hero && <img class="lp-hero-img" src={`/media/p/${home.hero}-800.webp`} srcset={`/media/p/${home.hero}-800.webp 800w, /media/p/${home.hero}-1600.webp 1600w`} sizes="(min-width: 640px) 640px, 100vw" alt="" decoding="async" fetchpriority="high" />}
+        {home.pattern && <div class="lp-diamonds" aria-hidden="true"></div>}
+        <div class="lp-top">
+          <VenueBrand place="hero" id="venue-title" name={v.name} theme={v.theme} />
+          {ht(home.kicker) && home.look === 'light' && <p class="lp-kicker"><span data-k="h:kicker">{ht(home.kicker)}</span></p>}
+        </div>
+        <div class="lp-words">
+          {ht(home.headline) && <p class="lp-headline" data-k="h:headline" style={`--hl-chars:${longest(ht(home.headline))}`}>{ht(home.headline)}</p>}
+          {ht(home.kicker) && home.look === 'dark' && <p class="lp-kicker" data-k="h:kicker">{ht(home.kicker)}</p>}
+          {ht(home.tagline) && <p class="lp-tagline" data-k="h:tagline">{ht(home.tagline)}</p>}
+          {(ht(home.headline) || ht(home.tagline)) && <span class="lp-rule" aria-hidden="true"></span>}
+        </div>
+      </div>
+      <nav class="lp-nav" aria-labelledby="venue-title">
+        <ul class:list={['lp-tiles', { odd: tiles.length % 2 === 1 }]}>
+          {tiles.map((x, n) => (
+            <li>
+              <a class:list={['lp-tile', { 'has-img': !!x.img }]} href={x.href} target={x.external ? '_blank' : undefined} rel={x.external ? 'noopener' : undefined}>
+                {x.img && <img class="lp-tile-img" src={x.img} alt="" loading={n < 4 ? 'eager' : 'lazy'} decoding="async" />}
+                <span class="lp-tile-title" data-k={`h:t-${x.tile.id}`} data-split>{split(x.title)[0]}<em>{split(x.title)[1]}</em></span>
+                <span class="lp-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5" /></svg></span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        {locTitle && (
+          <a class:list={['lp-loc', { 'has-img': !!home.location.photo }]} href={locHref} target={locExternal ? '_blank' : undefined} rel={locExternal ? 'noopener' : undefined}>
+            {home.location.photo && <img class="lp-tile-img" src={`/media/p/${home.location.photo}-800.webp`} alt="" loading="lazy" decoding="async" />}
+            <svg class="lp-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></svg>
+            <span class="lp-loc-text"><b data-k="h:loc-t">{locTitle}</b>{locSub && <span data-k={Object.keys(home.location.sub).length ? 'h:loc-s' : undefined}>{locSub}</span>}</span>
+            <span class="lp-loc-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></span>
+          </a>
+        )}
+      </nav>
+      <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiText('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
+      {useReviews && (
+        <div class="rate-card">
+          <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
+          <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>
+          <div class="rate-stars" role="group" aria-labelledby="rate-q">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{fxText('starsOf').replace('{n}', String(n))}</span></button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )}
+  {pages.map((x) => x.tile.to.kind === 'page' && (
+    <section class="view lp-page" data-view={`p:${x.tile.id}`} hidden aria-labelledby={`pt-${x.tile.id}`}>
+      <div class="results-bar">
+        <button type="button" class="icon-btn back" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="sr-only" data-k="u:back">{uiText('back', lang)}</span></button>
+      </div>
+      {x.img && <img class="lp-page-img" src={x.img} alt="" loading="lazy" decoding="async" />}
+      <h1 class="list-title lp-page-title" id={`pt-${x.tile.id}`} data-k={`h:t-${x.tile.id}`}>{x.title}</h1>
+      {ht(x.tile.to.body) && <div class="lp-page-body" data-k={`h:b-${x.tile.id}`}>{ht(x.tile.to.body)}</div>}
+      <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiText('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
+    </section>
+  ))}
+  <section class="view home" data-view={home ? 'menu' : 'home'} hidden={!!home} aria-labelledby={home ? 'menu-title' : 'venue-title'}>
+    <VenueBrand place="hero" id={home ? 'menu-title' : 'venue-title'} name={v.name} theme={v.theme} />
     {featured && (
       <button type="button" class="feature" data-item={featured.item.id} aria-haspopup="dialog">
         <img class="feature-img" src={`/media/p/${featured.item.photo}-800.webp`} alt="" width="400" height="300" decoding="async" fetchpriority="high" />
@@ -178,7 +304,7 @@ Astro.response.headers.set('Content-Language', lang);
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></svg><span class="al-open-text" data-k="f:allergies">{fxText('allergies')}</span>
       </button>
     )}
-    <nav class="sections" aria-labelledby="venue-title">
+    <nav class="sections" aria-labelledby={home ? 'menu-title' : 'venue-title'}>
       <ul class="tiles">
         {sections.map((s, n) => {
           const ph = firstPhoto(s);
@@ -195,7 +321,7 @@ Astro.response.headers.set('Content-Language', lang);
         })}
       </ul>
     </nav>
-    {useReviews && (
+    {useReviews && !home && (
       <div class="rate-card">
         <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
         <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>

@@ -64,3 +64,11 @@ export function accentVars(style: ThemeStyle, accent: string): string {
   const text = readableOn(accent, def.bg, 4.5);
   return `--accent:${accent};--accent-text:${text};--on-accent:${onColor(accent)}`;
 }
+
+/** The front page's own type (src/styles/guest-home.css): a condensed display face, a serif headline and a sans for tiles. */
+export const HOME_FONTS = [
+  face('LP Display', 'oswald-latin.woff2', LATIN, '200 700'), face('LP Display', 'oswald-cyrillic.woff2', CYR, '200 700'),
+  face('LP Serif', 'noto-serif-latin.woff2', LATIN, '100 900'), face('LP Serif', 'noto-serif-cyrillic.woff2', CYR, '100 900'), face('LP Serif', 'noto-serif-georgian.woff2', GEO, '100 900'),
+  face('LP Sans', 'noto-sans-latin.woff2', LATIN, '100 900'), face('LP Sans', 'noto-sans-cyrillic.woff2', CYR, '100 900'), face('LP Sans', 'noto-sans-georgian.woff2', GEO, '100 900'),
+  face('LP Sans', 'noto-sans-lari.woff2', LARI, '100 900'),
+].join('');

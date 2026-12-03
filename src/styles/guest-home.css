@@ -1,0 +1,118 @@
+/* The front page (pages/[venue]/index.astro, view "home" when venues.home_json is on), in a light or a dark look.
+   While it shows (html.at-landing, also the owner's own pages), its palette replaces the version's, so the bar,
+   sheets and waiter bar match; the menu lists keep the version the owner picked under Look. */
+html[data-home=light]{--lp-bg:#f7f1e6;--lp-card:#fdf9f1;--lp-ink:#14234a;--lp-muted:#6d6658;--lp-acc:#c8102e;--lp-gold:#b8915a;--lp-edge:rgba(184,145,90,.55);--lp-dia:#a9c9ec}
+html[data-home=dark]{--lp-bg:#0b0906;--lp-card:#120e09;--lp-ink:#f6efe2;--lp-muted:#b9ad98;--lp-acc:#dcae52;--lp-gold:#dcae52;--lp-edge:rgba(220,174,82,.5);--lp-dia:rgba(92,104,140,.55)}
+html[data-home=light]:is(.at-landing,.at-page){--bg:var(--lp-bg);--fg:var(--lp-ink);--muted:var(--lp-muted);--line:rgba(184,145,90,.35);--surface:#fffaf1;--sheet:#fffaf3;--scrim:rgba(20,35,74,.4);--font:"LP Sans";color-scheme:light}
+html[data-home=dark]:is(.at-landing,.at-page){--bg:var(--lp-bg);--fg:var(--lp-ink);--muted:var(--lp-muted);--line:rgba(220,174,82,.25);--surface:#18130c;--sheet:#120e09;--scrim:rgba(0,0,0,.7);--font:"LP Sans";color-scheme:dark}
+html:is(.at-landing,.at-page){--accent:var(--lp-acc)!important;--accent-text:var(--lp-acc)!important;--on-accent:#fff!important}
+html[data-home=dark]:is(.at-landing,.at-page){--on-accent:#120e09!important}
+html:is(.at-landing,.at-page) body{background:var(--lp-bg);color:var(--lp-ink)}
+
+/* the bar floats over the hero on the front page; the name sits in the hero, so the bar shows none */
+.at-landing .bar{position:absolute;top:0;inset-inline:0;background:transparent}
+.at-landing .bar .venue{display:none}
+/* on the front page the language sits on the left, info and the menu button on the right, the logo between */
+.at-landing .bar-actions{flex:1}
+.at-landing .bar .lang{order:-1;margin-inline-end:auto}
+.menu-btn svg{stroke-width:2}
+html[data-home=light]:is(.at-landing,.at-page) .menu-btn{color:var(--lp-acc)}
+
+/* ---------- hero ---------- */
+.lp-hero{position:relative;display:flex;flex-direction:column;min-height:var(--lp-hero-h);margin:0 calc(var(--pad) * -1);padding:calc(var(--bar-h) + env(safe-area-inset-top)) var(--pad) 0;overflow:hidden;isolation:isolate}
+.lp-hero-img{position:absolute;inset-inline:0;bottom:0;width:100%;object-fit:cover;z-index:-2}
+.lp-diamonds{position:absolute;z-index:-1;overflow:hidden;pointer-events:none}
+.lp-diamonds::before{content:"";position:absolute;inset:-60%;background:conic-gradient(var(--lp-dia) 25%,transparent 0 50%,var(--lp-dia) 0 75%,transparent 0) 0 0/30px 30px;transform:scaleY(1.7) rotate(45deg)}
+.lp-top{display:flex;flex-direction:column;align-items:center;text-align:center}
+.lp-top .brand-hero{align-items:center;margin:0;font-weight:700}
+.lp-kicker{margin:0;font-size:13px;font-weight:700;letter-spacing:.32em;text-transform:uppercase}
+.lp-words{position:relative;display:flex;flex-direction:column}
+.lp-headline{margin:0;text-transform:uppercase;overflow-wrap:break-word}
+.lp-tagline{margin:0;text-transform:uppercase;letter-spacing:.2em;font-size:14px;line-height:1.6}
+.lp-rule{display:block;width:48px;height:3px;border-radius:2px}
+
+/* light: cream, logo centred, serif headline on the left, the photo rising from the bottom with a curved edge */
+[data-home=light] .lp-hero{background:var(--lp-bg)}
+[data-home=light] .lp-hero-img{height:66%;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 34%);mask-image:linear-gradient(180deg,transparent 0,#000 34%)}
+[data-home=light] .lp-hero.has-photo::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(247,241,230,.88) 0,rgba(247,241,230,.55) 42%,rgba(247,241,230,0) 64%)}
+[data-home=light] .lp-hero::after{content:"";position:absolute;inset-inline:-2px;bottom:-1px;height:44px;background:var(--lp-bg);border-radius:0 100% 0 0/0 100% 0 0}
+[data-home=light] .lp-diamonds{top:0;inset-inline-end:0;width:46%;height:52%;-webkit-mask-image:linear-gradient(215deg,#000 12%,transparent 62%);mask-image:linear-gradient(215deg,#000 12%,transparent 62%);opacity:.9}
+[data-home=light] .lp-top .brand-hero{--logo-h:112px;--logo-max-w:78%;color:var(--lp-ink);font-family:"LP Serif",serif;font-size:clamp(34px,10vw,46px);line-height:1;letter-spacing:-.01em}
+[data-home=light] .lp-kicker{display:flex;align-items:center;gap:14px;margin-top:12px;color:var(--lp-gold)}
+[data-home=light] .lp-kicker::before,[data-home=light] .lp-kicker::after{content:"";width:34px;height:1.5px;background:currentColor;opacity:.8}
+[data-home=light] .lp-words{margin:clamp(28px,9vw,56px) 0 auto;padding-bottom:80px;max-width:62%}
+[data-home=light] .lp-headline{font:italic 800 clamp(30px,9.4vw,42px)/1.04 "LP Serif",serif;color:var(--lp-ink);letter-spacing:-.005em;text-shadow:0 0 22px rgba(247,241,230,.85)}
+[data-home=light] .lp-rule{order:1;margin:16px 0 14px;background:var(--lp-acc)}
+[data-home=light] .lp-tagline{order:2;color:var(--lp-muted);font-weight:500;font-size:13px}
+
+/* dark: the photo fills the hero, a huge condensed headline on top, the lines underneath in cream and gold */
+[data-home=dark] .lp-hero{background:#000;padding-bottom:22px}
+[data-home=dark] .lp-hero-img{top:0;height:100%}
+[data-home=dark] .lp-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(0,0,0,.6) 0,rgba(0,0,0,0) 26%,rgba(0,0,0,0) 58%,var(--lp-bg) 100%),linear-gradient(90deg,rgba(0,0,0,.62) 0,rgba(0,0,0,0) 58%)}
+[data-home=dark] .lp-diamonds{top:28%;inset-inline-start:22%;width:70%;height:52%;-webkit-mask-image:radial-gradient(closest-side,#000 30%,transparent);mask-image:radial-gradient(closest-side,#000 30%,transparent);opacity:.7}
+[data-home=dark] .lp-top{position:absolute;top:env(safe-area-inset-top);inset-inline:100px;height:var(--bar-h);justify-content:center;z-index:21;pointer-events:none}
+[data-home=dark] .lp-top .brand-hero{--logo-h:46px;--logo-max-w:100%;flex-direction:row;color:#fff;font:700 22px/1 "LP Display",sans-serif;letter-spacing:.02em;text-transform:uppercase}
+[data-home=dark] .lp-top .brand-hero .brand-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-home=dark] .lp-words{flex:1;padding-top:4px}
+[data-home=dark] .lp-headline{font:700 min(150px,calc((min(100vw,640px) - 24px) / (var(--hl-chars,8) * .5)))/.88 "LP Display","LP Sans",sans-serif;color:#f3e7cf;text-align:center;letter-spacing:-.005em;text-shadow:0 6px 30px rgba(0,0,0,.55);margin:0 calc(var(--pad) * -.5)}
+[data-home=dark] .lp-kicker{margin-top:auto;padding-top:28px;color:#f3ede2;font-weight:500;font-size:13px;line-height:1.9;letter-spacing:.42em;max-width:62%}
+[data-home=dark] .lp-tagline{margin-top:10px;color:var(--lp-gold);font-weight:700;letter-spacing:.42em}
+[data-home=dark] .lp-rule{margin-top:14px;background:var(--lp-gold)}
+[data-home=dark] .lp-hero:not(.has-photo) .lp-kicker{max-width:none}
+
+/* ---------- tiles ---------- */
+.lp-nav{margin:6px 0 0}
+.lp-tiles{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.lp-tile,.lp-loc{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:12px;overflow:hidden;isolation:isolate;text-decoration:none;color:var(--lp-ink);border:1px solid var(--lp-edge);border-radius:18px;background:var(--lp-card)}
+.lp-tile-img{position:absolute;inset-block:0;inset-inline-end:0;width:62%;height:100%;object-fit:cover;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 46%);mask-image:linear-gradient(90deg,transparent 0,#000 46%)}
+[dir=rtl] .lp-tile-img{-webkit-mask-image:linear-gradient(270deg,transparent 0,#000 46%);mask-image:linear-gradient(270deg,transparent 0,#000 46%)}
+.lp-tile-title{text-transform:uppercase;overflow-wrap:break-word;hyphens:auto}
+.lp-tile-title em{font-style:normal}
+.lp-arrow,.lp-loc-go{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--lp-gold);color:var(--lp-gold)}
+.lp-arrow svg,.lp-loc-go svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[dir=rtl] .lp-arrow svg,[dir=rtl] .lp-loc-go svg{transform:scaleX(-1)}
+.lp-tile:active,.lp-loc:active{transform:scale(.985)}
+.lp-tile:focus-visible,.lp-loc:focus-visible{outline:2px solid var(--lp-acc);outline-offset:2px}
+
+[data-home=light] .lp-tiles{grid-template-columns:1fr 1fr}
+[data-home=light] .lp-tiles.odd li:last-child{grid-column:1/-1}
+[data-home=light] .lp-tile{min-height:96px;padding:14px 14px 12px}
+[data-home=light] .lp-tile-title{font:800 16px/1.08 "LP Sans",sans-serif;letter-spacing:.005em}
+[data-home=light] .lp-tile.has-img .lp-tile-title{text-shadow:0 0 14px var(--lp-card),0 0 4px var(--lp-card)}
+
+[data-home=dark] .lp-tiles{grid-template-columns:1fr}
+[data-home=dark] .lp-tile{min-height:104px;padding:16px 18px 14px;background:linear-gradient(90deg,#120d07 0,#0b0805 100%)}
+[data-home=dark] .lp-tile-title{font:600 clamp(26px,8vw,34px)/1 "LP Display","LP Sans",sans-serif;color:#fbf6ec;letter-spacing:.005em}
+[data-home=dark] .lp-tile-title em{color:var(--lp-gold)}
+[data-home=dark] .lp-tile-img{width:58%}
+[data-home=dark] .lp-tile.has-img .lp-tile-title{max-width:62%}
+
+/* the address row */
+.lp-loc{flex-direction:row;align-items:center;margin-top:10px;min-height:76px;padding:12px 14px;gap:12px}
+.lp-pin{flex:none;width:30px;height:30px;fill:var(--lp-acc);stroke:none}
+.lp-pin circle{fill:var(--lp-card)}
+.lp-loc-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lp-loc-text b{font-weight:800;text-transform:uppercase;letter-spacing:.02em;font-size:17px}
+.lp-loc-text span{color:var(--lp-muted);font-size:14.5px;line-height:1.3}
+.lp-loc.has-img .lp-loc-text{max-width:58%}
+.lp-loc.has-img .lp-tile-img{width:55%}
+[data-home=light] .lp-loc-go{border:0;width:24px}
+[data-home=dark] .lp-loc{border-width:1px 0 0;border-radius:0;background:none;margin-top:18px;padding:18px 4px 8px}
+[data-home=dark] .lp-pin{fill:var(--lp-gold)}
+[data-home=dark] .lp-pin circle{fill:var(--lp-bg)}
+[data-home=dark] .lp-loc-text b{color:#fff;letter-spacing:.08em}
+[data-home=dark] .lp-loc-go{width:44px;height:44px}
+[data-home=dark] .lp-loc .lp-tile-img{border-radius:0 14px 14px 0}
+
+.lp-all{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:14px auto 0;color:var(--lp-ink);font-weight:700;font-size:15px;text-decoration:none;letter-spacing:.06em;text-transform:uppercase}
+.lp-all svg{width:18px;height:18px;fill:none;stroke:var(--lp-gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.landing .rate-card{border-color:var(--lp-edge);background:var(--lp-card)}
+
+/* ---------- the owner's own pages (live sports, promotions) ---------- */
+.lp-page-img{display:block;width:calc(100% + var(--pad) * 2);max-width:none;margin:0 calc(var(--pad) * -1) 6px;aspect-ratio:4/3;object-fit:cover}
+.at-page .results-bar{background:var(--lp-bg)}
+.lp-page-title{font-family:"LP Display","LP Sans",sans-serif;text-transform:uppercase;font-weight:600;letter-spacing:.01em}
+[data-home=light] .at-page .results-bar{background:var(--lp-bg)}
+.lp-page-title{font-family:"LP Serif",serif;font-style:italic;font-weight:800;text-transform:none}
+.lp-page-body{white-space:pre-line;font-size:17px;line-height:1.55;margin:0 0 8px}
+@media (prefers-reduced-motion:reduce){.lp-tile:active,.lp-loc:active{transform:none}}

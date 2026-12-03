@@ -32,6 +32,10 @@
   $$('[data-view]').forEach(function (v) { views[v.getAttribute('data-view')] = v; });
   var bar = $('#bar');
   var current = { view: 'home', cat: null, overlay: null };
+  // With a front page, the sections list is its own view ("menu"); search and "back" lead there.
+  var HUB = views.menu ? 'menu' : 'home';
+  var HUB_HASH = views.menu ? '#/menu' : '';
+  var lastHub = 'home';
   var scrollMemo = {};
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
@@ -42,6 +46,8 @@
     else if ((m = /(?:^|\/)info$/.exec(h))) { overlay = { info: true }; h = h.slice(0, m.index); }
     var parts = h.split('/').filter(Boolean);
     if (parts[0] === 's' && parts[1] && views['s:' + parts[1]]) return { view: 's:' + parts[1], cat: parts[2] || null, overlay: overlay, base: h };
+    if (parts[0] === 'menu' && views.menu) return { view: 'menu', cat: null, overlay: overlay, base: 'menu' };
+    if (parts[0] === 'p' && parts[1] && views['p:' + parts[1]]) return { view: 'p:' + parts[1], cat: null, overlay: overlay, base: h };
     if (parts[0] === 'q') return { view: 'search', cat: null, overlay: overlay, base: 'q' };
     return { view: 'home', cat: null, overlay: overlay, base: '' };
   }
@@ -65,9 +71,11 @@
     var changedCat = r.cat !== current.cat;
     if (changedView) {
       scrollMemo[current.view] = window.scrollY;
-      Object.keys(views).forEach(function (k) { views[k].hidden = !(k === r.view || (r.view === 'search' && k === 'home')); });
+      Object.keys(views).forEach(function (k) { views[k].hidden = !(k === r.view || (r.view === 'search' && k === HUB)); });
       doc.classList.toggle('searching', r.view === 'search');
       if (r.view !== 'home') doc.classList.remove('hero-visible');
+      if (D.home) { doc.classList.toggle('at-landing', r.view === 'home'); doc.classList.toggle('at-page', r.view.indexOf('p:') === 0); }
+      if (r.view === 'home' || r.view === 'menu') lastHub = r.view;
       if (r.view === 'search') runSearch();
     }
     if (changedView || changedCat) {
@@ -79,7 +87,7 @@
           if (sc) sc.parentNode.scrollLeft = sc.offsetLeft - 16;
         }
       } else if (changedView) {
-        window.scrollTo(0, r.view === 'home' ? scrollMemo.home || 0 : 0);
+        window.scrollTo(0, r.view === 'home' || r.view === 'menu' ? scrollMemo[r.view] || 0 : 0);
       }
     }
     current.view = r.view; current.cat = r.cat; current.base = r.base;
@@ -119,10 +127,16 @@
       return;
     }
     var goTo = t.getAttribute('data-go');
-    if (goTo === 'home') { if ($('#q').value) $('#q').value = ''; go('', current.view === 'home'); return; }
+    if (goTo === 'home') {
+      if ($('#q').value) $('#q').value = '';
+      // a list's back button returns to where the guest came from: the front page or the full menu
+      if (D.home && (t.classList.contains('back') || t.classList.contains('browse-all')) && current.view !== 'menu' && (lastHub === 'menu' || current.view === 'search' || t.classList.contains('browse-all'))) { go(HUB_HASH, current.view === 'search'); return; }
+      go('', current.view === 'home'); return;
+    }
+    if (goTo === 'menu') { go(HUB_HASH || '', current.view === HUB); return; }
     if (goTo === 'search-focus') { go('', false); var q = $('#q'); q.focus(); q.scrollIntoView({ block: 'center' }); return; }
     if (t.hasAttribute('data-item')) { go(hashOf(current.base, { item: t.getAttribute('data-item') }), false); return; }
-    if (t.id === 'info-btn') { go(hashOf(current.base, { info: true }), false); return; }
+    if (t.id === 'info-btn' || t.matches('a[href="#/info"]')) { e.preventDefault(); go(hashOf(current.base, { info: true }), false); return; }
     if (t.hasAttribute('data-close')) { closeOverlay(); return; }
     if (t.id === 'lang-btn') { toggleLangMenu(); return; }
     if (t.hasAttribute('data-lang')) { setLang(t.getAttribute('data-lang'), true); toggleLangMenu(false); $('#lang-btn').focus({ preventScroll: true }); return; }
@@ -279,6 +293,16 @@
       else if (k[0] === 'd') v = D.items[k[1]] && D.items[k[1]].d;
       else if (k[0] === 'l') v = D.items[k[1]] && D.items[k[1]].p[+k[2]] && D.items[k[1]].p[+k[2]][0];
       else if (k[0] === 'x' && k[1] === 'updated') v = D.updated;
+      else if (k[0] === 'h') {
+        v = D.home && D.home[k.slice(1).join(':')];
+        // tile titles keep their last word in its own span (the accent in the dark look)
+        if (v !== undefined && n.hasAttribute('data-split')) {
+          var str = tx(v), sp = str.replace(/\s+$/, '').lastIndexOf(' ');
+          n.textContent = sp > 0 ? str.slice(0, sp + 1) : str;
+          n.appendChild(el('em', null, sp > 0 ? str.slice(sp + 1) : ''));
+          return;
+        }
+      }
       else if (k[0] === 'f') { n.textContent = fxt(k[1]).replace('{n}', k[2] || ''); return; }
       if (v !== undefined) n.textContent = tx(v);
     });
@@ -412,7 +436,7 @@
   qInput.addEventListener('input', function () {
     var has = qInput.value.trim() !== '';
     if (has && current.view !== 'search') go('#/q', false);
-    else if (!has && current.view === 'search') go('', true);
+    else if (!has && current.view === 'search') go(HUB_HASH, true);
     else runSearch();
   });
   $('#search-form').addEventListener('submit', function (e) { e.preventDefault(); qInput.blur(); });

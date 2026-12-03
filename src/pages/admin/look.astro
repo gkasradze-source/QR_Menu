@@ -6,6 +6,7 @@ import { THEMES } from '../../lib/themes';
 import { contrast, readableOn } from '../../lib/color';
 import type { ThemeStyle } from '../../lib/db/menu';
 import imageJs from '../../scripts/admin-image.js?raw';
+import { parseHome } from '../../lib/home';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const venue = await getVenue(db, venueId);
@@ -56,12 +57,17 @@ const withPhoto = menu.items.filter((i) => i.photoKey && i.visible);
 const groups = new Map<string, typeof withPhoto>();
 for (const i of withPhoto) { const k = catPath(i.categoryId); groups.set(k, [...(groups.get(k) ?? []), i]); }
 const pickedGone = !!t.featured && t.featured !== 'none' && !withPhoto.some((i) => i.id === t.featured);
+const home = parseHome((await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>())?.home_json);
 const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
 ---
 <Admin title="Look" nav="look">
   <a slot="top" class="btn small secondary" href={`/${venue.slug}`} target="_blank" rel="noopener">View menu</a>
   {saved && <p class="notice ok" role="status">{saved === 'brand' ? 'Saved. Guests see the new name now.' : saved === 'featured' ? 'Saved. Guests see this dish at the top of the menu now.' : 'Saved. Guests see the new look now.'}</p>}
   {Astro.url.searchParams.get('error') === 'name' && <p class="notice bad" role="alert">The restaurant needs a name.</p>}
+  <a class="card front-link" href="/admin/front" style="display:block;text-decoration:none;color:inherit">
+    <h2 style="margin-top:0">Front page <span class="small muted">· {home.on ? (home.look === 'dark' ? 'on, dark' : 'on, light') : 'off'}</span></h2>
+    <p class="small muted" style="margin:0">A welcome screen with a big photo and large tiles in front of the menu (beer menu, dishes, live sports, promotions, address). Light or dark. Edit it ›</p>
+  </a>
   <section class="card" aria-labelledby="brand-h">
     <h2 id="brand-h">Name and logo</h2>
     <p class="small muted">Guests see these at the top of the menu, in every version.</p>

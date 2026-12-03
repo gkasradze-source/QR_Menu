@@ -249,3 +249,18 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .calls-empty{color:var(--muted);padding:8px 0}
 .calls-recent{padding-left:18px}
 .bad-text{color:var(--bad)}
+/* Front page editor (admin/front.astro) */
+.label-like{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+.lang-set{border:0;padding:0;margin:12px 0 0;min-width:0}
+.lang-set legend{font-weight:600;font-size:14px;margin-bottom:4px;padding:0}
+.lang-in{display:flex;align-items:flex-start;gap:8px;margin:0 0 6px}
+.lang-in input,.lang-in textarea{flex:1;min-width:0}
+.lang-tag{flex:none;width:34px;padding-top:12px;font-size:12px;font-weight:700;color:var(--muted)}
+.tile-ed{border:1px solid var(--line);border-radius:10px;padding:4px 12px 12px;margin:0 0 12px;min-width:0}
+.tile-ed legend{font-weight:700;padding:0 6px}
+.tile-ed .photo-box{margin-top:12px}
+.photo-box img.home-thumb{width:128px;height:72px}
+.look-pick{display:grid;gap:0}
+@media (min-width:720px){.look-pick{grid-template-columns:1fr 1fr;gap:8px}}
+.sticky-save{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:5;margin:0}
+@media (min-width:900px){.sticky-save{bottom:12px}}
