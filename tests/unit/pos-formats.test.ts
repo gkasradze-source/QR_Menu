@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { makeBlobs, makeDb } from '../helpers/sqlite-d1';
 import { POS_FORMATS } from '../helpers/pos-formats';
@@ -17,6 +18,7 @@ describe('POS-shaped exports of the real Erdinger menu', () => {
   let state: MenuState;
   let venueId: string;
   beforeAll(async () => {
+    if (!existsSync('seed/seed.sql')) execFileSync(process.execPath, ['scripts/build-seed.mjs']); // generated, not committed
     db = makeDb();
     db.raw.exec(readFileSync('seed/seed.sql', 'utf8'));
     venueId = (db.raw.prepare(`SELECT id FROM venues WHERE slug = 'erdinger-batumi'`).get() as { id: string }).id;
