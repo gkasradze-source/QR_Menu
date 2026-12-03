@@ -192,7 +192,7 @@ const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests se
       </select>
       {fromPos && <p class="hint">The POS file decides the category again on the next import.</p>}
       <label for="availability">Availability</label>
-      <select id="availability" name="availability">
+      <select id="availability" name="availability" data-pos-sold={item.isAvailable ? '0' : '1'}>
         <option value="pos" selected={item.availableOverride === null}>Follow the POS ({item.isAvailable ? 'available' : 'sold out'})</option>
         <option value="soldout" selected={item.availableOverride === 0}>Sold out</option>
         <option value="available" selected={item.availableOverride === 1}>Available</option>
@@ -263,7 +263,7 @@ const trState = { ok: ['ok', 'Reviewed'], auto: ['', 'Auto-translated: guests se
     var av = document.getElementById('availability'), vis = form.querySelector('input[name=visible]'), flag = document.getElementById('gp-flag');
     flag.hidden = true;
     if (vis && !vis.checked) { flag.hidden = false; flag.textContent = 'Hidden: guests do not see this dish.'; }
-    else if (av && /sold/i.test(av.options[av.selectedIndex].text)) { flag.hidden = false; flag.textContent = 'Shown as sold out.'; }
+    else if (av && (av.value === 'soldout' || (av.value === 'pos' && av.getAttribute('data-pos-sold') === '1'))) { flag.hidden = false; flag.textContent = 'Shown as sold out.'; }
   }
   form.addEventListener('input', update);
   form.addEventListener('change', update);

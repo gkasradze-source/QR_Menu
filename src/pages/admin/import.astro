@@ -1,4 +1,5 @@
 ---
+import { trRu } from '../../lib/admin-i18n';
 import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { safeJson } from '../../lib/db/menu';
@@ -9,8 +10,10 @@ const runs = (await db.prepare(`SELECT id, kind, status, file_name, summary_json
   .all<{ id: string; kind: string; status: string; file_name: string | null; summary_json: string; created_at: string; applied_at: string | null }>()).results;
 const snaps = (await db.prepare('SELECT id, item_count, is_current, sync_run_id, created_at FROM snapshots WHERE venue_id = ? ORDER BY created_at DESC LIMIT 12').bind(venueId)
   .all<{ id: string; item_count: number; is_current: number; sync_run_id: string | null; created_at: string }>()).results;
-const when = (iso: string) => new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); return [o.added && `${o.added} added`, o.changed && `${o.changed} changed`, o.archived && `${o.archived} archived`, o.restored && `${o.restored} restored`].filter(Boolean).join(', ') || 'no changes'; };
+const ru = Astro.locals.adminLang === 'ru';
+const T = (x: string) => (ru ? trRu(x) : x);
+const when = (iso: string) => new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z').toLocaleString(ru ? 'ru-RU' : 'en-GB', { timeZone: 'Asia/Tbilisi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); return [o.added && T(`${o.added} added`), o.changed && T(`${o.changed} changed`), o.archived && T(`${o.archived} archived`), o.restored && T(`${o.restored} restored`)].filter(Boolean).join(', ') || 'no changes'; };
 ---
 <Admin title="Import from POS" nav="import">
   <section class="card" id="step-file" aria-labelledby="h-file">
@@ -32,7 +35,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     <select id="map-lang"><option value="ka">Georgian</option><option value="en">English</option><option value="ru">Russian</option></select>
     <label for="map-pos">Name for this export format</label>
     <input id="map-pos" maxlength="60" />
-    <details style="margin-top:12px"><summary class="small">First rows of the file</summary><div class="scroll-x" id="map-sample"></div></details>
+    <details style="margin-top:12px"><summary class="small">First rows of the file</summary><div class="scroll-x" id="map-sample" data-nt></div></details>
     <p><button class="btn block" type="button" id="btn-preview">Preview changes</button></p>
   </section>
 
@@ -63,7 +66,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     {runs.length > 0 && (
       <details style="margin-top:10px"><summary class="small">Import log</summary>
         <ul class="diff-list small">
-          {runs.map((r) => <li>{when(r.applied_at ?? r.created_at)} · {r.kind === 'rollback' ? 'Rollback' : (r.file_name || 'Import')} · <span class:list={['pill', { ok: r.status === 'applied', bad: r.status === 'failed' }]}>{r.status}</span> {sum(r.summary_json)}</li>)}
+          {runs.map((r) => <li>{when(r.applied_at ?? r.created_at)} · {r.kind === 'rollback' ? 'Rollback' : (r.file_name || 'Import')} · <span class:list={['pill', { ok: r.status === 'applied', bad: r.status === 'failed' }]}>{r.status === 'applied' ? 'applied' : r.status === 'failed' ? 'failed' : r.status}</span> {sum(r.summary_json)}</li>)}
         </ul>
       </details>
     )}
@@ -127,7 +130,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
       header = r.header;
       $('file-status').textContent = `${r.rows} rows found.`;
       $('map-note').textContent = r.profileMatched ? `This looks like your “${r.posName}” export, so the columns are filled in from last time. Check them and continue.` : 'Tell us which column holds what. This is saved, so next time it is filled in for you.';
-      $('map-fields').innerHTML = r.fields.map((fl) => `<label for="col-${fl}">${FIELD_LABELS[fl]}${fl === 'name' || fl === 'price' ? ' *' : ''}</label><select id="col-${fl}" data-field="${fl}"><option value="">—</option>${header.map((h) => `<option${r.columns[fl] === h ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select>`).join('');
+      $('map-fields').innerHTML = r.fields.map((fl) => `<label for="col-${fl}">${FIELD_LABELS[fl]}${fl === 'name' || fl === 'price' ? ' *' : ''}</label><select id="col-${fl}" data-field="${fl}" data-nt><option value="">—</option>${header.map((h) => `<option value="${esc(h)}"${r.columns[fl] === h ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select>`).join('');
       $<HTMLSelectElement>('map-lang').value = r.lang;
       $<HTMLInputElement>('map-pos').value = r.posName;
       $('map-sample').innerHTML = `<table><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${r.sample.map((row) => `<tr>${header.map((_, i) => `<td>${esc(row[i] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -171,14 +174,14 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
     if (p.adopted) html += `<p class="small">${p.adopted} rows had a size in the name of a dish already on the menu (like “Macallan 12 glass 50 ml”), so they update that dish’s size instead of adding a new dish.</p>`;
     if (p.pairs?.length) {
       html += `<div class="card pairs"><h3 style="margin-top:0">Same dish? ${p.pairs.length}</h3><p class="small muted">These look new, but a similar dish on your menu is missing from the file. Ticked pairs update the dish you have, keeping its photo, translations and the name guests see; the POS name is saved underneath.</p>`
-        + p.pairs.map((x) => `<label class="check pair"><input type="checkbox" class="pair-cb" data-key="${esc(x.key)}" data-item="${esc(x.itemId)}"${x.score >= 0.75 ? ' checked' : ''}> <span><b>${esc(x.fileName)}</b> <span class="small muted">in the file</span><br>= ${esc(x.menuName)} <span class="small muted">on your menu</span></span></label>`).join('')
+        + p.pairs.map((x) => `<label class="check pair"><input type="checkbox" class="pair-cb" data-key="${esc(x.key)}" data-item="${esc(x.itemId)}"${x.score >= 0.75 ? ' checked' : ''}> <span><b><span data-nt>${esc(x.fileName)}</span></b> <span class="small muted">in the file</span><br>= <span data-nt>${esc(x.menuName)}</span> <span class="small muted">on your menu</span></span></label>`).join('')
         + `</div>`;
     }
-    html += list('New', d.added.map((a) => `<li>${esc(a.name)} <span class="small muted">${esc(a.categoryPath.join(' › '))} · ${a.prices.map((x) => (x.label ? esc(x.label) + ' ' : '') + money(x.minor)).join(' · ')}</span></li>`), true);
-    html += list('Changed', d.changed.map((c) => `<li>${esc(c.name)}${c.renamedFrom ? ` <span class="small muted">renamed from ${esc(c.renamedFrom)}</span>` : ''}${c.restored ? ' <span class="pill ok">back on the menu</span>' : ''}${c.movedTo ? ` <span class="small muted">moved to ${esc(c.movedTo.join(' › '))}</span>` : ''}<br>${c.prices.map((x) => `<span class="small">${x.label ? esc(x.label) + ': ' : ''}<span class="from">${money(x.from)}</span> → <b>${money(x.to)}</b></span>`).join(' · ')}</li>`), true);
-    html += list(`Will be archived (missing twice in a row): ${archiving.length}`, archiving.map((m) => `<li>${esc(m.name)}</li>`), true);
-    html += list(`Missing from this file (kept for now, archived if missing next time too): ${firstMiss.length}`, firstMiss.map((m) => `<li>${esc(m.name)}</li>`));
-    html += list(`In the file, but you removed them, so they stay off the menu: ${(d.keptRemoved ?? []).length}`, (d.keptRemoved ?? []).map((m) => `<li>${esc(m.name)}</li>`));
+    html += list('New', d.added.map((a) => `<li><span data-nt>${esc(a.name)}</span> <span class="small muted">${esc(a.categoryPath.join(' › '))} · ${a.prices.map((x) => (x.label ? esc(x.label) + ' ' : '') + money(x.minor)).join(' · ')}</span></li>`), true);
+    html += list('Changed', d.changed.map((c) => `<li><span data-nt>${esc(c.name)}</span>${c.renamedFrom ? ` <span class="small muted">renamed from <span data-nt>${esc(c.renamedFrom)}</span></span>` : ''}${c.restored ? ' <span class="pill ok">back on the menu</span>' : ''}${c.movedTo ? ` <span class="small muted">moved to ${esc(c.movedTo.join(' › '))}</span>` : ''}<br>${c.prices.map((x) => `<span class="small">${x.label ? esc(x.label) + ': ' : ''}<span class="from">${money(x.from)}</span> → <b>${money(x.to)}</b></span>`).join(' · ')}</li>`), true);
+    html += list(`Will be archived (missing twice in a row): ${archiving.length}`, archiving.map((m) => `<li><span data-nt>${esc(m.name)}</span></li>`), true);
+    html += list(`Missing from this file (kept for now, archived if missing next time too): ${firstMiss.length}`, firstMiss.map((m) => `<li><span data-nt>${esc(m.name)}</span></li>`));
+    html += list(`In the file, but you removed them, so they stay off the menu: ${(d.keptRemoved ?? []).length}`, (d.keptRemoved ?? []).map((m) => `<li><span data-nt>${esc(m.name)}</span></li>`));
     if (p.photoUrls) html += `<p class="small muted">${p.photoUrls} rows have a photo URL. After applying you can fetch the photos for dishes that have none.</p>`;
     $('preview').innerHTML = html;
     const update = () => {

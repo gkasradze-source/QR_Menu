@@ -218,3 +218,5 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .swatch input[type=radio]:checked + span,.swatch input[type=radio]:checked + input[type=color]{outline:3px solid var(--fg);outline-offset:2px}
 .swatch input[type=radio]:focus-visible + span,.swatch input[type=radio]:focus-visible + input[type=color]{outline:3px solid var(--accent, #0b3d91);outline-offset:2px}
 .name-preview{margin:10px 0 0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:22px;font-weight:700}
+.top .alang{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;margin-inline-start:auto;font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--muted);text-decoration:none}
+.top .alang + .me{margin-inline-start:0}

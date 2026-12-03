@@ -62,7 +62,7 @@ const STEP_TEXT = {
 } as const;
 const LANG_LABEL: Record<string, string> = { ka: 'Georgian', en: 'English', ru: 'Russian' };
 const maxDay = scans ? Math.max(1, ...scans.days.map((d) => d.n)) : 1;
-const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(Astro.locals.adminLang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const trend = scans && scans.previousTotal > 0 ? Math.round(((scans.total - scans.previousTotal) / scans.previousTotal) * 100) : null;
 const filtered = filter ? filterItems(menu.items, filter) : null;
 const pct = (n: number) => (health.total ? Math.round((n / health.total) * 100) : 0);
@@ -145,7 +145,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
     {health.otherLangs.some((l) => (health.translated[l] ?? 0) < health.total) && (mtEnabled(env)
       ? <form method="post" class="row" style="margin:8px 0"><input type="hidden" name="act" value="translate" /><button class="btn secondary" type="submit">Translate the missing ones automatically</button><span class="small muted">Done by AI; marked “auto” until you check them.</span></form>
       : <p class="small muted">New and renamed dishes are translated automatically once the ANTHROPIC_API_KEY secret is added.</p>)}
-    <p class="small muted">{health.total} dishes and drinks on the menu. Updated {formatDate(menu.venue.menuUpdatedAt, 'en') || 'never'}. Tap a number to see what is missing.</p>
+    <p class="small muted">{health.total} dishes and drinks on the menu. Updated {formatDate(menu.venue.menuUpdatedAt, Astro.locals.adminLang === 'ru' ? 'ru' : 'en') || 'never'}. Tap a number to see what is missing.</p>
   </section>
 
   {filtered ? (

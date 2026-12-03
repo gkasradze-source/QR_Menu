@@ -24,7 +24,7 @@ const list = await removedItems(db, venueId, menu.venue.defaultLang);
       <ul class="items">
         {list.map((i) => (
           <li class="it">
-            <span class="nm"><b>{i.name || '—'}</b><span>{categoryPath(menu, i.categoryId).join(' › ') || '—'} · removed {formatDate(i.removedAt, 'en')}{i.source === 'admin' && ' · added by hand'}</span></span>
+            <span class="nm"><b>{i.name || '—'}</b><span>{categoryPath(menu, i.categoryId).join(' › ') || '—'} · removed {formatDate(i.removedAt, Astro.locals.adminLang === 'ru' ? 'ru' : 'en')}{i.source === 'admin' && ' · added by hand'}</span></span>
             <form method="post"><input type="hidden" name="id" value={i.id} /><button class="btn small secondary" type="submit" aria-label={`Put ${i.name} back on the menu`}>Put back</button></form>
           </li>
         ))}

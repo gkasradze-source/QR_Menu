@@ -1,6 +1,20 @@
 import { defineMiddleware } from 'astro:middleware';
 import { SESSION_COOKIE, readSession } from './lib/auth/session';
 import { guestCacheKey, serveCached } from './lib/http/cache';
+import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml } from './lib/admin-i18n';
+import { RU } from './lib/admin-ru';
+import adminI18nJs from './scripts/admin-i18n.js?raw';
+
+const RU_SCRIPT = `<script>window.__qmRU=${JSON.stringify(RU).replace(/</g, '\\u003c')};${adminI18nJs}</script>`;
+
+/** A Russian admin page: the HTML translated, plus the dictionary and translator for what its scripts write. */
+async function inRussian(res: Response): Promise<Response> {
+  if (!res.headers.get('Content-Type')?.startsWith('text/html') || !res.body) return res;
+  const html = translateHtml(await res.text()).replace(/<body([^>]*)>/i, (b) => b + RU_SCRIPT);
+  const out = new Response(html, res);
+  out.headers.set('Content-Language', 'ru');
+  return out;
+}
 
 const RESERVED = new Set(['admin', 'api', 'media', 't', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
 const SECURITY: Record<string, string> = {
@@ -31,7 +45,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
       const origin = request.headers.get('Origin');
       if (origin !== url.origin) return secure(new Response('Bad origin', { status: 403 }), true);
     }
-    const open = path === '/admin/login' || path === '/admin/forgot' || path === '/admin/reset';
+    const open = path === '/admin/login' || path === '/admin/forgot' || path === '/admin/reset' || path === '/admin/lang';
+    locals.adminLang = adminLangOf(cookies.get(ADMIN_LANG_COOKIE)?.value, request.headers.get('accept-language'));
     if (!open) {
       const s = await readSession(env.DB, cookies.get(SESSION_COOKIE)?.value);
       const m = s
@@ -48,7 +63,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
       locals.venueId = m.venue_id;
       locals.role = m.role;
     }
-    const res = secure(await next(), true);
+    let res = secure(await next(), true);
+    if (locals.adminLang === 'ru') res = await inRussian(res);
     // reset links carry a token in the URL: never send it to another site (same-origin keeps the Origin header our POST check needs)
     if (path === '/admin/reset') res.headers.set('Referrer-Policy', 'same-origin');
     return res;

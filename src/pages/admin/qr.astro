@@ -198,7 +198,7 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     <form method="post" class="card" style="margin-top:12px">
       <h2>Add table codes</h2>
       <input type="hidden" name="act" value="add" />
-      <div class="row"><div class="grow"><label for="prefix">Name</label><input id="prefix" name="prefix" value="Table" /></div><div style="width:110px"><label for="count">How many</label><input id="count" name="count" type="number" min="1" max="50" value="5" /></div></div>
+      <div class="row"><div class="grow"><label for="prefix">Name</label><input id="prefix" name="prefix" value={Astro.locals.adminLang === 'ru' ? 'Стол' : 'Table'} /></div><div style="width:110px"><label for="count">How many</label><input id="count" name="count" type="number" min="1" max="50" value="5" /></div></div>
       <p><button class="btn" type="submit">Add</button></p>
     </form>
   </Admin>
