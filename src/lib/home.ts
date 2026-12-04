@@ -18,6 +18,7 @@ export const PATTERNS = ['none', 'dots', 'rings', 'stripes', 'waves', 'grid', 'l
 export type PatternKind = (typeof PATTERNS)[number];
 export type HeadFont = 'auto' | 'display' | 'serif' | 'sans';
 export type TextFont = 'sans' | 'serif';
+export type ListLayout = 'list' | 'rounds';
 export interface HomeConfig {
   on: boolean;
   look: HomeLook;
@@ -30,6 +31,11 @@ export interface HomeConfig {
   /** a decoration in a corner of the hero and at the top of the menu pages; 'own' tiles the owner's picture (patternPhoto) */
   pattern: PatternKind;
   patternPhoto: string | null;
+  /** how a section's dishes are laid out: 'list' = every dish in rows (as before); 'rounds' = each group as a round
+   *  photo beside its first three dishes with a "N more" button, the photo swapping sides from group to group */
+  layout: ListLayout;
+  /** the restaurant's own logo, faint and large, behind the menu pages */
+  watermark: boolean;
   hero: string | null;
   kicker: HomeText;
   headline: HomeText;
@@ -86,6 +92,8 @@ export function parseHome(json: string | null | undefined): HomeConfig {
     // older settings were on/off for the lozenges
     pattern: h.pattern === true ? 'lozenge' : h.pattern === false ? 'none' : (PATTERNS as readonly unknown[]).includes(h.pattern) && !(h.pattern === 'own' && !photo(h.patternPhoto)) ? h.pattern as PatternKind : (h.pattern === undefined ? 'dots' : 'none'),
     patternPhoto: photo(h.patternPhoto),
+    layout: h.layout === 'rounds' ? 'rounds' : 'list',
+    watermark: h.watermark === true,
     hero: photo(h.hero),
     kicker: cleanText(h.kicker, 60),
     headline: cleanText(h.headline, 80),
@@ -112,7 +120,7 @@ export function perLang(t: HomeText, langs: readonly GuestLang[], main: GuestLan
 /** A first front page for a venue that has none: one tile per section, then the address. */
 export function starterHome(sections: { id: string; name: HomeText }[]): HomeConfig {
   return {
-    on: false, look: 'light', accent: null, lines: null, headFont: 'auto', textFont: 'sans', pattern: 'dots', patternPhoto: null, hero: null, kicker: {}, headline: {}, tagline: {},
+    on: false, look: 'light', accent: null, lines: null, headFont: 'auto', textFont: 'sans', pattern: 'dots', patternPhoto: null, layout: 'list', watermark: false, hero: null, kicker: {}, headline: {}, tagline: {},
     tiles: sections.slice(0, 4).map((s, n) => ({ id: `t${n + 1}`, title: { ...s.name }, photo: null, to: { kind: 'cat', id: s.id } as TileTo })),
     location: { on: true, title: { ka: 'მისამართი', en: 'Location', ru: 'Как нас найти' }, sub: {}, photo: null },
   };

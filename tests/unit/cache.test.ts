@@ -34,6 +34,7 @@ describe('guest page cache purge', () => {
 
   it('does not cache theme previews', () => {
     expect(guestCacheKey(new URL('https://m.example/v?theme=night'), null)).toBeNull();
+    expect(guestCacheKey(new URL('https://m.example/v?layout=rounds'), null)).toBeNull();
     expect(guestCacheKey(new URL('https://m.example/v?theme=plate&lang=en'), null)).toBeNull();
   });
 

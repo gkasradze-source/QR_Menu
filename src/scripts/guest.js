@@ -143,6 +143,7 @@
     if (t.hasAttribute('data-copy')) { copy(t); return; }
     if (t.hasAttribute('data-al-open')) { openAllergy(); return; }
     if (t.hasAttribute('data-rate')) { openRate(+t.getAttribute('data-rate')); return; }
+    if (t.hasAttribute('data-more')) { openMore(t); return; }
     if (t.hasAttribute('data-call')) { startCall(t.getAttribute('data-call')); return; }
   });
 
@@ -313,6 +314,7 @@
     if (current.view === 'search') runSearch();
     if (current.overlay && current.overlay.item) { var st = $('#sheet').scrollTop; openItem(current.overlay.item); $('#sheet').scrollTop = st; }
     if (fxSheet && !fxSheet.hidden && fxRender) fxRender();
+    if (gLoaded) loadGoogle();
     markAllergens();
     var keep = function () {
       if (!anchor) return;
@@ -737,6 +739,77 @@
         }));
       }
     });
+  }
+
+  /* ---------- round photos: "N more" shows the rest of a group ---------- */
+  function openMore(b) {
+    var g = b.closest('.rg');
+    g.classList.add('open');
+    b.setAttribute('aria-expanded', 'true');
+    b.hidden = true;
+    var first = $('.rg-x .item-btn', g);
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  /* ---------- Google rating and reviews ---------- */
+  // Fetched live when the guest scrolls near them (Google allows no stored copies), and again on a language change.
+  var gBox = $('#gr'), gLoaded = false, gSeq = 0;
+  function gStars(n) {
+    var w = el('span', 'gr-stars'); w.setAttribute('aria-label', fxt('starsOf').replace('{n}', n));
+    for (var i = 1; i <= 5; i++) { var st = svg('M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z'); if (i > n) st.setAttribute('class', 'off'); w.appendChild(st); }
+    return w;
+  }
+  function gLink(href, cls, text) { var a = el('a', cls, text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
+  function gCard(r, url) {
+    var c = el('article', 'gr-card'); c.setAttribute('role', 'listitem');
+    var top = el('div', 'gr-who');
+    var av;
+    if (r.ap) { av = el('img', 'gr-av'); av.src = r.ap; av.alt = ''; av.loading = 'lazy'; av.referrerPolicy = 'no-referrer'; av.width = 36; av.height = 36; }
+    else av = el('span', 'gr-av gr-av-x', (r.a || '?').charAt(0).toUpperCase());
+    top.appendChild(av);
+    var who = el('div', 'gr-by');
+    who.appendChild(r.au ? gLink(r.au, 'gr-name', r.a) : el('span', 'gr-name', r.a));
+    var meta = el('div', 'gr-meta'); meta.appendChild(gStars(r.s)); if (r.w) meta.appendChild(el('span', 'gr-when', r.w));
+    who.appendChild(meta); top.appendChild(who); c.appendChild(top);
+    if (r.t) c.appendChild(el('p', 'gr-text', r.t));
+    var foot = el('p', 'gr-card-foot');
+    if (r.tr) foot.appendChild(el('span', 'gr-tr', fxt('gTranslated')));
+    foot.appendChild(gLink(r.u || url, 'gr-open', 'Google Maps'));
+    c.appendChild(foot);
+    return c;
+  }
+  function loadGoogle() {
+    if (!gBox) return;
+    gLoaded = true;
+    var seq = ++gSeq, row = $('#gr-row');
+    fetch('/api/g/' + encodeURIComponent(D.slug) + '/google?lang=' + lang, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (g) {
+        if (seq !== gSeq) return;
+        row.removeAttribute('aria-busy');
+        row.textContent = '';
+        var link = (g && (g.url || g.link)) || gBox.getAttribute('data-link');
+        $('#gr-all').href = link;
+        var has = g && g.reviews && g.reviews.length;
+        $('#gr-order').hidden = !has;
+        gBox.classList.toggle('gr-empty', !has);
+        if (g && g.r) {
+          var bd = $('#gr-badge'); bd.hidden = false; bd.href = link;
+          var rs; try { rs = g.r.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); } catch (e) { rs = g.r.toFixed(1); }
+          $('#gr-r').textContent = rs;
+          $('#gr-n').textContent = '(' + g.n + ')';
+          bd.setAttribute('aria-label', g.r.toFixed(1) + ' · ' + fxt('gCount').replace('{n}', g.n));
+        }
+        if (has) g.reviews.forEach(function (r) { row.appendChild(gCard(r, link)); });
+      }, function () { if (seq === gSeq) { row.removeAttribute('aria-busy'); gBox.classList.add('gr-empty'); } });
+  }
+  if (gBox) {
+    if ('IntersectionObserver' in window) {
+      var gio = new IntersectionObserver(function (es) {
+        if (es.some(function (e) { return e.isIntersecting; })) { gio.disconnect(); loadGoogle(); }
+      }, { rootMargin: '0px 0px 300px 0px' });
+      gio.observe(gBox);
+    } else loadGoogle();
   }
 
   /* ---------- start ---------- */

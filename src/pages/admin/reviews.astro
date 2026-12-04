@@ -2,14 +2,37 @@
 import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
 import { audit } from '../../lib/db/admin';
-import { getFeatures, listReviews, markReviewsRead, reviewStats, saveFeatures } from '../../lib/db/feedback';
-import { cleanGoogleUrl } from '../../lib/features';
+import { getFeatures, googleCalls, listReviews, markReviewsRead, reviewStats, saveFeatures } from '../../lib/db/feedback';
+import { cleanGoogleUrl, GPLACE_CAP } from '../../lib/features';
+import { findPlaceId, monthKey, placeSummary } from '../../lib/places';
 import { LANG_INFO, type GuestLang } from '../../lib/langs';
 
 const { db, venueId, userId } = ctx(Astro.locals);
+const env = Astro.locals.runtime.env;
+const gKey = env.GOOGLE_PLACES_API_KEY ?? '';
+const gBase = env.PLACES_API_BASE || undefined;
 let error = '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
+  if (f.get('form') === 'google') {
+    // Google rating and reviews on the menu: find the place once (only its ID is kept), then guests load it live
+    const cur = await getFeatures(db, venueId);
+    const query = String(f.get('gquery') ?? '').trim().slice(0, 300);
+    const capRaw = Number(String(f.get('gcap') ?? '').trim());
+    const cap = Number.isInteger(capRaw) && capRaw >= 0 && capRaw <= 1_000_000 ? capRaw : GPLACE_CAP;
+    let placeId = query === cur.gplace.query ? cur.gplace.placeId : '';
+    let found = 'kept';
+    if (!query) placeId = '';
+    else if (gKey && !placeId) {
+      placeId = (await findPlaceId(gKey, query, gBase).catch(() => null)) ?? '';
+      found = placeId ? 'found' : 'notfound';
+    }
+    const next = { ...cur, gplace: { on: f.get('gon') === 'on', placeId, query, cap } };
+    await saveFeatures(db, venueId, next);
+    await audit(db, venueId, userId, 'venue.google', 'venue', venueId, next.gplace).run();
+    await published(Astro.locals, Astro.url.origin);
+    return Astro.redirect(`/admin/reviews?google=${found}#h-google`, 303);
+  }
   const raw = String(f.get('google') ?? '').trim();
   const google = cleanGoogleUrl(raw);
   if (raw && !google) error = 'That doesn’t look like a Google review link. Copy it from your Google Business Profile: Ask for reviews › Share review form. It starts with https://g.page/ or https://search.google.com/.';
@@ -26,6 +49,11 @@ const features = await getFeatures(db, venueId);
 const [stats, notes] = await Promise.all([reviewStats(db, venueId, 30), listReviews(db, venueId, { notesOnly: true, limit: 100 })]);
 // opening the page reads the notes; the dot shows which were new this time
 await markReviewsRead(db, venueId);
+const gp = features.gplace;
+const gUsed = await googleCalls(db, venueId, monthKey());
+const gState = Astro.url.searchParams.get('google');
+// right after a save, show the place Google found so the owner can see it's theirs (one call, counted)
+const gFound = gState && gKey && gp.placeId ? await placeSummary(gKey, gp.placeId, gBase).catch(() => null) : null;
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const max = Math.max(1, ...stats.byStars);
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -72,5 +100,23 @@ const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
     <input id="google" name="google" type="url" inputmode="url" value={features.reviews.google} data-user placeholder="https://g.page/r/…/review" />
     <p class="hint">Guests who give 4 or 5 stars are asked to post on Google. Guests who give fewer are asked to write to you first, with a small link to Google too: Google doesn’t allow offering the link only to happy guests. Without a link, every rating stays here.</p>
     <button class="btn" type="submit" style="margin-top:12px">Save</button>
+  </form>
+
+  <form method="post" class="card" aria-labelledby="h-google">
+    <input type="hidden" name="form" value="google" />
+    <h2 id="h-google">Google reviews on the menu</h2>
+    <p class="hint" style="margin-top:0">Shows your Google rating, how many reviews you have and up to 5 reviews Google picks as the most relevant, at the bottom of the menu, with “Rate us” stars under them. Google sends at most 5 reviews and doesn’t allow changing or hiding them. Your own “How was your visit?” ratings above keep working as before.</p>
+    {!gKey && <p class="notice bad">Not connected to Google yet. Your developer adds the <code data-nt>GOOGLE_PLACES_API_KEY</code> secret once; until then guests see nothing here.</p>}
+    {gState === 'notfound' && <p class="notice bad" role="alert">Google found no place for that. Try the name and city as Google Maps shows them, or paste the link from the Share button in Google Maps.</p>}
+    {gFound && <p class="notice ok" role="status">Found on Google: <b data-user>{gFound.name}</b>{gFound.address && <>, <span data-user>{gFound.address}</span></>}{gFound.r !== null && <> · {gFound.r.toFixed(1)} ★ ({gFound.n})</>}. {gFound.url && <a href={gFound.url} target="_blank" rel="noopener">Open in Google Maps</a>}</p>}
+    <label class="check"><input type="checkbox" name="gon" checked={gp.on} /> Show Google reviews to guests</label>
+    <label for="gquery">Your place on Google</label>
+    <input id="gquery" name="gquery" value={gp.query} data-user placeholder="Erdinger, Batumi, or a Google Maps link" />
+    <p class="hint">The name and city as Google Maps shows them, or the link from Google Maps › Share.</p>
+    <label for="gcap">Monthly limit</label>
+    <input id="gcap" name="gcap" type="number" inputmode="numeric" min="0" max="1000000" value={gp.cap} style="max-width:10em" />
+    <p class="hint">Each guest who scrolls to the reviews is one call to Google. The first 1,000 a month are free; after that Google charges about $25 per 1,000. Past this limit guests see a link to your reviews on Google instead.</p>
+    <p class="small">Used this month: <b data-nt>{gUsed} / {gp.cap}</b></p>
+    <button class="btn" type="submit" style="margin-top:12px">Update Google reviews</button>
   </form>
 </Admin>

@@ -158,3 +158,16 @@ export async function listCalls(db: Db, venueId: string): Promise<{ active: Call
   ]);
   return { active: (a.results as never[]).map(map), recent: (d.results as never[]).map(map) };
 }
+
+/** Count one Google call for this month; false when the owner's monthly limit is already reached (nothing counted). */
+export async function takeGoogleCall(db: Db, venueId: string, month: string, cap: number): Promise<boolean> {
+  const r = await db.prepare(
+    `INSERT INTO google_calls (venue_id, month, n) VALUES (?1, ?2, 1)
+     ON CONFLICT (venue_id, month) DO UPDATE SET n = n + 1 WHERE n < ?3 RETURNING n`,
+  ).bind(venueId, month, cap).first<{ n: number }>();
+  return cap > 0 && !!r;
+}
+export async function googleCalls(db: Db, venueId: string, month: string): Promise<number> {
+  const r = await db.prepare('SELECT n FROM google_calls WHERE venue_id = ? AND month = ?').bind(venueId, month).first<{ n: number }>();
+  return r?.n ?? 0;
+}

@@ -1,0 +1,76 @@
+/* Round photos (Admin → Look › Dish lists, html[data-layout=rounds]): each group is a round photo beside its first
+   three dishes on dotted rows, the photo swapping sides from group to group; section buttons carry small photos. */
+[data-layout=rounds] .sec-switch{display:flex;padding-top:2px;padding-bottom:10px}
+[data-layout=rounds] .sec-chip{gap:8px;padding:0 16px 0 6px;border-radius:24px;background:var(--surface);border-color:var(--line);font-weight:600;text-transform:uppercase;letter-spacing:.03em;font-size:14px}
+:lang(ka) [data-layout=rounds] .sec-chip,[data-layout=rounds]:lang(ka) .sec-chip{text-transform:none;letter-spacing:0}
+[data-layout=rounds] .sec-chip[aria-current=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+[data-layout=rounds] .sec-chip:not(:has(.sec-ph)){padding-inline-start:16px}
+.sec-ph{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none;background:var(--line)}
+[data-layout=rounds] .chips,[data-layout=rounds] .now,[data-layout=rounds] .progress{display:none!important}
+[data-layout=rounds] .list-title{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.rg{--rg:clamp(104px,31vw,150px);--ring:var(--fg);display:grid;grid-template-columns:var(--rg) minmax(0,1fr);column-gap:16px;align-items:start;padding:24px 0 4px}
+.rg.flip{grid-template-columns:minmax(0,1fr) var(--rg)}
+.rg.flip .rg-ph{order:2}
+.rg-ph{width:var(--rg);aspect-ratio:1;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--surface);box-shadow:0 0 0 4px var(--ring),0 10px 26px rgba(0,0,0,.22);margin-top:4px}
+.rg-ph img{width:100%;height:100%;object-fit:cover}
+.rg-ph svg{width:42%;height:42%;color:var(--accent-text);stroke-width:1.2}
+.rg-body{display:flex;flex-direction:column;min-width:0}
+.rg-title{margin:0;padding:4px 0 6px;border-bottom:2px solid var(--fg);font-size:18px;line-height:1.2;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+:lang(ka) .rg-title{text-transform:none;letter-spacing:0}
+.rg .item{border-bottom:1px dotted color-mix(in srgb,var(--fg) 45%,transparent)}
+.rg .item-btn{min-height:44px;padding:9px 0;gap:10px;align-items:baseline}
+.rg .item-name{font-size:14.5px;font-weight:500;text-transform:uppercase;letter-spacing:.01em}
+:lang(ka) .rg .item-name{text-transform:none;letter-spacing:0;font-size:15px}
+.rg .item-desc,.rg .photo-mark{display:none}
+.rg .item-price,.rg .vp{font-size:14.5px}
+.rg .item-prices{font-size:13.5px;max-width:48%}
+.rg .rg-x{display:none}
+.rg.open .rg-x{display:list-item}
+.rg-sub{list-style:none;padding:12px 0 2px;font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.rg-sub.deep{font-weight:600;padding-top:8px}
+:lang(ka) .rg-sub{text-transform:none;letter-spacing:0}
+.rg-more{align-self:flex-end;display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0;margin-top:2px;color:var(--fg);font-size:13px;font-weight:600}
+.rg-more span{display:inline-flex;align-items:center;min-height:28px;padding:0 4px 0 10px;border-radius:7px 0 0 7px;background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.rg-more svg{width:28px;height:28px;padding:6px;border-radius:0 7px 7px 0;background:color-mix(in srgb,var(--fg) 12%,transparent);stroke-width:2.2}
+[dir=rtl] .rg-more svg{transform:scaleX(-1)}
+[data-home=dark] .rg{--ring:var(--lp-gold)}
+@media (max-width:360px){.rg{--rg:96px;column-gap:12px}}
+
+/* The restaurant's logo, faint and large, behind the menu pages (Admin → Look) */
+.wm{position:fixed;inset:0;z-index:0;pointer-events:none;background:var(--wm) center 58%/min(74vw,460px) auto no-repeat;opacity:.07;filter:grayscale(.3)}
+[data-home=dark] .wm{opacity:.1}
+.at-landing .wm{display:none}
+main,.foot,.gr{position:relative;z-index:1}
+
+/* Google rating and reviews, at the bottom of every page; loaded when the guest scrolls to them */
+.gr{width:100%;max-width:640px;margin:12px auto 0;padding:20px var(--pad) 4px}
+.searching .gr{display:none}
+.gr-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gr-title{margin:0;font-size:26px;line-height:1.1;font-weight:var(--title-weight);letter-spacing:-.01em}
+.gr-badge{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 12px;border-radius:20px;background:var(--surface);border:1px solid var(--line);color:var(--fg);text-decoration:none;font-weight:700;font-variant-numeric:tabular-nums}
+.gr-badge span{font-weight:500;color:var(--muted)}
+.gr-star{width:16px;height:16px;fill:#fbbc04;stroke:none}
+.gr-order{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.gr-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:12px calc(var(--pad) * -1) 0;padding:2px var(--pad) 10px;scroll-padding:0 var(--pad);scrollbar-width:none;overscroll-behavior-x:contain}
+.gr-row::-webkit-scrollbar{display:none}
+.gr-row[aria-busy=true]::before{content:"";flex:none;width:min(82%,320px);height:150px;border-radius:16px;background:var(--surface)}
+.gr-empty .gr-row{display:none}
+.gr-card{flex:none;width:min(82%,320px);scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
+.gr-who{display:flex;align-items:center;gap:10px}
+.gr-av{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;background:var(--line)}
+.gr-av-x{display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font-weight:700}
+.gr-by{min-width:0;flex:1}
+.gr-name{display:block;font-weight:700;color:var(--fg);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.gr-stars{display:inline-flex}
+.gr-stars svg{width:14px;height:14px;fill:#fbbc04;stroke:none}
+.gr-stars svg.off{fill:color-mix(in srgb,var(--muted) 35%,transparent)}
+.gr-text{margin:0;font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.gr-card-foot{display:flex;align-items:center;gap:8px;margin:auto 0 0;font-size:12px;color:var(--muted)}
+.gr-open{margin-inline-start:auto;color:var(--muted);display:inline-flex;align-items:center;min-height:32px}
+.gr-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 0;font-size:14px}
+.gr-all{display:inline-flex;align-items:center;gap:4px;min-height:44px;font-weight:600}
+.gr-all svg{width:16px;height:16px}
+.gr-attr{font:500 13px/1 Roboto,Arial,sans-serif;color:var(--muted);white-space:nowrap}
+.gr-rate{text-align:center;padding:18px 0 4px}
+.gr-rate-q{margin:0 0 4px;font-weight:700;font-size:18px}

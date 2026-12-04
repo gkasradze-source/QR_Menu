@@ -5,12 +5,12 @@ import { formatPrice } from '../lib/money';
 import { uiText } from '../lib/i18n';
 
 /** soldOut: the owner's wording for "Sold out" in this language, if any */
-interface Props { item: PublicItem; lang: GuestLang; photos: boolean; currency: string; soldOut?: string }
-const { item, lang, photos, currency, soldOut } = Astro.props;
+interface Props { item: PublicItem; lang: GuestLang; photos: boolean; currency: string; soldOut?: string; cls?: string | undefined }
+const { item, lang, photos, currency, soldOut, cls } = Astro.props;
 const multi = item.prices.length > 1 || (item.prices[0]?.label.en ?? '') !== '';
 const showPhoto = photos && !!item.photo;
 ---
-<li class:list={['item', { 'sold-out': item.soldOut, 'has-photo': showPhoto }]}>
+<li class:list={['item', cls, { 'sold-out': item.soldOut, 'has-photo': showPhoto }]}>
   <button class="item-btn" type="button" data-item={item.id} aria-haspopup="dialog">
     {showPhoto && (
       <img class="thumb" src={`/media/p/${item.photo}-400.webp`} alt="" width="56" height="56" loading="lazy" decoding="async" />

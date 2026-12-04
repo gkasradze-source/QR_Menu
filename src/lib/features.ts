@@ -13,7 +13,13 @@ export const isAllergen = (s: string): s is Allergen => (ALLERGENS as readonly s
 export interface Features {
   reviews: { on: boolean; google: string };
   waiter: { on: boolean; bill: boolean; staffKey: string };
+  /** Google rating and reviews on the menu (Places API): the place to show, what the owner typed to find it, a monthly call limit */
+  gplace: { on: boolean; placeId: string; query: string; cap: number };
 }
+
+/** A Google place ID (ChIJ…, or the longer kinds Google also issues); the only Places content we may keep. */
+export const isPlaceId = (s: string) => /^[A-Za-z0-9_-]{16,300}$/.test(s);
+export const GPLACE_CAP = 1000;
 
 /** A Google review link the owner pasted: https only, Google hosts only (g.page, maps.app.goo.gl, google.*). */
 export function cleanGoogleUrl(raw: string): string {
@@ -28,12 +34,18 @@ export function cleanGoogleUrl(raw: string): string {
 }
 
 export function parseFeatures(json: string | null | undefined): Features {
-  let f: { reviews?: Partial<Features['reviews']>; waiter?: Partial<Features['waiter']> } = {};
+  let f: { reviews?: Partial<Features['reviews']>; waiter?: Partial<Features['waiter']>; gplace?: Partial<Features['gplace']> } = {};
   try { f = json ? JSON.parse(json) : {}; } catch { /* defaults */ }
   const key = typeof f.waiter?.staffKey === 'string' && /^[a-z2-9]{24}$/.test(f.waiter.staffKey) ? f.waiter.staffKey : '';
   return {
     reviews: { on: f.reviews?.on === true, google: cleanGoogleUrl(String(f.reviews?.google ?? '')) },
     waiter: { on: f.waiter?.on === true, bill: f.waiter?.bill !== false, staffKey: key },
+    gplace: {
+      on: f.gplace?.on === true,
+      placeId: typeof f.gplace?.placeId === 'string' && isPlaceId(f.gplace.placeId) ? f.gplace.placeId : '',
+      query: String(f.gplace?.query ?? '').trim().slice(0, 300),
+      cap: Number.isInteger(f.gplace?.cap) && f.gplace!.cap! >= 0 && f.gplace!.cap! <= 1_000_000 ? f.gplace!.cap! : GPLACE_CAP,
+    },
   };
 }
 
@@ -79,6 +91,13 @@ export const FX_TEXT = {
   send: L('გაგზავნა', 'Send', 'Отправить', 'Gönder', 'שליחה', 'إرسال', 'Надіслати', 'Senden', 'Envoyer', 'Ուղարկել', 'Göndər', '发送'),
   notNow: L('ახლა არა', 'Not now', 'Не сейчас', 'Şimdi değil', 'לא עכשיו', 'ليس الآن', 'Не зараз', 'Nicht jetzt', 'Pas maintenant', 'Ոչ հիմա', 'İndi yox', '暂不'),
   noteSent: L('გმადლობთ. მენეჯერი წაიკითხავს.', 'Thank you. The manager will read it.', 'Спасибо. Менеджер прочитает.', 'Teşekkürler. Yönetici okuyacak.', 'תודה. המנהל יקרא את זה.', 'شكرًا. سيقرؤها المدير.', 'Дякуємо. Менеджер прочитає.', 'Danke. Der Manager liest es.', 'Merci. Le responsable le lira.', 'Շնորհակալություն։ Մենեջերը կկարդա։', 'Təşəkkürlər. Menecer oxuyacaq.', '谢谢，经理会阅读。'),
+  more: L('კიდევ {n}', '{n} more', 'Ещё {n}', '{n} tane daha', 'עוד {n}', '{n} أخرى', 'Ще {n}', '{n} weitere', '{n} de plus', 'Եվս {n}', 'Daha {n}', '另外 {n} 项'),
+  gReviews: L('შეფასებები', 'Reviews', 'Отзывы', 'Yorumlar', 'ביקורות', 'المراجعات', 'Відгуки', 'Bewertungen', 'Avis', 'Կարծիքներ', 'Rəylər', '评价'),
+  gOrder: L('ყველაზე რელევანტური შეფასებები Google-დან', 'Most relevant reviews from Google', 'Самые релевантные отзывы из Google', 'Google’dan en alakalı yorumlar', 'הביקורות הרלוונטיות ביותר מ-Google', 'المراجعات الأكثر صلة من Google', 'Найрелевантніші відгуки з Google', 'Die relevantesten Bewertungen von Google', 'Avis les plus pertinents de Google', 'Ամենահամապատասխան կարծիքները Google-ից', 'Google-dan ən uyğun rəylər', '来自 Google 的最相关评价'),
+  gCount: L('{n} შეფასება', '{n} reviews', 'Отзывов: {n}', '{n} yorum', '{n} ביקורות', '{n} مراجعة', 'Відгуків: {n}', '{n} Bewertungen', '{n} avis', '{n} կարծիք', '{n} rəy', '{n} 条评价'),
+  gAll: L('ყველა შეფასება Google-ზე', 'All reviews on Google', 'Все отзывы в Google', 'Tüm yorumlar Google’da', 'כל הביקורות ב-Google', 'كل المراجعات على Google', 'Усі відгуки в Google', 'Alle Bewertungen auf Google', 'Tous les avis sur Google', 'Բոլոր կարծիքները Google-ում', 'Bütün rəylər Google-da', '在 Google 上查看全部评价'),
+  gTranslated: L('თარგმნა Google-მა', 'Translated by Google', 'Переведено Google', 'Google tarafından çevrildi', 'תורגם על ידי Google', 'ترجمة Google', 'Перекладено Google', 'Von Google übersetzt', 'Traduit par Google', 'Թարգմանվել է Google-ի կողմից', 'Google tərəfindən tərcümə edilib', '由 Google 翻译'),
+  rateUs: L('შეგვაფასეთ', 'Rate us', 'Оцените нас', 'Bizi puanlayın', 'דרגו אותנו', 'قيّمنا', 'Оцініть нас', 'Bewerten Sie uns', 'Notez-nous', 'Գնահատեք մեզ', 'Bizi qiymətləndirin', '给我们评分'),
   allergies: L('ალერგია?', 'Allergies?', 'Аллергия?', 'Alerjiniz mi var?', 'אלרגיה?', 'حساسية؟', 'Алергія?', 'Allergien?', 'Allergies ?', 'Ալերգիա՞', 'Allergiya?', '有过敏吗？'),
   allergens: L('ალერგენები', 'Allergens', 'Аллергены', 'Alerjenler', 'אלרגנים', 'مسببات الحساسية', 'Алергени', 'Allergene', 'Allergènes', 'Ալերգեններ', 'Allergenlər', '过敏原'),
   noAllergens: L('14 ძირითადი ალერგენიდან არცერთი', 'None of the 14 main allergens', 'Ни одного из 14 основных аллергенов', '14 temel alerjenin hiçbiri yok', 'אף אחד מ-14 האלרגנים העיקריים', 'لا شيء من مسببات الحساسية الـ14 الرئيسية', 'Жодного з 14 основних алергенів', 'Keines der 14 Hauptallergene', 'Aucun des 14 allergènes principaux', '14 հիմնական ալերգեններից ոչ մեկը', '14 əsas allergendən heç biri yoxdur', '不含 14 种主要过敏原'),

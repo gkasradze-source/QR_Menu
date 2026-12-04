@@ -13,9 +13,9 @@ const LANG_KEYS = ['', ...ALL_LANGS];
 export const MAX_PURGE_CALLS = 20;
 
 /** One cache entry per page and language; nothing else about the request matters.
- *  Returns null for requests that must not be cached: the admin's ?theme= previews render fresh every time. */
+ *  Returns null for requests that must not be cached: the admin's ?theme= and ?layout= previews render fresh every time. */
 export function guestCacheKey(url: URL, acceptLanguage: string | null): string | null {
-  if (url.searchParams.has('theme')) return null;
+  if (url.searchParams.has('theme') || url.searchParams.has('layout')) return null;
   const slug = url.pathname.split('/')[1] ?? '';
   const q = url.searchParams.get('lang');
   // '' = the venue's default language (no usable Accept-Language)

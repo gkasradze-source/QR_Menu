@@ -25,7 +25,7 @@ function seed(db: ReturnType<typeof makeDb>) {
 
 describe('features settings', () => {
   it('default to off and keep only a Google link', () => {
-    expect(parseFeatures('{}')).toEqual({ reviews: { on: false, google: '' }, waiter: { on: false, bill: true, staffKey: '' } });
+    expect(parseFeatures('{}')).toEqual({ reviews: { on: false, google: '' }, waiter: { on: false, bill: true, staffKey: '' }, gplace: { on: false, placeId: '', query: '', cap: 1000 } });
     expect(cleanGoogleUrl('https://g.page/r/CabC123/review')).toBe('https://g.page/r/CabC123/review');
     expect(cleanGoogleUrl('https://search.google.com/local/writereview?placeid=X')).toContain('search.google.com');
     expect(cleanGoogleUrl('http://g.page/r/x')).toBe('');

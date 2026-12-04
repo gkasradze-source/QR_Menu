@@ -14,6 +14,7 @@ import plateCss from '../../styles/theme-plate.css?raw';
 import gridCss from '../../styles/theme-grid.css?raw';
 import brandCss from '../../styles/guest-brand.css?raw';
 import homeCss from '../../styles/guest-home.css?raw';
+import roundsCss from '../../styles/guest-rounds.css?raw';
 import guestJs from '../../scripts/guest.js?raw';
 import { ALLERGENS, ALLERGEN_TEXT, FX_TEXT } from '../../lib/features';
 import { HOME_BG, homeColorVars, pick, perLang as homeLang, type HomeConfig, type HomeTile } from '../../lib/home';
@@ -44,7 +45,7 @@ const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme =
 const theme = THEMES[style];
 const accent = menu.venue.theme.accent;
 const photos = menu.venue.theme.photos;
-const css = baseCss + brandCss + homeCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
+const css = baseCss + brandCss + homeCss + roundsCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const deco = menu.venue.home;
 const v = menu.venue;
 // the owner's own wording (Admin → Guest words); anything left empty reads as built in
@@ -88,12 +89,19 @@ const updated = perLang((l) => formatDate(v.updatedAt, l));
 const fx = v.features;
 const useWaiter = fx.waiter.on;
 const useReviews = fx.reviews.on;
+// Google rating and reviews: a block at the bottom of every page, loaded when the guest scrolls to it
+const useGoogle = fx.gplace.on && !!fx.gplace.placeId;
+const gLink = useGoogle ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(fx.gplace.placeId)}` : '';
+// the dish lists' layout (Admin → Look): every dish in rows, or round photos beside each group's first dishes
+const qLayout = url.searchParams.get('layout');
+const layout = qLayout === 'rounds' || qLayout === 'list' ? qLayout : menu.venue.home.layout;
+const rounds = layout === 'rounds';
 const fxUi: Record<string, unknown> = {};
-if (useReviews || useWaiter || anyAllergens) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(perLang((l) => fxW(k, l)));
+if (useReviews || useWaiter || anyAllergens || useGoogle || rounds) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(perLang((l) => fxW(k, l)));
 const al = anyAllergens ? ALLERGENS.map((a) => tri(ALLERGEN_TEXT[a])) : [];
 const data = {
   lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style,
-  fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, w: useWaiter ? { bill: fx.waiter.bill ? 1 : 0 } : 0 },
+  fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, w: useWaiter ? { bill: fx.waiter.bill ? 1 : 0 } : 0, g: useGoogle ? 1 : 0 },
 };
 const fxText = (k: keyof typeof FX_TEXT) => fxW(k, lang);
 
@@ -101,6 +109,37 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const allItems = (c: PublicCategory): PublicItem[] => [...c.items, ...c.children.flatMap(allItems)];
 // the owner's cover photo for the section, else its first dish photo
 const firstPhoto = (c: PublicCategory) => (photos ? c.photo ?? allItems(c).find((i) => i.photo)?.photo ?? null : null);
+// a section button's small photo: the section's own, else its first group's, else its first dish photo
+const anyCatPhoto = (c: PublicCategory): string | null => c.photo ?? c.children.map(anyCatPhoto).find(Boolean) ?? null;
+const chipPhoto = (c: PublicCategory) => (photos ? anyCatPhoto(c) ?? firstPhoto(c) : null);
+// Round photos: each group (or a section's own dishes) as one block; the rows after the first three dishes wait for "more"
+type RRow = { head: PublicCategory; deep: boolean; x: boolean } | { item: PublicItem; x: boolean };
+type RBlock = { cat: PublicCategory; self: boolean; img: string | null; rows: RRow[]; more: number };
+const PEEK = 3;
+function roundBlocks(s: PublicCategory): RBlock[] {
+  const block = (c: PublicCategory, self: boolean): RBlock => {
+    const rows: RRow[] = [];
+    let shown = 0;
+    const add = (it: PublicItem) => { rows.push({ item: it, x: shown >= PEEK }); shown++; };
+    if (self) c.items.forEach(add);
+    else {
+      c.items.forEach(add);
+      const sub = (g: PublicCategory, deep: boolean) => {
+        if (!allItems(g).length) return;
+        rows.push({ head: g, deep, x: shown >= PEEK });
+        g.items.forEach(add);
+        g.children.forEach((h) => sub(h, true));
+      };
+      c.children.forEach((g) => sub(g, false));
+    }
+    const ph = self ? (photos ? c.photo ?? c.items.find((i) => i.photo)?.photo ?? null : null) : firstPhoto(c);
+    return { cat: c, self, img: ph, rows, more: Math.max(0, shown - PEEK) };
+  };
+  const out: RBlock[] = [];
+  if (s.items.length) out.push(block(s, true));
+  for (const c of s.children) if (allItems(c).length) out.push(block(c, false));
+  return out;
+}
 const info = v.info;
 // price note, hours and address: the owner's text in the guest's language, else the main one (switched by the script under D.vi)
 const iT = (k: 'priceNote' | 'hours' | 'address', l: GuestLang) => infoText(info.tr, k, k === 'priceNote' ? v.priceNote : info[k] ?? '', l);
@@ -168,7 +207,7 @@ Astro.response.headers.set('Vary', 'Accept-Language');
 Astro.response.headers.set('Content-Language', lang);
 ---
 <!doctype html>
-<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={look} data-pat={deco.pattern !== 'none' ? deco.pattern : undefined} data-hfont={deco.headFont !== 'auto' ? deco.headFont : undefined} data-tfont={deco.textFont !== 'sans' ? deco.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
+<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={look} data-layout={rounds ? 'rounds' : undefined} data-pat={deco.pattern !== 'none' ? deco.pattern : undefined} data-hfont={deco.headFont !== 'auto' ? deco.headFont : undefined} data-tfont={deco.textFont !== 'sans' ? deco.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -185,6 +224,7 @@ Astro.response.headers.set('Content-Language', lang);
 </head>
 <body>
 {deco.pattern !== 'none' && <div class="pat pat-top" aria-hidden="true"></div>}
+{deco.watermark && v.theme.logoKey && <div class="wm" aria-hidden="true" style={`--wm:url(/media/${v.theme.logoKey})`}></div>}
 <a class="skip" href="#main" data-k="u:search">{uiT('search', lang)}</a>
 <header class="bar" id="bar">
   <button class="venue" type="button" data-go="home">
@@ -255,7 +295,7 @@ Astro.response.headers.set('Content-Language', lang);
         )}
       </nav>
       <a class="lp-all" href="#/menu"><span data-k="u:fullMenu">{uiT('fullMenu', lang)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5" /></svg></a>
-      {useReviews && (
+      {useReviews && !useGoogle && (
         <div class="rate-card">
           <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
           <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>
@@ -309,7 +349,7 @@ Astro.response.headers.set('Content-Language', lang);
         })}
       </ul>
     </nav>
-    {useReviews && !home && (
+    {useReviews && !home && !useGoogle && (
       <div class="rate-card">
         <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
         <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>
@@ -341,7 +381,7 @@ Astro.response.headers.set('Content-Language', lang);
         </div>
         <nav class="sec-switch" aria-label="Sections">
           {sections.filter((x) => x.count > 0).map((x) => (
-            <a class="sec-chip" href={`#/s/${x.id}`} aria-current={x.id === s.id ? 'true' : undefined}><span data-k={`c:${x.id}`}>{x.name[lang] ?? ''}</span></a>
+            <a class="sec-chip" href={`#/s/${x.id}`} aria-current={x.id === s.id ? 'true' : undefined}>{rounds && chipPhoto(x) && <img class="sec-ph" src={`/media/p/${chipPhoto(x)}-400.webp`} alt="" width="28" height="28" loading="lazy" decoding="async" />}<span data-k={`c:${x.id}`}>{x.name[lang] ?? ''}</span></a>
           ))}
         </nav>
         {s.children.length > 0 && (
@@ -356,10 +396,27 @@ Astro.response.headers.set('Content-Language', lang);
         <div class="progress" aria-hidden="true"><span data-progress></span></div>
       </div>
       <h1 class="list-title" id={`t-${s.id}`}><span data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span><span class="list-count">{s.count}</span></h1>
-      {s.items.length > 0 && (
+      {rounds && roundBlocks(s).map((b, n) => (
+        <section class:list={['group', 'rg', { flip: n % 2 === 1 }]} id={b.self ? undefined : `g-${b.cat.id}`} data-group={b.self ? undefined : b.cat.id}>
+          <span class="rg-ph" aria-hidden="true">
+            {b.img ? <img src={`/media/p/${b.img}-400.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />
+              : <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="3.2" /><path d="M3 4v4.5a1.5 1.5 0 0 0 1.5 1.5M6 4v16M21 4c-1.6 1.4-2 3.6-2 6h2v10" /></svg>}
+          </span>
+          <div class="rg-body">
+            <h2 class="group-title rg-title"><span data-k={`c:${b.cat.id}`}>{b.cat.name[lang] ?? ''}</span></h2>
+            <ul class="items">
+              {b.rows.map((r) => 'item' in r
+                ? <ItemRow item={r.item} lang={lang} photos={false} currency={v.currency} soldOut={uiT('soldOut', lang)} cls={r.x ? 'rg-x' : ''} />
+                : <li class:list={['rg-sub', { 'rg-x': r.x, deep: r.deep }]}><span data-k={`c:${r.head.id}`}>{r.head.name[lang] ?? ''}</span></li>)}
+            </ul>
+            {b.more > 0 && <button type="button" class="rg-more" data-more aria-expanded="false"><span data-k={`f:more:${b.more}`}>{fxText('more').replace('{n}', String(b.more))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>}
+          </div>
+        </section>
+      ))}
+      {!rounds && s.items.length > 0 && (
         <ul class="items">{s.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} soldOut={uiT('soldOut', lang)} />)}</ul>
       )}
-      {s.children.map((c) => (
+      {!rounds && s.children.map((c) => (
         <section class="group" id={`g-${c.id}`} data-group={c.id}>
           <h2 class="group-title"><span data-k={`c:${c.id}`}>{c.name[lang] ?? ''}</span><span class="group-count">{c.count}</span></h2>
           {c.items.length > 0 && <ul class="items">{c.items.map((i) => <ItemRow item={i} lang={lang} photos={photos} currency={v.currency} soldOut={uiT('soldOut', lang)} />)}</ul>}
@@ -380,6 +437,33 @@ Astro.response.headers.set('Content-Language', lang);
     </section>
   ))}
 </main>
+
+{useGoogle && (
+  <aside class="gr" id="gr" aria-labelledby="gr-h" data-link={gLink}>
+    <div class="gr-head">
+      <h2 class="gr-title" id="gr-h" data-k="f:gReviews">{fxText('gReviews')}</h2>
+      <a class="gr-badge" id="gr-badge" href={gLink} target="_blank" rel="noopener" hidden>
+        <b id="gr-r"></b><svg class="gr-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span id="gr-n"></span>
+      </a>
+    </div>
+    <p class="gr-order" id="gr-order" hidden data-k="f:gOrder">{fxText('gOrder')}</p>
+    <div class="gr-row" id="gr-row" role="list" aria-busy="true"></div>
+    <p class="gr-foot">
+      <a class="gr-all" id="gr-all" href={gLink} target="_blank" rel="noopener"><span data-k="f:gAll">{fxText('gAll')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg></a>
+      <span class="gr-attr">Google Maps</span>
+    </p>
+    {useReviews && (
+      <div class="gr-rate">
+        <p class="gr-rate-q" id="gr-rate-q" data-k="f:rateUs">{fxText('rateUs')}</p>
+        <div class="rate-stars" role="group" aria-labelledby="gr-rate-q">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{fxText('starsOf').replace('{n}', String(n))}</span></button>
+          ))}
+        </div>
+      </div>
+    )}
+  </aside>
+)}
 
 <footer class="foot">
   {v.priceNote && <p class="price-note" data-k={vi.priceNote ? 'v:priceNote' : undefined}>{iT('priceNote', lang)}</p>}

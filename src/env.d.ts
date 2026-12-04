@@ -16,6 +16,10 @@ interface Env {
   MAIL_FROM?: string;
   /** Optional secret: machine translation of dish and category names with Claude. */
   ANTHROPIC_API_KEY?: string;
+  /** Optional secret: Google rating and reviews on the menu (Places API (New) key). */
+  GOOGLE_PLACES_API_KEY?: string;
+  /** Local tests only: a stand-in for https://places.googleapis.com. */
+  PLACES_API_BASE?: string;
   /** Local e2e only: "r2" writes email to R2 instead of sending it. */
   MAIL_OUTBOX?: string;
 }
