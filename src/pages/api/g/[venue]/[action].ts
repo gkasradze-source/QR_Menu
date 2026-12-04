@@ -3,7 +3,7 @@ import { json } from '../../../../lib/http/admin';
 import {
   addReviewNote, cancelCall, createCall, createReview, guestCallStatus, isCallKind, tableByCode, takeGoogleCall, venueBySlug,
 } from '../../../../lib/db/feedback';
-import { monthKey, placeDetails } from '../../../../lib/places';
+import { googleLimits, monthKey, placeDetails } from '../../../../lib/places';
 import { ALL_LANGS, type GuestLang } from '../../../../lib/langs';
 import type { Db } from '../../../../lib/db/types';
 
@@ -30,7 +30,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
   }
   if (params.action === 'google') {
     // Google rating and reviews, fetched live for the guest who scrolled to them (Google allows no copies).
-    // Past the owner's monthly limit, or without a key, the guest gets only the link to the place on Google.
+    // Past the monthly limits (per venue and in all; set for the whole platform), or without a key, the guest gets only the link to the place on Google.
     const g = v.features.gplace;
     if (!g.on || !g.placeId) return json({ error: 'off' }, 404);
     const link = `https://www.google.com/maps/place/?q=place_id:${g.placeId}`;
@@ -39,7 +39,8 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     if (!key) return json({ link });
     const l = url.searchParams.get('lang') ?? '';
     const lang: GuestLang = (ALL_LANGS as readonly string[]).includes(l) ? (l as GuestLang) : 'en';
-    if (!(await takeGoogleCall(db, v.id, monthKey(), g.cap))) return json({ link });
+    const lim = googleLimits(env);
+    if (!(await takeGoogleCall(db, v.id, monthKey(), lim.venue, lim.total))) return json({ link });
     try {
       const p = await placeDetails(key, g.placeId, lang, env.PLACES_API_BASE || undefined);
       return json({ ...p, url: p.url || link });

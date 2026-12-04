@@ -90,31 +90,50 @@ export function placeQuery(raw: string): { placeId?: string; text?: string; url?
   return { url: u.toString() };
 }
 
+export interface PlaceHit { id: string; name: string; address: string }
+
 /**
- * Find the place ID for what the owner typed or pasted. Short links (maps.app.goo.gl, g.page) are followed once
- * to the full Google Maps address. Text Search with only the place ID is Google's free "IDs Only" call.
+ * Places matching what the owner typed or pasted (a name and city, or a Google Maps link), for them to pick theirs.
+ * Short links (maps.app.goo.gl, g.page) are followed once to the full Google Maps address. Text Search with id, name
+ * and address only (Google's "Pro" SKU, 5,000 free a month); only the owner's search calls it.
  */
-export async function findPlaceId(key: string, raw: string, base = PLACES_BASE): Promise<string | null> {
+export async function searchPlaces(key: string, raw: string, base = PLACES_BASE): Promise<PlaceHit[]> {
   let q = placeQuery(raw);
   if (q.url) {
     const host = new URL(q.url).hostname;
-    if (!/(^|\.)(goo\.gl|g\.page|google\.[a-z.]{2,6})$/.test(host)) return null;
+    if (!/(^|\.)(goo\.gl|g\.page|google\.[a-z.]{2,6})$/.test(host)) return [];
     const r = await fetch(q.url, { redirect: 'manual' });
     const loc = r.headers.get('location');
     q = loc ? placeQuery(loc) : {};
-    if (q.url) return null;
+    if (q.url) return [];
   }
-  if (q.placeId) return q.placeId;
-  if (!q.text) return null;
+  if (q.placeId) {
+    const s = await placeSummary(key, q.placeId, base);
+    return s ? [{ id: q.placeId, name: s.name, address: s.address }] : [];
+  }
+  if (!q.text) return [];
   const res = await fetch(`${base}/v1/places:searchText`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id' },
-    body: JSON.stringify({ textQuery: q.text, pageSize: 1 }),
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress' },
+    body: JSON.stringify({ textQuery: q.text, pageSize: 5 }),
   });
-  if (!res.ok) return null;
-  const j = (await res.json()) as { places?: { id?: unknown }[] };
-  const id = j.places?.[0]?.id;
-  return typeof id === 'string' && /^[A-Za-z0-9_-]{16,300}$/.test(id) ? id : null;
+  if (!res.ok) return [];
+  const j = (await res.json()) as { places?: { id?: unknown; displayName?: { text?: unknown }; formattedAddress?: unknown }[] };
+  return (j.places ?? []).flatMap((p) => {
+    const id = typeof p.id === 'string' && /^[A-Za-z0-9_-]{16,300}$/.test(p.id) ? p.id : '';
+    const name = typeof p.displayName?.text === 'string' ? p.displayName.text.slice(0, 120) : '';
+    return id && name ? [{ id, name, address: typeof p.formattedAddress === 'string' ? p.formattedAddress.slice(0, 200) : '' }] : [];
+  }).slice(0, 5);
+}
+
+/** Google's "write a review" page for a place: the review link guests who give 4 or 5 stars are sent to. */
+export const writeReviewUrl = (placeId: string) => `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+
+/** Platform-wide limits on Google calls a month (one Google key serves every restaurant): per venue and in total.
+ *  GOOGLE_VENUE_MONTHLY / GOOGLE_TOTAL_MONTHLY override; the total defaults to Google's free 1,000. */
+export function googleLimits(env: { GOOGLE_VENUE_MONTHLY?: string; GOOGLE_TOTAL_MONTHLY?: string }): { venue: number; total: number } {
+  const n = (v: string | undefined, d: number) => { const x = Number(v); return Number.isInteger(x) && x >= 0 ? x : d; };
+  return { venue: n(env.GOOGLE_VENUE_MONTHLY, 500), total: n(env.GOOGLE_TOTAL_MONTHLY, 1000) };
 }
 
 /** This month's key for the call counter, in Georgia time (UTC+4). */

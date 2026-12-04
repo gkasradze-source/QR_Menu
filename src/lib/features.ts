@@ -13,13 +13,12 @@ export const isAllergen = (s: string): s is Allergen => (ALLERGENS as readonly s
 export interface Features {
   reviews: { on: boolean; google: string };
   waiter: { on: boolean; bill: boolean; staffKey: string };
-  /** Google rating and reviews on the menu (Places API): the place to show, what the owner typed to find it, a monthly call limit */
-  gplace: { on: boolean; placeId: string; query: string; cap: number };
+  /** Google rating and reviews on the menu (Places API): the place the owner picked, and what they last searched for */
+  gplace: { on: boolean; placeId: string; query: string };
 }
 
 /** A Google place ID (ChIJ…, or the longer kinds Google also issues); the only Places content we may keep. */
 export const isPlaceId = (s: string) => /^[A-Za-z0-9_-]{16,300}$/.test(s);
-export const GPLACE_CAP = 1000;
 
 /** A Google review link the owner pasted: https only, Google hosts only (g.page, maps.app.goo.gl, google.*). */
 export function cleanGoogleUrl(raw: string): string {
@@ -44,7 +43,6 @@ export function parseFeatures(json: string | null | undefined): Features {
       on: f.gplace?.on === true,
       placeId: typeof f.gplace?.placeId === 'string' && isPlaceId(f.gplace.placeId) ? f.gplace.placeId : '',
       query: String(f.gplace?.query ?? '').trim().slice(0, 300),
-      cap: Number.isInteger(f.gplace?.cap) && f.gplace!.cap! >= 0 && f.gplace!.cap! <= 1_000_000 ? f.gplace!.cap! : GPLACE_CAP,
     },
   };
 }
