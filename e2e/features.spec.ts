@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-// Reviews, allergens and calories, and waiter calls: the owner turns them on, a guest at a table uses them.
-test('owner turns on reviews and waiter calls; a guest at a table rates, filters allergens and calls', async ({ page, browser }) => {
+// Reviews, allergens and calories: the owner turns them on, a guest uses them.
+test('owner turns on reviews; a guest rates and filters allergens', async ({ page, browser }) => {
   await page.goto('/admin');
   const itemHref = await page.locator('a[href^="/admin/item/"]:not([href$="/new"])').first().getAttribute('href');
   await page.goto(itemHref!);
@@ -24,27 +24,17 @@ test('owner turns on reviews and waiter calls; a guest at a table rates, filters
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toContainText('Saved');
 
-  await page.goto('/admin/calls');
-  await page.getByLabel('Let guests call a waiter from the menu').check();
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('#staff-url')).toHaveValue(/\/staff\/[a-z2-9]{24}$/);
-  const staffUrl = await page.locator('#staff-url').inputValue();
-
   await page.goto('/admin/qr');
   const tableHref = await page.locator('.qr-card:has(input[name="label"][value^="Table"]) a[href^="/t/"]').last().getAttribute('href');
 
   const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8787', locale: 'en-US', viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
   const g = await ctx.newPage();
-  // the plain menu link shows no table bar
+  // a table's QR code opens the plain menu: no table in the address, no waiter bar
+  await g.goto(tableHref!);
+  await expect(g).toHaveURL(/\/erdinger-batumi$/);
+  await expect(g.locator('#tbar')).toHaveCount(0);
   await g.goto('/erdinger-batumi?lang=en');
   await expect(g.locator('.rate-card')).toBeVisible();
-  await expect(g.locator('#tbar')).toBeHidden();
-  // a table's code does, and the code leaves the address bar
-  await g.goto(tableHref!);
-  await expect(g.locator('#tbar')).toBeVisible();
-  expect(g.url()).not.toContain('?t=');
-  await g.goto('/erdinger-batumi?lang=en');
-  await expect(g.locator('#tbar')).toBeVisible();
 
   // a low rating goes to the manager, with Google still offered small
   await g.locator('.rate-card [data-rate="2"]').click();
@@ -66,16 +56,6 @@ test('owner turns on reviews and waiter calls; a guest at a table rates, filters
   await expect(g.locator('.sheet-kcal')).toHaveText('640 kcal');
   await g.keyboard.press('Escape');
 
-  // call the waiter; staff see it and answer; the guest sees the answer
-  await g.goto('/erdinger-batumi?lang=en');
-  await g.locator('[data-call="waiter"]').click();
-  await expect(g.locator('#fx')).toContainText('Waiter called');
-  const staff = await ctx.newPage();
-  await staff.goto(staffUrl);
-  const card = staff.locator('.call').first();
-  await expect(card).toContainText('Waiter');
-  await card.getByRole('button').first().click();
-  await expect(g.locator('#fx')).toContainText('Seen by the staff', { timeout: 15000 });
   await ctx.close();
 
   await page.goto('/admin/reviews');

@@ -144,7 +144,6 @@
     if (t.hasAttribute('data-al-open')) { openAllergy(); return; }
     if (t.hasAttribute('data-rate')) { openRate(+t.getAttribute('data-rate')); return; }
     if (t.hasAttribute('data-more')) { openMore(t); return; }
-    if (t.hasAttribute('data-call')) { startCall(t.getAttribute('data-call')); return; }
   });
 
   /* ---------- the venue name once ---------- */
@@ -504,7 +503,7 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* no offline copy */ }); });
   }
 
-  /* ---------- reviews, allergens, waiter calls ---------- */
+  /* ---------- reviews and allergens ---------- */
   var FX = D.fx || { ui: {}, al: [] };
   function fxt(k) { return tx(FX.ui[k]); }
   var fxSheet = $('#fx'), fxBody = $('#fx-body'), fxRender = null;
@@ -621,7 +620,7 @@
       state.stars = n;
       var done = function (r) { review = { id: r.id, key: r.key, stars: n, google: r.google || '' }; ss.set('qm.review.' + D.slug, review); fxRender(); };
       if (review && review.id) { post('review-note', { id: review.id, key: review.key, stars: n }).then(function () { review.stars = n; ss.set('qm.review.' + D.slug, review); fxRender(); }, function () { fxRender(); }); return; }
-      post('review', { stars: n, lang: lang, table: table && table.code }).then(done, function () { fxRender(); });
+      post('review', { stars: n, lang: lang }).then(done, function () { fxRender(); });
     };
     openFx(function (b) {
       var s = state.stars;
@@ -661,84 +660,6 @@
       if (!low) b.appendChild(button('fx-btn ghost', fxt('notNow'), function () { closeSheets(false); }));
     });
     if (stars) save(stars);
-  }
-
-  /* waiter calls: only after a table's QR code (?t=), remembered for this visit, never in a shared link */
-  var table = null;
-  function initTable() {
-    if (!FX.w) return;
-    var params = new URLSearchParams(location.search), code = params.get('t');
-    if (code) {
-      ss.set('qm.table', { code: code, slug: D.slug, at: Date.now() });
-      params.delete('t');
-      var q = params.toString();
-      history.replaceState(history.state, '', location.pathname + (q ? '?' + q : '') + location.hash);
-    }
-    var saved = ss.get('qm.table');
-    if (!saved || saved.slug !== D.slug || Date.now() - saved.at > 4 * 3600000 || !/^[a-z2-9]{7}$/.test(saved.code)) return;
-    fetch('/api/g/' + encodeURIComponent(D.slug) + '/table?code=' + saved.code, { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (t) {
-        if (!t) return;
-        table = { code: saved.code, label: t.label };
-        $('#tbar-name').textContent = t.label;
-        $('#tbar').hidden = false;
-        doc.classList.add('has-tbar');
-      }, function () { /* offline: no bar */ });
-  }
-  var call = null, poll = null;
-  function startCall(kind) {
-    if (!table) return;
-    if (kind === 'bill' && FX.w.bill) {
-      openFx(function (b) {
-        var h = el('h2', 'sheet-title', fxt('payHow')); h.id = 'fx-title'; b.appendChild(h);
-        b.appendChild(el('p', 'fx-sub', table.label));
-        var o = el('div', 'fx-options');
-        o.appendChild(button('fx-btn primary', fxt('byCard'), function () { send('bill_card'); }));
-        o.appendChild(button('fx-btn primary', fxt('byCash'), function () { send('bill_cash'); }));
-        b.appendChild(o);
-      });
-      return;
-    }
-    send('waiter');
-  }
-  function send(kind) {
-    call = { kind: kind, status: 'sending' };
-    showCall();
-    post('call', { table: table.code, kind: kind }).then(function (r) {
-      call = { kind: kind, id: r.id, key: r.key, status: r.status };
-      showCall(); watch();
-    }, function () { call = { kind: kind, status: 'failed' }; showCall(); });
-  }
-  function watch() {
-    clearInterval(poll);
-    poll = setInterval(function () {
-      if (!call || !call.id || fxSheet.hidden) { clearInterval(poll); return; }
-      fetch('/api/g/' + encodeURIComponent(D.slug) + '/call?id=' + call.id + '&key=' + call.key, { cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (r) { if (r && r.status !== call.status) { call.status = r.status; showCall(); } }, function () {});
-    }, 8000);
-  }
-  function showCall() {
-    openFx(function (b) {
-      var c = call;
-      if (c.status === 'failed') {
-        var hf = el('h2', 'sheet-title', fxt('callFail')); hf.id = 'fx-title'; b.appendChild(hf);
-        return;
-      }
-      var ring = el('div', 'fx-done' + (c.status === 'sending' ? ' busy' : ''));
-      ring.appendChild(svg(c.kind === 'waiter' ? 'M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0' : 'M5 12.5l4.5 4.5L19 7.5'));
-      b.appendChild(ring);
-      var h = el('h2', 'sheet-title fx-center', c.kind === 'waiter' ? fxt('waiterSent') : fxt('billSent')); h.id = 'fx-title'; b.appendChild(h);
-      var meta = table.label + (c.kind === 'bill_card' ? ' · ' + fxt('byCard') : c.kind === 'bill_cash' ? ' · ' + fxt('byCash') : '');
-      b.appendChild(el('p', 'fx-sub fx-center', meta));
-      if (c.status === 'seen') b.appendChild(el('p', 'fx-seen', fxt('seen')));
-      if (c.id && (c.status === 'open' || c.status === 'seen')) {
-        b.appendChild(button('fx-btn ghost', fxt('cancelCall'), function () {
-          post('call-cancel', { id: c.id, key: c.key }).then(function () { call = null; closeSheets(false); }, function () {});
-        }));
-      }
-    });
   }
 
   /* ---------- round photos: "N more" shows the rest of a group ---------- */
@@ -820,7 +741,6 @@
   current.view = 'home';
   Object.keys(views).forEach(function (k) { views[k].hidden = k !== 'home'; });
   if (parse(location.hash).view === 'search') history.replaceState(null, '', location.pathname + location.search);
-  initTable();
   markAllergens();
   render();
 })();

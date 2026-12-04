@@ -136,7 +136,7 @@ The first deploy created D1 `qr-menu` in WNAM (North America) because no locatio
 ## Reviews, allergens, calories and waiter calls (3 Dec 2026)
 
 Giorgi picked these from the options board (https://claude.ai/artifact/PuxvcXTCqkFvYJneR7fGWt): R1+R4, A2+A3, W2, plus calories.
-- **All three are off until the owner turns them on** (Admin › More › Reviews / Waiter calls), stored in
+- **All three are off until the owner turns them on** (Admin › More › Reviews), stored in
   `venues.features_json`. The allergy filter appears by itself once any dish has its allergens checked.
 - **Reviews.** A "How was your visit?" card sits under the sections on the first screen and a "Rate your visit" row in
   the info sheet. Stars are saved on the tap. 1 to 3 stars ask for a private note (and optional contact) to the
@@ -148,11 +148,10 @@ Giorgi picked these from the options board (https://claude.ai/artifact/PuxvcXTCq
   safe: the dish card says "Allergens not listed" and the filter marks it as unknown, not as fine. "Checked, none" is
   stored separately from "not checked". Imports never touch allergens or calories.
 - **Calories** are one whole number per dish (kcal per portion, 0 to 10,000), shown in the dish card.
-- **Waiter calls** only appear after a table's own QR code (`/t/<code>` now redirects with `?t=`), so a shared menu
-  link can't call anyone. The code is kept for 4 hours in the session and removed from the address bar. A repeat call
-  within a minute returns the same call. Staff see calls on the admin page or a sign-in-free staff link (a 24-letter
-  key the owner can replace); both poll every 5 seconds and ring on a new call. The guest sees "Seen by the staff"
-  once someone taps "On my way", and says "Waiter called", not "on the way", until then.
+- **Waiter calls** were built here and **removed on 4 Dec 2026** at Giorgi's request: no guest bar, no Admin › Waiter
+  calls page, no staff link. Table QR codes still count scans and now open the plain menu (no `?t=`). The
+  `waiter_calls` table stays in the database untouched (no migration), and an old `waiter` setting in
+  `venues.features_json` is ignored and dropped the next time the owner saves Reviews.
 
 ## Round photos dish lists and Google reviews (4 Dec 2026)
 

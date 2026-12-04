@@ -85,9 +85,8 @@ for (const k of Object.keys(UI) as (keyof typeof UI)[]) ui[k] = tri(perLang((l) 
 const tags: Record<string, unknown> = {};
 for (const k of venueTags(W)) tags[k] = tri(perLang((l) => tagName(W, k, l)));
 const updated = perLang((l) => formatDate(v.updatedAt, l));
-// reviews, allergens and waiter calls: their words travel only when the venue uses them
+// reviews and allergens: their words travel only when the venue uses them
 const fx = v.features;
-const useWaiter = fx.waiter.on;
 const useReviews = fx.reviews.on;
 // Google rating and reviews: a block at the bottom of every page, loaded when the guest scrolls to it
 const useGoogle = fx.gplace.on && !!fx.gplace.placeId;
@@ -97,11 +96,11 @@ const qLayout = url.searchParams.get('layout');
 const layout = qLayout === 'rounds' || qLayout === 'list' ? qLayout : menu.venue.home.layout;
 const rounds = layout === 'rounds';
 const fxUi: Record<string, unknown> = {};
-if (useReviews || useWaiter || anyAllergens || useGoogle || rounds) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(perLang((l) => fxW(k, l)));
+if (useReviews || anyAllergens || useGoogle || rounds) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(perLang((l) => fxW(k, l)));
 const al = anyAllergens ? ALLERGENS.map((a) => tri(ALLERGEN_TEXT[a])) : [];
 const data = {
   lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style,
-  fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, w: useWaiter ? { bill: fx.waiter.bill ? 1 : 0 } : 0, g: useGoogle ? 1 : 0 },
+  fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, g: useGoogle ? 1 : 0 },
 };
 const fxText = (k: keyof typeof FX_TEXT) => fxW(k, lang);
 
@@ -504,13 +503,6 @@ Astro.response.headers.set('Content-Language', lang);
   <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
   <div class="sheet-body" id="fx-body"></div>
 </div>
-{useWaiter && (
-  <div class="tbar" id="tbar" hidden>
-    <p class="tbar-table"><b id="tbar-name"></b></p>
-    <button type="button" class="tbar-btn primary" data-call="waiter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg><span data-k="f:callWaiter">{fxText('callWaiter')}</span></button>
-    {fx.waiter.bill && <button type="button" class="tbar-btn" data-call="bill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg><span data-k="f:bill">{fxText('bill')}</span></button>}
-  </div>
-)}
 <script type="application/json" id="d" set:html={json}></script>
 <script is:inline set:html={guestJs}></script>
 </body>

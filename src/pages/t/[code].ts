@@ -18,8 +18,7 @@ export const GET: APIRoute = async ({ params, locals, request, redirect }) => {
   locals.runtime.ctx.waitUntil(
     db.prepare('INSERT INTO scan_events (venue_id, table_id, lang, day) VALUES (?, ?, ?, ?)').bind(row.venue_id, row.id, lang, day).run(),
   );
-  // a table's code tells the menu which table it is on, for waiter calls; the page drops it from the address bar
-  const res = redirect(row.label ? `/${row.slug}?t=${code}` : `/${row.slug}`, 302);
+  const res = redirect(`/${row.slug}`, 302);
   res.headers.set('Cache-Control', 'no-store');
   return res;
 };
