@@ -7,7 +7,7 @@ describe('guest words', () => {
   it('reads as built in when empty', () => {
     const W = parseWords('{}');
     expect(word(W, 'u:menu', 'en')).toBe('Menu');
-    expect(word(W, 'f:callWaiter', 'ru')).toBe('Позвать официанта');
+    expect(word(W, 'f:allergies', 'ru')).toBe('Аллергия?');
   });
   it('uses the owner wording per language, else the built-in text', () => {
     const W = parseWords(JSON.stringify({ w: { 'u:fullMenu': { en: 'Food & drinks', ka: '  ' } } }));

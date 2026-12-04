@@ -1,9 +1,8 @@
 /**
- * Guest features the owner turns on: private reviews, waiter calls; plus allergens and calories on dishes.
+ * Guest features the owner turns on: private reviews; plus allergens and calories on dishes.
  * Settings live in venues.features_json. Guest words for every guest language are here, next to the data.
  */
 import type { GuestLang } from './langs';
-import { randomBase32 } from './ids';
 
 /** The 14 allergens EU menus must declare (Regulation 1169/2011, Annex II), in that order. */
 export const ALLERGENS = ['gluten', 'crustaceans', 'eggs', 'fish', 'peanuts', 'soy', 'milk', 'nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs'] as const;
@@ -12,7 +11,6 @@ export const isAllergen = (s: string): s is Allergen => (ALLERGENS as readonly s
 
 export interface Features {
   reviews: { on: boolean; google: string };
-  waiter: { on: boolean; bill: boolean; staffKey: string };
   /** Google rating and reviews on the menu (Places API): the place the owner picked, and what they last searched for */
   gplace: { on: boolean; placeId: string; query: string };
 }
@@ -33,12 +31,10 @@ export function cleanGoogleUrl(raw: string): string {
 }
 
 export function parseFeatures(json: string | null | undefined): Features {
-  let f: { reviews?: Partial<Features['reviews']>; waiter?: Partial<Features['waiter']>; gplace?: Partial<Features['gplace']> } = {};
+  let f: { reviews?: Partial<Features['reviews']>; gplace?: Partial<Features['gplace']> } = {};
   try { f = json ? JSON.parse(json) : {}; } catch { /* defaults */ }
-  const key = typeof f.waiter?.staffKey === 'string' && /^[a-z2-9]{24}$/.test(f.waiter.staffKey) ? f.waiter.staffKey : '';
   return {
     reviews: { on: f.reviews?.on === true, google: cleanGoogleUrl(String(f.reviews?.google ?? '')) },
-    waiter: { on: f.waiter?.on === true, bill: f.waiter?.bill !== false, staffKey: key },
     gplace: {
       on: f.gplace?.on === true,
       placeId: typeof f.gplace?.placeId === 'string' && isPlaceId(f.gplace.placeId) ? f.gplace.placeId : '',
@@ -46,8 +42,6 @@ export function parseFeatures(json: string | null | undefined): Features {
     },
   };
 }
-
-export const newStaffKey = () => randomBase32(24);
 
 type All = Record<GuestLang, string>;
 const L = (ka: string, en: string, ru: string, tr: string, he: string, ar: string, uk: string, de: string, fr: string, hy: string, az: string, zh: string): All =>
@@ -70,7 +64,7 @@ export const ALLERGEN_TEXT: Record<Allergen, All> = {
   molluscs: L('მოლუსკები', 'Molluscs', 'Моллюски', 'Yumuşakçalar', 'רכיכות', 'الرخويات', 'Молюски', 'Weichtiere', 'Mollusques', 'Փափկամարմիններ', 'Molyusklar', '软体动物'),
 };
 
-/** Guest-screen words for reviews, allergens, calories and waiter calls. */
+/** Guest-screen words for reviews, allergens and calories. */
 export const FX_TEXT = {
   rateQ: L('როგორ მოგეწონათ ვიზიტი?', 'How was your visit?', 'Как вам у нас?', 'Ziyaretiniz nasıldı?', 'איך היה הביקור?', 'كيف كانت زيارتك؟', 'Як вам у нас?', 'Wie war Ihr Besuch?', 'Comment s’est passée votre visite ?', 'Ինչպե՞ս էր այցը։', 'Ziyarətiniz necə keçdi?', '您这次用餐体验如何？'),
   rateHint: L('შეეხეთ ვარსკვლავს.', 'Tap a star.', 'Нажмите на звезду.', 'Bir yıldıza dokunun.', 'הקישו על כוכב.', 'اضغط على نجمة.', 'Торкніться зірки.', 'Tippen Sie auf einen Stern.', 'Touchez une étoile.', 'Հպեք աստղին։', 'Ulduza toxunun.', '点一颗星。'),
@@ -108,16 +102,5 @@ export const FX_TEXT = {
   contains: L('შეიცავს', 'Contains', 'Содержит', 'İçerir', 'מכיל', 'يحتوي على', 'Містить', 'Enthält', 'Contient', 'Պարունակում է', 'Tərkibində var', '含有'),
   unknown: L('ალერგენები უცნობია', 'Allergens not listed', 'Аллергены не указаны', 'Alerjenler belirtilmemiş', 'אלרגנים לא צוינו', 'مسببات الحساسية غير محددة', 'Алергени не вказано', 'Allergene nicht angegeben', 'Allergènes non indiqués', 'Ալերգենները նշված չեն', 'Allergenlər göstərilməyib', '未标注过敏原'),
   kcal: L('კკალ', 'kcal', 'ккал', 'kcal', 'קק"ל', 'سعرة', 'ккал', 'kcal', 'kcal', 'կկալ', 'kkal', '千卡'),
-  table: L('მაგიდა', 'Table', 'Стол', 'Masa', 'שולחן', 'الطاولة', 'Стіл', 'Tisch', 'Table', 'Սեղան', 'Masa', '桌号'),
-  callWaiter: L('ოფიციანტის გამოძახება', 'Call waiter', 'Позвать официанта', 'Garson çağır', 'קריאה למלצר', 'نادِ النادل', 'Покликати офіціанта', 'Kellner rufen', 'Appeler le serveur', 'Կանչել մատուցողին', 'Ofisiantı çağır', '呼叫服务员'),
-  bill: L('ანგარიში', 'Bill', 'Счёт', 'Hesap', 'חשבון', 'الحساب', 'Рахунок', 'Rechnung', 'Addition', 'Հաշիվ', 'Hesab', '结账'),
-  payHow: L('როგორ გადაიხდით?', 'How will you pay?', 'Как будете платить?', 'Nasıl ödeyeceksiniz?', 'איך תשלמו?', 'كيف ستدفع؟', 'Як будете платити?', 'Wie möchten Sie zahlen?', 'Comment allez-vous payer ?', 'Ինչպե՞ս եք վճարելու։', 'Necə ödəyəcəksiniz?', '您想如何付款？'),
-  byCard: L('ბარათით', 'By card', 'Картой', 'Kartla', 'בכרטיס', 'بالبطاقة', 'Карткою', 'Mit Karte', 'Par carte', 'Քարտով', 'Kartla', '刷卡'),
-  byCash: L('ნაღდით', 'In cash', 'Наличными', 'Nakit', 'במזומן', 'نقدًا', 'Готівкою', 'Bar', 'En espèces', 'Կանխիկ', 'Nağd', '现金'),
-  waiterSent: L('ოფიციანტი გამოძახებულია', 'Waiter called', 'Официант вызван', 'Garson çağrıldı', 'המלצר נקרא', 'تم استدعاء النادل', 'Офіціанта викликано', 'Kellner gerufen', 'Serveur appelé', 'Մատուցողը կանչված է', 'Ofisiant çağırıldı', '已呼叫服务员'),
-  billSent: L('ანგარიში მოთხოვნილია', 'Bill requested', 'Счёт запрошен', 'Hesap istendi', 'החשבון התבקש', 'تم طلب الحساب', 'Рахунок запрошено', 'Rechnung angefordert', 'Addition demandée', 'Հաշիվը խնդրված է', 'Hesab istənildi', '已请求结账'),
-  seen: L('პერსონალმა ნახა', 'Seen by the staff', 'Персонал увидел', 'Personel gördü', 'הצוות ראה', 'رآه الطاقم', 'Персонал побачив', 'Vom Personal gesehen', 'Vu par l’équipe', 'Անձնակազմը տեսավ', 'İşçilər gördü', '服务员已看到'),
-  cancelCall: L('გამოძახების გაუქმება', 'Cancel the call', 'Отменить вызов', 'Çağrıyı iptal et', 'ביטול הקריאה', 'إلغاء الطلب', 'Скасувати виклик', 'Ruf abbrechen', 'Annuler l’appel', 'Չեղարկել կանչը', 'Çağırışı ləğv et', '取消呼叫'),
-  callFail: L('ვერ გაიგზავნა. გთხოვთ, ხელით ანიშნოთ ოფიციანტს.', 'Couldn’t send. Please wave to a waiter.', 'Не удалось отправить. Позовите официанта жестом.', 'Gönderilemedi. Lütfen bir garsona el sallayın.', 'השליחה נכשלה. אנא סמנו למלצר.', 'تعذّر الإرسال. يُرجى الإشارة إلى النادل.', 'Не вдалося надіслати. Покличте офіціанта жестом.', 'Senden fehlgeschlagen. Bitte winken Sie dem Service.', 'Envoi impossible. Faites signe à un serveur.', 'Չհաջողվեց ուղարկել։ Խնդրում ենք ձեռքով նշան անել մատուցողին։', 'Göndərmək olmadı. Ofisianta əl edin.', '发送失败，请向服务员招手。'),
 } satisfies Record<string, All>;
 export type FxKey = keyof typeof FX_TEXT;

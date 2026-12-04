@@ -223,7 +223,7 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 /* Dish › Allergens: two columns of tick boxes on a phone, more on a laptop */
 .allergen-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));column-gap:12px}
 .allergen-grid .check{min-height:40px;margin:0}
-/* Reviews and waiter calls */
+/* Reviews */
 .stars-row{display:flex;gap:2px;color:var(--accent);font-size:18px;letter-spacing:1px}
 .review{padding:12px 0;border-top:1px solid var(--line)}
 .review:first-child{border-top:0}
@@ -235,19 +235,6 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .bars div{display:grid;grid-template-columns:28px 1fr 36px;gap:8px;align-items:center;font-size:13px}
 .bars i{display:block;height:8px;border-radius:4px;background:var(--accent);min-width:2px}
 .big-num{font-size:36px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-.staff-link{display:flex;gap:8px;align-items:center}
-.staff-link input{flex:1;font-family:ui-monospace,monospace;font-size:13px}
-.calls-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
-.call{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;background:var(--card)}
-.call.open{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
-.call-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.call-table{font-size:24px;line-height:1.1}
-.call-kind{font-size:17px;font-weight:600}
-.call-meta{margin:4px 0 10px;font-size:14px;color:var(--muted)}
-.call-actions{display:flex;gap:8px;flex-wrap:wrap}
-.call-actions .btn{flex:1;min-width:120px;margin:0}
-.calls-empty{color:var(--muted);padding:8px 0}
-.calls-recent{padding-left:18px}
 .bad-text{color:var(--bad)}
 /* Front page editor (admin/front.astro) */
 .label-like{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}

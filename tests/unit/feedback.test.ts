@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeDb } from '../helpers/sqlite-d1';
 import {
-  addReviewNote, cancelCall, createCall, createReview, guestCallStatus, listCalls, listReviews, markReviewsRead, reviewStats,
-  saveFeatures, setCallStatus, tableByCode, venueBySlug, venueByStaffKey, withStaffKey,
+  addReviewNote, createReview, listReviews, markReviewsRead, reviewStats,
 } from '../../src/lib/db/feedback';
 import { cleanGoogleUrl, parseFeatures } from '../../src/lib/features';
 import { loadAdminMenu, parseKcal, saveItem } from '../../src/lib/db/admin';
@@ -25,7 +24,9 @@ function seed(db: ReturnType<typeof makeDb>) {
 
 describe('features settings', () => {
   it('default to off and keep only a Google link', () => {
-    expect(parseFeatures('{}')).toEqual({ reviews: { on: false, google: '' }, waiter: { on: false, bill: true, staffKey: '' }, gplace: { on: false, placeId: '', query: '' } });
+    expect(parseFeatures('{}')).toEqual({ reviews: { on: false, google: '' }, gplace: { on: false, placeId: '', query: '' } });
+    // waiter calls were removed: an old saved setting is ignored
+    expect(parseFeatures('{"waiter":{"on":true,"staffKey":"abcdefghijkmnpqrstuvwxyz"}}')).not.toHaveProperty('waiter');
     expect(cleanGoogleUrl('https://g.page/r/CabC123/review')).toBe('https://g.page/r/CabC123/review');
     expect(cleanGoogleUrl('https://search.google.com/local/writereview?placeid=X')).toContain('search.google.com');
     expect(cleanGoogleUrl('http://g.page/r/x')).toBe('');
@@ -65,53 +66,6 @@ describe('reviews', () => {
     await markReviewsRead(db, V);
     expect((await reviewStats(db, V)).unread).toBe(0);
     expect(await listReviews(db, V, { notesOnly: true })).toHaveLength(1);
-  });
-});
-
-describe('waiter calls', () => {
-  let db: ReturnType<typeof makeDb>;
-  beforeEach(() => { db = makeDb(); seed(db); });
-
-  it('only come from a real table of this venue', async () => {
-    expect(await tableByCode(db, V, 'abcdefg')).toEqual({ id: 't7', label: '7' });
-    expect(await tableByCode(db, V, 'venuewd')).toBeNull(); // the venue-wide code is no table
-    expect(await tableByCode(db, V, 'otherta')).toBeNull(); // another venue's table
-    expect(await tableByCode(db, V, 'ABC')).toBeNull();
-  });
-
-  it('repeat within a minute returns the same call; staff move it on; the guest sees it', async () => {
-    const a = await createCall(db, V, 't7', 'waiter');
-    const b = await createCall(db, V, 't7', 'waiter');
-    expect(b).toMatchObject({ id: a.id, repeat: true });
-    const bill = await createCall(db, V, 't7', 'bill_card');
-    expect(bill.id).not.toBe(a.id);
-    let list = await listCalls(db, V);
-    expect(list.active.map((c) => [c.table, c.kind, c.status])).toEqual([['7', 'waiter', 'open'], ['7', 'bill_card', 'open']]);
-    expect(await setCallStatus(db, V, a.id, 'seen')).toBe(true);
-    expect(await guestCallStatus(db, V, a.id, a.key)).toBe('seen');
-    expect(await guestCallStatus(db, V, a.id, 'nope')).toBeNull();
-    expect(await setCallStatus(db, 'v_other', bill.id, 'done')).toBe(false);
-    expect(await setCallStatus(db, V, a.id, 'done')).toBe(true);
-    expect(await setCallStatus(db, V, a.id, 'seen')).toBe(false); // done stays done
-    expect(await cancelCall(db, V, bill.id, 'wrong')).toBe(false);
-    expect(await cancelCall(db, V, bill.id, bill.key)).toBe(true);
-    list = await listCalls(db, V);
-    expect(list.active).toHaveLength(0);
-    expect(list.recent.map((c) => c.status).sort()).toEqual(['cancelled', 'done']);
-    // a finished call doesn't block a new one
-    expect((await createCall(db, V, 't7', 'waiter')).repeat).toBe(false);
-  });
-
-  it('staff link finds its venue, and a new link replaces the old', async () => {
-    const f = withStaffKey({ ...parseFeatures('{}'), waiter: { on: true, bill: true, staffKey: '' } });
-    await saveFeatures(db, V, f);
-    expect((await venueByStaffKey(db, f.waiter.staffKey))?.id).toBe(V);
-    const g = withStaffKey(f, true);
-    await saveFeatures(db, V, g);
-    expect(await venueByStaffKey(db, f.waiter.staffKey)).toBeNull();
-    expect((await venueByStaffKey(db, g.waiter.staffKey))?.id).toBe(V);
-    expect(await venueByStaffKey(db, '%')).toBeNull();
-    expect((await venueBySlug(db, 'test'))?.features.waiter.on).toBe(true);
   });
 });
 
