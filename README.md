@@ -60,12 +60,16 @@ publishing also purge the zone cache. On workers.dev the app purges its own Cach
 
 ## Control room
 
-The login set in `ADMIN_EMAIL` (or `owner@erdinger.ge`) also runs the platform: Admin › More › Control room
-(or the sidebar on a laptop) lists every restaurant with its plan, paid-until date, QR scans this month and last
-change, and adds a new restaurant with its owner's login (a first password is shown once). One restaurant's page
-saves the plan, payment date, contact and notes, pauses or resumes its menu (guests then see "not available right
-now"), makes a new password for its main owner, and opens its admin as the owner would see it, for support. Every
-support action is logged on that restaurant. Other users have no way in (`users.is_platform`).
+`/platform` is the platform owner's control room, separate from the restaurant admin: its own address, its own
+sign-in (cookie `qm_pid`) and no link from any restaurant's screens. Only accounts with `users.is_platform = 1`
+get in; the deploy sets it for `ADMIN_EMAIL` (or `owner@erdinger.ge`). A restaurant owner's password there reads as
+wrong, so it doesn't reveal the page exists.
+
+It lists every restaurant with its plan, paid-until date, QR scans this month and last change, and adds a new
+restaurant with its owner's login (a first password is shown once). One restaurant's page saves the plan, payment
+date, contact and notes, pauses or resumes its menu (guests then see "not available right now"), makes a new
+password for its main owner, and opens its admin as the owner would see it, for support: a yellow bar there says so
+and leads back. Every action is logged on that restaurant.
 
 ## Help page
 

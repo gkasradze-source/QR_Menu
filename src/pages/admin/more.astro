@@ -15,7 +15,6 @@ const { role } = ctx(Astro.locals);
       <li><a href="/admin/category/new">Add a category<span>A new section, or a category inside one</span></a></li>
       <li><a href="/admin/bulk">Prices and stock table<span>Every dish on one screen</span></a></li>
       {role === 'owner' && <li><a href="/admin/team">Team<span>Add people, set a forgotten password</span></a></li>}
-      {Astro.locals.platform && <li><a href="/admin/platform">Control room<span>All restaurants, payments, add a restaurant</span></a></li>}
       <li><a href="/help" target="_blank" rel="noopener">Help<span>How to import, change a price, print QR codes</span></a></li>
       <li><a href="/admin/account">Your account<span>Change your password</span></a></li>
     </ul>

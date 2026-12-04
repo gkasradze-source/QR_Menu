@@ -1,10 +1,10 @@
 ---
 /** One restaurant in the control room: plan and payment, pause, owner password, support access, recent activity. */
-import Admin from '../../../layouts/Admin.astro';
-import { adminDate } from '../../../lib/i18n';
-import { purgeVenue } from '../../../lib/http/cache';
-import { PLANS, getClient, resetOwnerPassword, setClientStatus, updateClient } from '../../../lib/platform';
-import type { Db } from '../../../lib/db/types';
+import Admin from '../../layouts/Admin.astro';
+import { adminDate } from '../../lib/i18n';
+import { purgeVenue } from '../../lib/http/cache';
+import { PLANS, getClient, resetOwnerPassword, setClientStatus, updateClient } from '../../lib/platform';
+import type { Db } from '../../lib/db/types';
 
 if (!Astro.locals.platform || !Astro.locals.user) return new Response('Not found', { status: 404 });
 const db = Astro.locals.runtime.env.DB as unknown as Db;
@@ -20,12 +20,12 @@ if (Astro.request.method === 'POST') {
   if (act === 'save') {
     const e = { plan: String(f.get('plan') ?? ''), paidUntil: String(f.get('paidUntil') ?? '').trim(), contact: String(f.get('contact') ?? ''), note: String(f.get('note') ?? '') };
     error = (await updateClient(db, userId, id, e)) ?? '';
-    if (!error) return Astro.redirect(`/admin/platform/${id}?saved=1`, 303);
+    if (!error) return Astro.redirect(`/platform/${id}?saved=1`, 303);
   } else if (act === 'pause' || act === 'resume') {
     const slug = await setClientStatus(db, userId, id, act === 'pause' ? 'paused' : 'active');
     // guests must see the change at once, not after the cached page runs out
     if (slug) await purgeVenue(Astro.url.origin, slug, Astro.locals.runtime.env);
-    return Astro.redirect(`/admin/platform/${id}?${act}d=1`, 303);
+    return Astro.redirect(`/platform/${id}?${act}d=1`, 303);
   } else if (act === 'password') {
     newPassword = await resetOwnerPassword(db, userId, id);
     if (!newPassword) error = 'This restaurant has no owner login.';
@@ -45,7 +45,7 @@ const when = (at: string) => adminDate(new Date(at.replace(' ', 'T') + (at.endsW
 const paidPill = { overdue: 'bad', soon: 'warn', ok: 'ok', none: '' } as const;
 const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No date' } as const;
 ---
-<Admin title={c.name} back="/admin/platform">
+<Admin title={c.name} back="/platform">
   {error && <p class="notice bad" role="alert">{error}</p>}
   {notice && <p class="notice ok" role="status">{notice}</p>}
   {newPassword && (
@@ -65,7 +65,7 @@ const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No d
     <p>Menu: <a href={`/${c.slug}`} target="_blank" rel="noopener" data-user>{Astro.url.origin}/{c.slug}</a></p>
     <p>{`${c.dishes} dishes · ${c.scansMonth} QR scans this month · ${c.team} people on the team`}</p>
     <div class="room-actions">
-      <form method="post" action="/admin/platform"><input type="hidden" name="act" value="open" /><input type="hidden" name="venue" value={c.id} /><button class="btn small" type="submit">Open admin</button></form>
+      <form method="post" action="/platform"><input type="hidden" name="act" value="open" /><input type="hidden" name="venue" value={c.id} /><button class="btn small" type="submit">Open admin</button></form>
       {c.status === 'paused'
         ? <form method="post"><input type="hidden" name="act" value="resume" /><button class="btn small secondary" type="submit">Turn the menu back on</button></form>
         : <form method="post" onsubmit="return confirm('Pause this menu? Guests will see “not available right now” until you turn it back on.')"><input type="hidden" name="act" value="pause" /><button class="btn small secondary" type="submit">Pause the menu</button></form>}

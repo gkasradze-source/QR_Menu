@@ -2,6 +2,8 @@ import { sha256Hex } from '../hash';
 import type { Db } from '../db/types';
 
 export const SESSION_COOKIE = 'qm_sid';
+/** The control room (/platform) signs in separately from the restaurant admin, with its own cookie. */
+export const PLATFORM_COOKIE = 'qm_pid';
 export const SESSION_DAYS = 30;
 export const LOGIN_LIMIT = 5;
 export const LOGIN_WINDOW_S = 15 * 60;

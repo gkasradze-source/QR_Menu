@@ -5,7 +5,7 @@ import { hashPassword } from './auth/password';
 import { newId, randomBase32 } from './ids';
 
 export const PLANS = ['Pilot (free)', 'Local', 'Tourist', 'Resort'] as const;
-export const RESERVED_SLUGS = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help']);
+export const RESERVED_SLUGS = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help', 'platform']);
 
 /** Today in Georgia (UTC+4), as YYYY-MM-DD. */
 export const georgiaDay = (now = Date.now()) => new Date(now + 4 * 3600_000).toISOString().slice(0, 10);
@@ -158,10 +158,12 @@ export async function openAsSupport(db: Db, actorId: string, sessionHash: string
   return true;
 }
 
-/** Back from support: the session returns to the platform owner's own restaurant, if they have one. */
+/** Back from support: the admin session returns to the platform owner's own restaurant, or ends if they have none. */
 export async function leaveSupport(db: Db, actorId: string, sessionHash: string): Promise<void> {
   const own = await db.prepare('SELECT venue_id FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1').bind(actorId).first<{ venue_id: string }>();
-  await db.prepare('UPDATE sessions SET venue_id = ? WHERE id_hash = ? AND user_id = ?').bind(own?.venue_id ?? null, sessionHash, actorId).run();
+  // with no restaurant of their own, the admin sign-in made for support simply ends
+  if (!own) await db.prepare('DELETE FROM sessions WHERE id_hash = ? AND user_id = ?').bind(sessionHash, actorId).run();
+  else await db.prepare('UPDATE sessions SET venue_id = ? WHERE id_hash = ? AND user_id = ?').bind(own.venue_id, sessionHash, actorId).run();
 }
 
 /** Which restaurant an admin request works on, and as whom. A platform user may be inside any restaurant (support). */

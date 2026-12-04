@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
-import { SESSION_COOKIE, readSession } from './lib/auth/session';
+import { PLATFORM_COOKIE, SESSION_COOKIE, readSession } from './lib/auth/session';
 import { resolveAdminVenue } from './lib/platform';
 import { guestCacheKey, serveCached } from './lib/http/cache';
 import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml, trKa } from './lib/admin-i18n';
@@ -20,7 +20,7 @@ async function translated(res: Response, lang: 'ru' | 'ka'): Promise<Response> {
   return out;
 }
 
-const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help']);
+const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help', 'platform']);
 const SECURITY: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -56,25 +56,36 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!open) {
       const s = await readSession(env.DB, cookies.get(SESSION_COOKIE)?.value);
       const m = s ? await resolveAdminVenue(env.DB, s) : null;
-      // the control room's own pages need no restaurant; a platform user with none is sent there
-      const room = path === '/admin/platform' || path.startsWith('/admin/platform/') || path === '/admin/logout' || path === '/admin/account';
-      if (!s || (!m && !(s.is_platform && room))) {
+      if (!s || !m) {
         if (path.startsWith('/api/')) return secure(Response.json({ error: 'signed_out' }, { status: 401 }), true);
-        if (s?.is_platform) return secure(context.redirect('/admin/platform'), true);
         return secure(context.redirect('/admin/login?next=' + encodeURIComponent(path + url.search)), true);
       }
       locals.user = { id: s.user_id, email: s.email, name: s.name };
-      locals.platform = s.is_platform === 1;
-      if (m) {
-        locals.venueId = m.venueId;
-        locals.role = m.role;
-        locals.support = m.support;
-      }
+      locals.venueId = m.venueId;
+      locals.role = m.role;
+      locals.support = m.support;
     }
     let res = secure(await next(), true, path === '/admin/qr' && url.searchParams.has('preview'));
     if (locals.adminLang === 'ru' || locals.adminLang === 'ka') res = await translated(res, locals.adminLang);
     // reset links carry a token in the URL: never send it to another site (same-origin keeps the Origin header our POST check needs)
     if (path === '/admin/reset') res.headers.set('Referrer-Policy', 'same-origin');
+    return res;
+  }
+
+  // The control room: its own address and sign-in (qm_pid), for users.is_platform only. Never cached, never indexed.
+  if (first === 'platform') {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.get('Origin') !== url.origin) {
+      return secure(new Response('Bad origin', { status: 403 }), true);
+    }
+    locals.adminLang = adminLangOf(cookies.get(ADMIN_LANG_COOKIE)?.value, request.headers.get('accept-language'));
+    if (path !== '/platform/login') {
+      const s = await readSession(env.DB, cookies.get(PLATFORM_COOKIE)?.value);
+      if (!s || s.is_platform !== 1) return secure(context.redirect('/platform/login'), true);
+      locals.user = { id: s.user_id, email: s.email, name: s.name };
+      locals.platform = true;
+    }
+    let res = secure(await next(), true);
+    if (locals.adminLang === 'ru' || locals.adminLang === 'ka') res = await translated(res, locals.adminLang);
     return res;
   }
 

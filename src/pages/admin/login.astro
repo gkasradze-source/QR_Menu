@@ -21,10 +21,8 @@ if (Astro.request.method === 'POST') {
     // verify against a dummy hash when the user doesn't exist, so timing doesn't reveal accounts
     const ok = await verifyPassword(password, u?.password_hash ?? 'pbkdf2$sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
     const m = u && ok ? await db.prepare('SELECT venue_id FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1').bind(u.id).first<{ venue_id: string }>() : null;
-    // the platform owner may run no restaurant of their own: they land in the control room
-    const platform = u && ok ? await db.prepare('SELECT is_platform FROM users WHERE id = ?').bind(u.id).first<{ is_platform: number }>() : null;
-    if (u && ok && (m || platform?.is_platform)) {
-      const s = await createSession(db, u.id, m?.venue_id ?? null);
+    if (u && ok && m) {
+      const s = await createSession(db, u.id, m.venue_id);
       Astro.cookies.set(SESSION_COOKIE, s.token, { httpOnly: true, secure: Astro.url.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86400 });
       return Astro.redirect(safeNext, 303);
     }

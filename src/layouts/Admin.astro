@@ -15,9 +15,8 @@ const user = Astro.locals.user;
 const venue = nav !== undefined && Astro.locals.venueId
   ? await Astro.locals.runtime.env.DB.prepare('SELECT name, slug, status FROM venues WHERE id = ?').bind(Astro.locals.venueId).first<{ name: string; slug: string; status: string }>()
   : null;
-const platform = Astro.locals.platform === true;
 const support = Astro.locals.support === true && nav !== undefined;
-const roomIcon = '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>';
+
 // the panel's language: the other one is offered in the top bar (codes, so the Russian pass leaves them as they are)
 const alang = Astro.locals.adminLang ?? 'en';
 const others = ADMIN_LANGS.filter((l) => l.id !== alang);
@@ -44,7 +43,7 @@ const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6
   {user && nav !== undefined && <a class="me" href="/admin/account" aria-label="Your account" title="Your account"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={personIcon}></svg></a>}
 </header>
 {support && venue && (
-  <form class="support-bar" method="post" action="/admin/platform" role="status">
+  <form class="support-bar" method="post" action="/platform" role="status">
     <input type="hidden" name="act" value="leave" />
     <span><b data-user>{venue.name}</b> <span>Support view: you see this admin as its owner would. Changes are logged under your name.</span></span>
     <button class="btn small" type="submit">Back to the control room</button>
@@ -58,7 +57,6 @@ const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6
     {items.map((i) => (
       <a href={i.href} aria-current={i.id === nav ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true" set:html={i.icon}></svg>{i.label}</a>
     ))}
-    {platform && <a class="room-link" href="/admin/platform"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={roomIcon}></svg>Control room</a>}
     {user && (
       <div class="side-foot">
         <a href="/admin/account"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={personIcon}></svg>Your account</a>

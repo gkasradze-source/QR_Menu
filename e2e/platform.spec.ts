@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { OWNER } from './global-setup';
 
 // The e2e owner also runs the platform (global setup sets is_platform), so the control room is theirs.
 test('control room: add a restaurant, pause and resume its menu, help it from inside its admin', async ({ page, request, browser }) => {
-  await page.goto('/admin/more');
-  await page.getByRole('link', { name: /Control room/ }).click();
-  await expect(page).toHaveURL(/\/admin\/platform$/);
+  // its own address and sign-in: being signed in to the restaurant admin is not enough
+  await page.goto('/platform');
+  await expect(page).toHaveURL(/\/platform\/login$/);
+  await page.getByLabel('Email').fill(OWNER.email);
+  await page.getByLabel('Password').fill(OWNER.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/platform$/);
   await expect(page.getByText('Active restaurants')).toBeVisible();
 
   await page.getByLabel('Restaurant name').fill('E2E Khinkali House');
@@ -45,7 +50,7 @@ test('control room: add a restaurant, pause and resume its menu, help it from in
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.locator('.support-bar')).toContainText('E2E Khinkali House');
   await page.getByRole('button', { name: 'Back to the control room' }).click();
-  await expect(page).toHaveURL(/\/admin\/platform$/);
+  await expect(page).toHaveURL(/\/platform$/);
   await page.goto('/admin');
   await expect(page.locator('.support-bar')).toHaveCount(0);
 
@@ -58,9 +63,15 @@ test('control room: add a restaurant, pause and resume its menu, help it from in
   await owner.getByRole('button', { name: 'Sign in' }).click();
   await expect(owner).toHaveURL(/\/admin$/);
   await expect(owner.locator('.side-head b, .top h1').first()).toBeVisible();
-  expect((await owner.goto('/admin/platform'))?.status()).toBe(404);
   await owner.goto('/admin/more');
   await expect(owner.getByRole('link', { name: /Control room/ })).toHaveCount(0);
+  // their correct password does not open the control room, and reads like a wrong one
+  await owner.goto('/platform');
+  await expect(owner).toHaveURL(/\/platform\/login$/);
+  await owner.getByLabel('Email').fill('e2e-owner@example.test');
+  await owner.getByLabel('Password').fill(firstPassword);
+  await owner.getByRole('button', { name: 'Sign in' }).click();
+  await expect(owner.getByRole('alert')).toContainText('don’t match');
   await ctx.close();
 });
 

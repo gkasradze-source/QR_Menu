@@ -942,4 +942,6 @@ export const KA: Record<string, string> = {
   "Menu is back on for guests.": "მენიუ სტუმრებისთვის ისევ ჩართულია.",
   "Help": "დახმარება",
   "How to import, change a price, print QR codes": "როგორ ავტვირთოთ მენიუ, შევცვალოთ ფასი, დავბეჭდოთ QR კოდები",
+  "Control room sign-in": "მართვის პანელში შესვლა",
+  "Sign in to the control room": "შედით მართვის პანელში",
 };

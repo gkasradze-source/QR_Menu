@@ -981,4 +981,6 @@ export const RU: Record<string, string> = {
   "Menu is back on for guests.": "Меню снова доступно гостям.",
   "Help": "Помощь",
   "How to import, change a price, print QR codes": "Как импортировать, изменить цену, напечатать QR-коды",
+  "Control room sign-in": "Вход в панель управления",
+  "Sign in to the control room": "Войдите в панель управления",
 };

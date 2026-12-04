@@ -1,11 +1,12 @@
 ---
 /** The control room: every restaurant on one screen, and a new one in a minute. Platform owners only. */
-import Admin from '../../../layouts/Admin.astro';
-import { SESSION_COOKIE } from '../../../lib/auth/session';
-import { sha256Hex } from '../../../lib/hash';
-import { adminDate } from '../../../lib/i18n';
-import { PLANS, createClient, georgiaDay, leaveSupport, listClients, openAsSupport, type NewClientResult } from '../../../lib/platform';
-import type { Db } from '../../../lib/db/types';
+import Admin from '../../layouts/Admin.astro';
+import { SESSION_COOKIE, SESSION_DAYS, createSession, readSession } from '../../lib/auth/session';
+import { audit } from '../../lib/db/admin';
+import { sha256Hex } from '../../lib/hash';
+import { adminDate } from '../../lib/i18n';
+import { PLANS, createClient, georgiaDay, leaveSupport, listClients, openAsSupport, type NewClientResult } from '../../lib/platform';
+import type { Db } from '../../lib/db/types';
 
 if (!Astro.locals.platform || !Astro.locals.user) return new Response('Not found', { status: 404 });
 const db = Astro.locals.runtime.env.DB as unknown as Db;
@@ -17,13 +18,24 @@ const form = { name: '', slug: '', lang: 'ka', ownerEmail: '', ownerName: '', pl
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const act = String(f.get('act'));
-  const sid = await sha256Hex(Astro.cookies.get(SESSION_COOKIE)?.value ?? '');
+  // the restaurant admin has its own sign-in cookie: support works through it, and the bar there brings you back
+  const adminToken = Astro.cookies.get(SESSION_COOKIE)?.value;
+  const adminSession = await readSession(Astro.locals.runtime.env.DB, adminToken);
+  const sid = adminSession && adminSession.user_id === userId ? await sha256Hex(adminToken ?? '') : null;
   if (act === 'leave') {
-    await leaveSupport(db, userId, sid);
-    return Astro.redirect('/admin/platform', 303);
+    if (sid) await leaveSupport(db, userId, sid);
+    return Astro.redirect('/platform', 303);
   }
   if (act === 'open') {
-    if (await openAsSupport(db, userId, sid, String(f.get('venue') ?? ''))) return Astro.redirect('/admin', 303);
+    const venue = String(f.get('venue') ?? '');
+    if (sid) {
+      if (await openAsSupport(db, userId, sid, venue)) return Astro.redirect('/admin', 303);
+    } else if (await db.prepare('SELECT 1 AS x FROM venues WHERE id = ?').bind(venue).first()) {
+      const s = await createSession(db, userId, venue);
+      await audit(db, venue, userId, 'support.open', 'venue', venue).run();
+      Astro.cookies.set(SESSION_COOKIE, s.token, { httpOnly: true, secure: Astro.url.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86400 });
+      return Astro.redirect('/admin', 303);
+    }
     error = 'That restaurant doesn’t exist.';
   }
   if (act === 'create') {
@@ -44,7 +56,8 @@ const paidPill = { overdue: 'bad', soon: 'warn', ok: 'ok', none: '' } as const;
 const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No date' } as const;
 const origin = Astro.url.origin;
 ---
-<Admin title="Control room" {...(Astro.locals.venueId ? { back: '/admin' } : {})}>
+<Admin title="Control room">
+  <form slot="top" method="post" action="/platform/logout"><button class="btn small secondary" type="submit">Sign out</button></form>
   {error && <p class="notice bad" role="alert">{error}</p>}
   {made && (
     <div class="notice ok" role="status">
@@ -73,7 +86,7 @@ const origin = Astro.url.origin;
             {clients.map((c) => (
               <tr>
                 <td>
-                  <a class="name" href={`/admin/platform/${c.id}`} data-user>{c.name}</a>
+                  <a class="name" href={`/platform/${c.id}`} data-user>{c.name}</a>
                   {c.status === 'paused' && <> <span class="pill bad">Paused</span></>}
                   <span class="sub">{c.dishes} dishes</span>{c.ownerEmail && <span class="sub" data-user>{c.ownerEmail}</span>}
                 </td>

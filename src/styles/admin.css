@@ -306,7 +306,6 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .lay-sw.rounds i:nth-of-type(3),.lay-sw.rounds i:nth-of-type(4){grid-column:1 / 3}
 .plain{border:0;padding:0;margin:0 0 12px;min-width:0}
 /* Control room (platform owner) and support view */
-.room-link{display:none!important}
 .support-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0;padding:10px 14px;background:var(--warn-soft);border-bottom:1px solid var(--warn-line);font-size:14px}
 .support-bar span{flex:1;min-width:220px}
 .paused-bar{max-width:760px;margin:12px auto 0;border-radius:var(--r)}
@@ -323,4 +322,4 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .room-actions{display:flex;flex-wrap:wrap;gap:8px}
 .room-actions form{display:inline}
 @media (min-width:720px){.room-stats{grid-template-columns:repeat(4,1fr)}.room-form.two{grid-template-columns:1fr 1fr}}
-@media (min-width:960px){.room-link{display:flex!important}.paused-bar{max-width:1040px;margin:16px 28px 0}}
+@media (min-width:960px){.paused-bar{max-width:1040px;margin:16px 28px 0}}
