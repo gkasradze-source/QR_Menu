@@ -1,0 +1,5 @@
+---
+/** The close button at the top of every guest sheet (dish, info, ratings and allergies). */
+interface Props { label: string }
+---
+<button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{Astro.props.label}</span></button>

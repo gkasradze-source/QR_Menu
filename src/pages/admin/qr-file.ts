@@ -3,12 +3,14 @@ import { zipSync, strToU8 } from 'fflate';
 import { ctx } from '../../lib/http/admin';
 import { getVenue } from '../../lib/db/admin';
 import { parseQrDesign, qrInk, qrSvgStyled } from '../../lib/qr';
+import { lookAccent, parseHome } from '../../lib/home';
 
 /** Standalone SVG files of the table codes in the venue's QR design (logo embedded), one or all in a zip. */
 export const GET: APIRoute = async ({ locals, url }) => {
   const { db, media, venueId } = ctx(locals);
   const venue = await getVenue(db, venueId);
-  const design = parseQrDesign((await db.prepare('SELECT qr_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string }>())?.qr_json);
+  const row = await db.prepare('SELECT qr_json, home_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string; home_json: string }>();
+  const design = parseQrDesign(row?.qr_json);
   const base = locals.runtime.env.PUBLIC_BASE_URL || url.origin;
   let logo: string | null = null;
   if (design.logo && venue.theme.logoKey) {
@@ -20,7 +22,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
       logo = `data:${obj.httpMetadata?.contentType ?? 'image/webp'};base64,${btoa(bin)}`;
     }
   }
-  const ink = qrInk(design, venue.theme.accent);
+  // the same colour as the print page: the accent chosen under Look, else the look's own
+  const ink = qrInk(design, lookAccent(parseHome(row?.home_json)));
   const svg = (t: { short_code: string; label: string }) => `<?xml version="1.0" encoding="UTF-8"?>\n`
     + qrSvgStyled(`${base}/t/${t.short_code}`, { color: ink, dots: design.dots, logoHref: logo, label: `QR code for ${t.label || venue.name}`, size: 1024 });
   const slug = (s: string) => (s || 'whole-venue').toLowerCase().replace(/[^a-z0-9ა-ჿ]+/g, '-').replace(/^-|-$/g, '') || 'code';

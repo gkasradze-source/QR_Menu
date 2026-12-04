@@ -1,0 +1,10 @@
+---
+/** The five rating stars (front page, menu home, Google block). Each button's label is "{n} stars" in the guest's language. */
+interface Props { label: string; labelledby: string }
+const { label, labelledby } = Astro.props;
+---
+<div class="rate-stars" role="group" aria-labelledby={labelledby}>
+  {[1, 2, 3, 4, 5].map((n) => (
+    <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{label.replace('{n}', String(n))}</span></button>
+  ))}
+</div>

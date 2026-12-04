@@ -13,9 +13,9 @@ const LANG_KEYS = ['', ...ALL_LANGS];
 export const MAX_PURGE_CALLS = 20;
 
 /** One cache entry per page and language; nothing else about the request matters.
- *  Returns null for requests that must not be cached: the admin's ?theme= and ?layout= previews render fresh every time. */
+ *  Returns null for requests that must not be cached: the admin's ?layout= preview renders fresh every time. */
 export function guestCacheKey(url: URL, acceptLanguage: string | null): string | null {
-  if (url.searchParams.has('theme') || url.searchParams.has('layout')) return null;
+  if (url.searchParams.has('layout')) return null;
   const slug = url.pathname.split('/')[1] ?? '';
   const q = url.searchParams.get('lang');
   // '' = the venue's default language (no usable Accept-Language)
@@ -76,8 +76,8 @@ export async function purgeVenue(origin: string, slug: string, env: { CF_PURGE_T
     if (failed.length) console.warn('purgeVenue', failed.length, 'cache deletes failed:', String(failed[0]?.reason));
   }
   if (env.CF_PURGE_TOKEN && env.CF_ZONE_ID) {
-    // Custom-domain deployments: also purge the public URLs from the zone cache.
-    const files = [`${origin}/${slug}`, ...['ka', 'en', 'ru'].map((l) => `${origin}/${slug}?lang=${l}`)];
+    // Custom-domain deployments: also purge the public URLs from the zone cache, in every guest language.
+    const files = [`${origin}/${slug}`, `${origin}/${slug}/`, ...ALL_LANGS.map((l) => `${origin}/${slug}?lang=${l}`)];
     await fetch(`https://api.cloudflare.com/client/v4/zones/${env.CF_ZONE_ID}/purge_cache`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.CF_PURGE_TOKEN}`, 'Content-Type': 'application/json' },

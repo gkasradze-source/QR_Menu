@@ -11,11 +11,9 @@ export { BUILTIN_TAGS as TAGS } from '../words';
 /** a built-in tag (vegan, spicy, ...) or one of the venue's own (c + id); see src/lib/words.ts */
 export type Tag = string;
 
-export type ThemeStyle = 'typeset' | 'night' | 'compass' | 'plate' | 'grid';
-/** logoW/logoH: pixel size of the stored logo (for layout without jumps). logoHasName: the logo already shows the name, so guests see the logo in place of the text name. logoPlate: a white backing so a dark logo shows on dark versions. */
-export interface VenueTheme { style: ThemeStyle; accent: string; photos: boolean; logoKey?: string; logoW?: number; logoH?: number; logoHasName?: boolean; logoPlate?: boolean;
-  /** the dish at the top of the Black plate menu: a dish id, 'none', or unset for the automatic pick */
-  featured?: string;
+/** Stored in venues.theme_json. The look itself (light/dark, colours, fonts) lives in home_json (src/lib/home.ts).
+ *  logoW/logoH: pixel size of the stored logo (for layout without jumps). logoHasName: the logo already shows the name, so guests see the logo in place of the text name. logoPlate: a white backing so a dark logo shows on the dark look. */
+export interface VenueTheme { photos: boolean; logoKey?: string; logoW?: number; logoH?: number; logoHasName?: boolean; logoPlate?: boolean;
   /** the name under the icon when a guest adds the menu to the phone's home screen; unset = the first 12 letters of the name */
   appName?: string }
 /** tr: the price note, hours and address in other languages (the plain fields are the main language) */
@@ -28,13 +26,12 @@ export interface VenueRow {
 
 export function parseTheme(json: string): VenueTheme {
   const t = safeJson<Partial<VenueTheme>>(json, {});
-  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' || t.style === 'plate' || t.style === 'grid' ? t.style : 'typeset';
   const dim = (n: unknown) => (typeof n === 'number' && n >= 1 && n <= 4096 ? Math.round(n) : undefined);
   const logo = t.logoKey && /^l\/[a-f0-9]{16,64}\.webp$/.test(t.logoKey)
     ? { logoKey: t.logoKey, logoW: dim(t.logoW) ?? 192, logoH: dim(t.logoH) ?? 192, logoHasName: t.logoHasName === true, logoPlate: t.logoPlate === true }
     : {};
-  return { style, accent: /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? t.accent! : '#0b3d91', photos: t.photos !== false, ...logo,
-    ...(typeof t.featured === 'string' && /^[\w-]{1,64}$/.test(t.featured) ? { featured: t.featured } : {}),
+  // older venues also stored a version name (style), an accent and a featured dish: the light/dark look replaced them
+  return { photos: t.photos !== false, ...logo,
     ...(typeof t.appName === 'string' && t.appName.trim() ? { appName: t.appName.trim().slice(0, 30) } : {}) };
 }
 export function parseInfo(json: string): VenueInfo {

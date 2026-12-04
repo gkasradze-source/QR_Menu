@@ -160,4 +160,3 @@ export function infoText(tr: InfoTr | undefined, k: InfoText, main: string, lang
   return tr?.[k]?.[lang] ?? tr?.[k]?.en ?? main;
 }
 
-export const isGuestLang = (l: string): l is GuestLang => (ALL_LANGS as readonly string[]).includes(l);

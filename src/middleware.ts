@@ -19,7 +19,7 @@ async function translated(res: Response, lang: 'ru' | 'ka'): Promise<Response> {
   return out;
 }
 
-const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
+const RESERVED = new Set(['admin', 'api', 'media', 't', 'assets', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
 const SECURITY: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -75,7 +75,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return res;
   }
 
-  // Guest menu pages: edge-cached per language, purged on publish. Theme and front page previews (?theme=, ?home=)
+  // Guest menu pages: edge-cached per language, purged on publish. Look and layout previews (?home=, ?layout=)
   // are the owner checking a look: rendered fresh, never cached.
   if (request.method === 'GET' && first && !url.searchParams.has('home') && !RESERVED.has(first) && /^\/[a-z0-9-]+\/?$/.test(path)) {
     const key = guestCacheKey(url, request.headers.get('accept-language'));

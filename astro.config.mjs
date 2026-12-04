@@ -6,14 +6,15 @@ import { transformSync } from 'esbuild';
 
 /**
  * The guest page inlines its script and CSS (one request). Minify them at build time so the page stays small
- * while the sources keep their comments. Only `?raw` imports of guest files are touched.
+ * while the sources keep their comments. Every `?raw` import of src/scripts/*.js and src/styles/*.css is touched
+ * (guest and admin), so a new style file can't miss it.
  */
 function minifyGuestInline() {
   return {
     name: 'minify-guest-inline',
     enforce: /** @type {const} */ ('pre'),
     load(/** @type {string} */ id) {
-      const m = /^(.*\/src\/(?:scripts\/guest\.js|styles\/(?:guest-base|theme-[a-z]+)\.css))\?raw$/.exec(id);
+      const m = /^(.*\/src\/(?:scripts\/[a-z-]+\.js|styles\/[a-z-]+\.css))\?raw$/.exec(id);
       if (!m || !m[1]) return null;
       const src = readFileSync(m[1], 'utf8');
       const code = transformSync(src, { loader: m[1].endsWith('.css') ? 'css' : 'js', minify: true, target: 'es2017', legalComments: 'none' }).code.trim();
