@@ -79,19 +79,6 @@ export const WORD_GROUPS: { title: string; keys: { k: `u:${UiKey}` | `f:${FxKey}
     { k: 'f:clear', what: 'Filter: clear button' },
     { k: 'f:avoiding', what: 'Allergy button with a filter on ({n} is the number)' },
   ] },
-  { title: 'Waiter calls', keys: [
-    { k: 'f:table', what: 'Table' },
-    { k: 'f:callWaiter', what: 'Call waiter button' },
-    { k: 'f:bill', what: 'Bill button' },
-    { k: 'f:payHow', what: 'How will you pay?' },
-    { k: 'f:byCard', what: 'By card' },
-    { k: 'f:byCash', what: 'In cash' },
-    { k: 'f:waiterSent', what: 'After calling' },
-    { k: 'f:billSent', what: 'After asking for the bill' },
-    { k: 'f:seen', what: 'The staff saw the call' },
-    { k: 'f:cancelCall', what: 'Cancel the call' },
-    { k: 'f:callFail', what: 'The call could not be sent' },
-  ] },
 ];
 export const WORD_KEYS: readonly string[] = WORD_GROUPS.flatMap((g) => g.keys.map((x) => x.k));
 
@@ -105,7 +92,7 @@ export function defaultWord(k: string, lang: GuestLang): string {
 
 export interface CustomTag { id: string; name: HomeText }
 export interface Words {
-  /** owner wording by word key ('u:menu', 'f:callWaiter') */
+  /** owner wording by word key ('u:menu', 'f:allergies') */
   w: Record<string, HomeText>;
   /** owner names for tags, built-in or own */
   tags: Record<string, HomeText>;
