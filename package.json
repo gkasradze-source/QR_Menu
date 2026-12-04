@@ -15,7 +15,6 @@
     "e2e:server": "npm run build && npm run db:migrate:local && wrangler dev --port 8787 --ip 127.0.0.1 --var MAIL_OUTBOX:r2"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0",
     "@astrojs/cloudflare": "12.6.13",
     "astro": "5.18.2",
     "fflate": "0.8.2",

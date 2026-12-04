@@ -1,4 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { sourceHash } from './hash';
 import { LANGS, type Lang } from './db/menu';
 import { parseExtraLangs, venueLangs } from './langs';
@@ -46,11 +45,40 @@ function schemaFor(langs: string[]) {
   };
 }
 
+const API_URL = 'https://api.anthropic.com/v1/messages';
+const API_VERSION = '2026-10-21';
+const RETRIES = 2;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface MtResponse { stop_reason?: string | null; content?: { type: string; text?: string }[] }
+
+/** POST /v1/messages over plain fetch: the official SDK added about 1.5 MB to the Worker for this one call.
+ *  Retries rate limits, overloads and server errors twice (honouring retry-after), as the SDK did. */
+async function callClaude(apiKey: string, body: unknown, fetchImpl: typeof fetch = fetch): Promise<MtResponse> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response | null = null;
+    try {
+      res = await fetchImpl(API_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': API_VERSION },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch (e) {
+      if (attempt >= RETRIES) throw e;
+    }
+    if (res?.ok) return (await res.json()) as MtResponse;
+    const retryable = !res || res.status === 408 || res.status === 409 || res.status === 429 || res.status >= 500;
+    if (!retryable || attempt >= RETRIES) throw new Error(`mt_http_${res?.status ?? 'network'}`);
+    const after = Number(res?.headers.get('retry-after'));
+    await sleep(after > 0 && after <= 60 ? after * 1000 : 500 * 2 ** attempt);
+  }
+}
+
 /** One call to Claude for a batch of texts. `fetchImpl` lets tests answer without the network. */
 export async function translateBatch(apiKey: string, src: string, targets: string[], texts: MtSource[], fetchImpl?: typeof fetch): Promise<MtResult> {
   if (!texts.length || !targets.length) return {};
-  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
-  const response = await client.messages.create({
+  const response = await callClaude(apiKey, {
     model: MT_MODEL,
     max_tokens: 16000,
     system: SYSTEM,
@@ -59,10 +87,10 @@ export async function translateBatch(apiKey: string, src: string, targets: strin
       role: 'user',
       content: `Source language: ${LANG_NAMES[src] ?? src}. Translate into: ${targets.map((l) => `${l} (${LANG_NAMES[l] ?? l})`).join(', ')}.\n\n${JSON.stringify(texts.map((t) => ({ id: t.id, name: t.name, description: t.description })))}`,
     }],
-  });
+  }, fetchImpl);
   if (response.stop_reason !== 'end_turn') throw new Error(`mt_${response.stop_reason ?? 'failed'}`);
-  const text = response.content.find((b) => b.type === 'text');
-  if (!text || text.type !== 'text') throw new Error('mt_empty');
+  const text = response.content?.find((b) => b.type === 'text');
+  if (!text?.text) throw new Error('mt_empty');
   const parsed = JSON.parse(text.text) as { items: ({ id: string } & Record<string, { name: string; description: string }>)[] };
   const out: MtResult = {};
   const wanted = new Set(texts.map((t) => t.id));
