@@ -46,6 +46,7 @@ npm run e2e     # Playwright on a phone viewport: guest flow, admin, import (bui
 | `CLOUDFLARE_API_TOKEN` | API token with Workers Scripts: Edit, D1: Edit, Workers R2 Storage: Edit (and Zone Cache Purge if you use a custom domain) |
 | `CLOUDFLARE_ACCOUNT_ID` | The account id from the Cloudflare dashboard |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional. The owner login. Without them the first deploy creates `owner@erdinger.ge` with a random password and shows it once in the job summary |
+| `GOOGLE_PLACES_API_KEY` | Optional. Shows a venue's Google rating and up to 5 Google reviews on the menu (Admin › More › Reviews). A Google Cloud key with **Places API (New)** enabled and billing on; restrict the key to that API. Each guest who scrolls to the reviews is one Place Details call (1,000 free a month, then about $25 per 1,000); each venue sets a monthly limit. The deploy copies it into the Worker's secrets |
 | `RESEND_API_KEY` | Optional. Turns on forgot-password emails ([Resend](https://resend.com), free tier 3,000 emails a month). The deploy copies it into the Worker's secrets |
 | `MAIL_FROM` | Optional. Sender, e.g. `Menu <menu@your-domain.ge>`. The domain must be verified in Resend. Without it the sender is `onboarding@resend.dev`, which Resend only delivers to the Resend account's own email address |
 

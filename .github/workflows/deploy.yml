@@ -125,6 +125,16 @@ jobs:
           else
             echo "Automatic translation: off. Add the ANTHROPIC_API_KEY secret to turn it on." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Google reviews (optional)
+        env:
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+        run: |
+          if [ -n "$GOOGLE_PLACES_API_KEY" ]; then
+            printf '%s' "$GOOGLE_PLACES_API_KEY" | npx wrangler secret put GOOGLE_PLACES_API_KEY
+            echo "Google reviews on the menu: connected. Owners turn them on in Admin › More › Reviews." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Google reviews on the menu: off. Add the GOOGLE_PLACES_API_KEY secret (Places API (New)) to turn them on." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Password emails (optional)
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}

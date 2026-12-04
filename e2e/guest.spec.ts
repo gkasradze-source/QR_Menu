@@ -153,4 +153,21 @@ test.describe('guest menu', () => {
     await page.goBack();
     await expect(info).toBeHidden();
   });
+
+  test('round photos: three dishes per group, "more" shows the rest, a dish still opens its card', async ({ page }) => {
+    await page.goto(MENU + '?layout=rounds&lang=en');
+    await page.locator('.tile', { hasText: 'Dishes' }).click();
+    const view = page.locator('.view.list:not([hidden])');
+    const apps = view.locator('.rg', { has: page.getByRole('heading', { name: 'Appetizers' }) });
+    await expect(view.locator('.rg').first()).toBeVisible();
+    await expect(apps.locator('.item:visible')).toHaveCount(3);
+    await expect(apps.locator('.sec-chip')).toHaveCount(0);
+    const hidden = await apps.locator('.item.rg-x').count();
+    expect(hidden).toBeGreaterThan(0);
+    await apps.getByRole('button', { name: `${hidden} more` }).click();
+    await expect(apps.locator('.item:visible')).toHaveCount(3 + hidden);
+    await apps.locator('.item').first().locator('.item-btn').click();
+    await expect(page.locator('#sheet')).toBeVisible();
+  });
 });
+

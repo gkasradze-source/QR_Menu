@@ -34,13 +34,14 @@ if (Astro.request.method === 'POST') {
     accent: f.get('accentOwn') === 'on' ? get('accent') : null, lines: f.get('linesOwn') === 'on' ? get('lines') : null,
     headFont: get('headFont'), textFont: get('textFont'),
     pattern, patternPhoto: /^[a-f0-9]{16,64}$/.test(get('patternPhoto')) ? get('patternPhoto') : null,
+    layout: get('layout'), watermark: f.get('watermark') === 'on',
   }));
   // the dish lists' layout follows the look; the older versions are no longer offered
   const theme = { ...venue.theme, style: look === 'dark' ? 'night' : 'typeset', photos: f.get('photos') === 'on' } as typeof venue.theme;
   delete theme.featured;
   await db.batch([
     db.prepare('UPDATE venues SET theme_json = ?, home_json = ? WHERE id = ?').bind(JSON.stringify(theme), JSON.stringify(next), venueId),
-    audit(db, venueId, userId, 'venue.look', 'venue', venueId, { look, pattern: next.pattern, accent: next.accent, lines: next.lines, headFont: next.headFont, textFont: next.textFont, photos: theme.photos }),
+    audit(db, venueId, userId, 'venue.look', 'venue', venueId, { look, layout: next.layout, watermark: next.watermark, pattern: next.pattern, accent: next.accent, lines: next.lines, headFont: next.headFont, textFont: next.textFont, photos: theme.photos }),
   ]);
   await published(Astro.locals, Astro.url.origin);
   return Astro.redirect('/admin/look?saved=1', 303);
@@ -120,6 +121,22 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
       ))}
     </div>
     <label class="check"><input type="checkbox" name="photos" checked={t.photos} /> Show dish photos to guests</label>
+
+    <h3 class="sub-h">Dish lists</h3>
+    <p class="small muted" style="margin-top:0">How the dishes of a section are laid out.</p>
+    <div class="look-pick">
+      <label class="theme-opt">
+        <input type="radio" name="layout" value="list" checked={home.layout === 'list'} />
+        <span><span class="lay-sw" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Full list</b><br /><span class="small muted">Every dish in rows, with small photos.</span></span>
+      </label>
+      <label class="theme-opt">
+        <input type="radio" name="layout" value="rounds" checked={home.layout === 'rounds'} />
+        <span><span class="lay-sw rounds" aria-hidden="true"><b></b><i></i><i></i><b class="r"></b><i></i><i></i></span><b>Round photos</b><br /><span class="small muted">Each group gets a round photo, swapping sides, beside its first 3 dishes and a “more” button. Section buttons show small photos.</span></span>
+      </label>
+    </div>
+    <p class="hint">A group's photo is the one you set for the category, else its first dish photo, else a plate drawing.</p>
+    <label class="check"><input type="checkbox" name="watermark" checked={home.watermark} disabled={!t.logoKey} /> Your logo, faint and large, behind the menu</label>
+    {!t.logoKey && <p class="hint">Add a logo above to use this.</p>}
 
     <h3 class="sub-h">Pattern</h3>
     <p class="small muted" style="margin-top:0">A light decoration in a corner of the front page photo and at the top of the menu pages, in your line colour.</p>

@@ -153,3 +153,27 @@ Giorgi picked these from the options board (https://claude.ai/artifact/PuxvcXTCq
   within a minute returns the same call. Staff see calls on the admin page or a sign-in-free staff link (a 24-letter
   key the owner can replace); both poll every 5 seconds and ring on a new call. The guest sees "Seen by the staff"
   once someone taps "On my way", and says "Waiter called", not "on the way", until then.
+
+## Round photos dish lists and Google reviews (4 Dec 2026)
+
+Giorgi sent screenshots of another QR menu (round dish photos alternating sides, three dishes per group, "(N) More",
+Google reviews at the bottom) and asked for the style and Google reviews, brand-neutral so it sells to other venues.
+- **Round photos is a choice, not a replacement** (Admin › Look › Dish lists, `home_json.layout`, default `list`).
+  Each group of a section (or the section's own dishes) is one block: a round photo (category photo, else first dish
+  photo, else a plate drawing) on alternating sides, the group heading, its first 3 dishes on dotted rows and an
+  "N more" button that opens the rest in place. Sub-groups stay as small headings. Section buttons get small round
+  photos. Descriptions and thumbnails are left to the dish card. Search, allergy filter, dish card, sizes, waiter bar
+  and the light/dark look work unchanged. `?layout=rounds|list` previews either.
+- **Watermark** (`home_json.watermark`): the venue's own uploaded logo, faint and large, behind the menu pages. No
+  brand is built in.
+- **Google reviews** come from the Places API (New), Place Details with `rating,userRatingCount,googleMapsUri,reviews`.
+  Google returns at most 5 reviews in its "most relevant" order and its policies forbid storing anything but the place
+  ID, so the guest page fetches them live through `/api/g/<venue>/google` when the guest scrolls near the block, and
+  shows author name, photo and profile link, a link to each review on Google Maps, "Translated by Google" when so, an
+  order note and the Google Maps attribution (text for now; swap in Google's logo file). Reviews are never edited or
+  filtered. A monthly per-venue limit (`google_calls`, default 1,000 = the free tier) caps cost; past it, without the
+  key or on any error, guests get a link to the place on Google. The owner finds the place by name or a Google Maps
+  link; Text Search with only `places.id` (free) resolves it.
+- **Our own reviews stay**: with Google reviews on, the "How was your visit?" stars move under the Google block as
+  "Rate us" and work as before (1 to 3 stars private to the manager, 4 to 5 asked to post on Google).
+
