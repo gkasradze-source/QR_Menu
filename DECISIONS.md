@@ -176,4 +176,10 @@ Google reviews at the bottom) and asked for the style and Google reviews, brand-
   link; Text Search with only `places.id` (free) resolves it.
 - **Our own reviews stay**: with Google reviews on, the "How was your visit?" stars move under the Google block as
   "Rate us" and work as before (1 to 3 stars private to the manager, 4 to 5 asked to post on Google).
+- **Simpler setup for restaurants** (4 Dec, Giorgi found the first version too technical): the API key is one platform
+  secret, never shown to restaurants (without it the Google card is hidden). A restaurant types its name and city (or
+  pastes a Google Maps link), picks its place from up to 5 results (name and address), and switches it on. Picking also
+  fills the "write a Google review" link for happy guests when it's empty. Monthly limits moved from each restaurant's
+  settings to the platform: 500 calls per restaurant and 1,000 in all by default (`GOOGLE_VENUE_MONTHLY`,
+  `GOOGLE_TOTAL_MONTHLY`), so one busy restaurant can't use up the free tier for the others.
 

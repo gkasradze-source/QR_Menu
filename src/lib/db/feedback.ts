@@ -159,13 +159,16 @@ export async function listCalls(db: Db, venueId: string): Promise<{ active: Call
   return { active: (a.results as never[]).map(map), recent: (d.results as never[]).map(map) };
 }
 
-/** Count one Google call for this month; false when the owner's monthly limit is already reached (nothing counted). */
-export async function takeGoogleCall(db: Db, venueId: string, month: string, cap: number): Promise<boolean> {
+/** Count one Google call for this month; false (nothing counted) when this venue's or all venues' monthly limit is reached. */
+export async function takeGoogleCall(db: Db, venueId: string, month: string, cap: number, total: number): Promise<boolean> {
+  if (cap <= 0 || total <= 0) return false;
+  const all = await db.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM google_calls WHERE month = ?').bind(month).first<{ n: number }>();
+  if ((all?.n ?? 0) >= total) return false;
   const r = await db.prepare(
     `INSERT INTO google_calls (venue_id, month, n) VALUES (?1, ?2, 1)
      ON CONFLICT (venue_id, month) DO UPDATE SET n = n + 1 WHERE n < ?3 RETURNING n`,
   ).bind(venueId, month, cap).first<{ n: number }>();
-  return cap > 0 && !!r;
+  return !!r;
 }
 export async function googleCalls(db: Db, venueId: string, month: string): Promise<number> {
   const r = await db.prepare('SELECT n FROM google_calls WHERE venue_id = ? AND month = ?').bind(venueId, month).first<{ n: number }>();

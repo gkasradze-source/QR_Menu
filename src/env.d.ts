@@ -18,6 +18,9 @@ interface Env {
   ANTHROPIC_API_KEY?: string;
   /** Optional secret: Google rating and reviews on the menu (Places API (New) key). */
   GOOGLE_PLACES_API_KEY?: string;
+  /** Optional: Google calls a month per restaurant (default 500) and for all restaurants together (default 1000). */
+  GOOGLE_VENUE_MONTHLY?: string;
+  GOOGLE_TOTAL_MONTHLY?: string;
   /** Local tests only: a stand-in for https://places.googleapis.com. */
   PLACES_API_BASE?: string;
   /** Local e2e only: "r2" writes email to R2 instead of sending it. */

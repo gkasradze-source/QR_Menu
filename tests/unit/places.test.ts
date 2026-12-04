@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthKey, placeQuery, shapePlace } from '../../src/lib/places';
+import { googleLimits, monthKey, placeQuery, shapePlace, writeReviewUrl } from '../../src/lib/places';
 import { parseFeatures } from '../../src/lib/features';
 import { parseHome } from '../../src/lib/home';
 
@@ -38,6 +38,9 @@ describe('finding the place', () => {
     expect(placeQuery('Erdinger, Batumi')).toEqual({ text: 'Erdinger, Batumi' });
     expect(placeQuery('  ')).toEqual({});
   });
+  it('links happy guests to the place\'s own "write a review" page', () => {
+    expect(writeReviewUrl('ChIJN1t_tDeuEmsRUsoyG83frY4')).toBe('https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4');
+  });
   it('counts calls per month in Georgia time', () => {
     expect(monthKey(new Date('2026-12-31T21:00:00Z'))).toBe('2027-01');
     expect(monthKey(new Date('2026-12-31T19:00:00Z'))).toBe('2026-12');
@@ -45,9 +48,13 @@ describe('finding the place', () => {
 });
 
 describe('settings', () => {
-  it('Google reviews are off with a 1,000 a month limit; bad values fall back', () => {
-    expect(parseFeatures('{"gplace":{"on":true,"placeId":"bad id!","cap":-5}}').gplace).toEqual({ on: true, placeId: '', query: '', cap: 1000 });
-    expect(parseFeatures('{"gplace":{"placeId":"ChIJN1t_tDeuEmsRUsoyG83frY4","cap":0}}').gplace.cap).toBe(0);
+  it('Google reviews are off; a bad place ID is dropped', () => {
+    expect(parseFeatures('{"gplace":{"on":true,"placeId":"bad id!","cap":5}}').gplace).toEqual({ on: true, placeId: '', query: '' });
+  });
+  it('monthly Google limits are set for the whole platform: 500 per restaurant, 1,000 in all', () => {
+    expect(googleLimits({})).toEqual({ venue: 500, total: 1000 });
+    expect(googleLimits({ GOOGLE_VENUE_MONTHLY: '200', GOOGLE_TOTAL_MONTHLY: '5000' })).toEqual({ venue: 200, total: 5000 });
+    expect(googleLimits({ GOOGLE_VENUE_MONTHLY: 'x', GOOGLE_TOTAL_MONTHLY: '-1' })).toEqual({ venue: 500, total: 1000 });
   });
   it('dish lists stay a full list unless the owner picks round photos', () => {
     expect(parseHome('{}').layout).toBe('list');
