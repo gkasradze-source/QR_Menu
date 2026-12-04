@@ -81,7 +81,7 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     .sticker svg{width:46mm;height:46mm}.sticker .cta{margin:1mm 0 0;font-size:7.5pt}.sticker .cta b{font-size:9pt}.sticker .t{font-size:10pt;padding-top:1mm;margin-top:auto}
     @media screen{body{background:#ddd}.card,.tent,.sheet{background:#fff;margin:10px auto;box-shadow:0 1px 4px rgba(0,0,0,.2)}.tent .card{margin:0;box-shadow:none}.bar{text-align:center;padding:10px;font:14px system-ui}.bar a,.bar button{margin:0 6px}}
     @media print{.bar{display:none}}
-    ${preview ? '@media screen{body{background:#e9ecef}.card,.tent,.sheet{margin:0 auto}}' : ''}
+    ${preview ? '@media screen{body{background:#fff;overflow:hidden}.card,.tent,.sheet{margin:0;box-shadow:none}.sheet{width:auto;min-height:0;padding:0;display:block}}' : ''}
   `} />
   </head>
   <body>
@@ -146,10 +146,12 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
     <form method="post" class="card" style="margin-top:12px" aria-labelledby="h-design">
       <h2 id="h-design">Design</h2>
       <input type="hidden" name="act" value="design" />
+      <div class="qr-design">
       <div class="qr-live" id="qr-live-box">
-        <iframe id="qr-live" title="Print preview" src="/admin/qr?print&preview" loading="lazy" tabindex="-1"></iframe>
+        <div class="qr-live-stage" id="qr-live-stage"><iframe id="qr-live" title="Print preview" src="/admin/qr?print&preview" tabindex="-1"></iframe></div>
         <p class="small muted">Print preview. It changes as you edit; Save design keeps it.</p>
       </div>
+      <div class="qr-design-controls">
       <fieldset class="opts"><legend>Code colour</legend>
         <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== lookAccent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
         <label class="check"><input type="radio" name="color" value="black" checked={design.color === 'black'} /> Black</label>
@@ -183,6 +185,8 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
       <label for="cta_ru">Russian</label><input id="cta_ru" name="cta_ru" value={design.cta.ru} placeholder={DEFAULT_CTA.ru} maxlength="60" lang="ru" />
       <p class="hint">Test a printed code with two phones before printing a whole batch.</p>
       <p><button class="btn" type="submit">Save design</button> <a class="btn secondary" href="/admin/qr?print">See all codes</a></p>
+      </div>
+      </div>
     </form>
     <script is:inline>
       // live preview of the name colour
@@ -198,9 +202,23 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
       })();
       // the print preview follows the form as it is edited, before it is saved
       (function () {
-        var form = document.getElementById('h-design').closest('form'), frame = document.getElementById('qr-live'), box = document.getElementById('qr-live-box');
-        var W = 820, H = 600, timer = 0;
-        function fit() { var k = Math.min(1, box.clientWidth / W); frame.style.transform = 'scale(' + k + ')'; box.style.height = (H * k + 28) + 'px'; }
+        var form = document.getElementById('h-design').closest('form'), frame = document.getElementById('qr-live'), stage = document.getElementById('qr-live-stage');
+        var W = 400, H = 560, timer = 0;
+        // shrink the printed piece to fit the room the stage has (its width, and a height cap from CSS)
+        function fit() {
+          var cap = parseFloat(getComputedStyle(stage).maxHeight) || H;
+          var k = Math.min(1, (stage.parentNode.clientWidth - 28) / W, cap / H);
+          frame.style.width = W + 'px'; frame.style.height = H + 'px'; frame.style.transform = 'scale(' + k + ')';
+          stage.style.width = Math.floor(W * k) + 'px'; stage.style.height = Math.floor(H * k) + 'px';
+        }
+        // measure the card, tent or sticker in the preview, so only the piece itself is shown
+        frame.addEventListener('load', function () {
+          try {
+            var el = frame.contentDocument.querySelector('.tent,.sticker,.card');
+            if (el) { W = el.offsetWidth; H = el.offsetHeight; }
+          } catch (e) {}
+          fit();
+        });
         function show() {
           var q = new URLSearchParams(new FormData(form)); q.delete('act');
           frame.src = '/admin/qr?print&preview&' + q.toString();
