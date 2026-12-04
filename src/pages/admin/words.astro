@@ -39,7 +39,7 @@ const main = venue.defaultLang;
 const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
 const own = Object.keys(W.w).length;
 ---
-<Admin title="Guest words" back="/admin/more" nav="more">
+<Admin title="Guest words" back="/admin/look" nav="look">
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see your wording now.</p>}
   {error && <p class="notice bad" role="alert"><span>Saved, except these words, which lost the number mark</span> <code data-nt>{'{n}'}</code>: <span data-nt>{error}</span></p>}
   <form method="post">

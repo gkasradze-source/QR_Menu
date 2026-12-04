@@ -46,11 +46,13 @@ describe('dish tags', () => {
 });
 
 describe('info texts per language', () => {
-  it('falls back to the main text', () => {
+  it('falls back to English, then the main text', () => {
     const tr = cleanInfoTr({ hours: { en: 'Daily 12–24', ru: '' }, junk: { en: 'x' } });
     expect(tr).toEqual({ hours: { en: 'Daily 12–24' } });
     expect(infoText(tr, 'hours', 'ყოველდღე 12–24', 'en')).toBe('Daily 12–24');
-    expect(infoText(tr, 'hours', 'ყოველდღე 12–24', 'ru')).toBe('ყოველდღე 12–24');
+    // no Russian: English, not the Georgian main text
+    expect(infoText(tr, 'hours', 'ყოველდღე 12–24', 'ru')).toBe('Daily 12–24');
+    expect(infoText({}, 'hours', 'ყოველდღე 12–24', 'ru')).toBe('ყოველდღე 12–24');
   });
 });
 

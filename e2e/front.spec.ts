@@ -2,9 +2,12 @@ import { expect, test } from '@playwright/test';
 
 // The front page: the owner sets a headline and tiles, guests land on it and the tiles lead into the menu.
 test('owner turns on the front page; tiles lead to a category, a page of their own and the full menu', async ({ page, browser }) => {
+  await page.goto('/admin/look');
+  await page.locator('input[name=look][value=dark]').check();
+  await page.getByRole('button', { name: 'Save look' }).click();
+  await expect(page.locator('.notice')).toContainText('new look');
   await page.goto('/admin/front');
   await page.getByLabel('Show the front page to guests').check();
-  await page.locator('input[name=look][value=dark]').check();
   await page.locator('input[name="headline.en"]').fill('Erdinger');
   await page.locator('input[name="tagline.en"]').fill('Batumi');
   const tiles = page.locator('[data-tile]');
@@ -43,5 +46,8 @@ test('owner turns on the front page; tiles lead to a category, a page of their o
   await page.getByLabel('Show the front page to guests').uncheck();
   await page.getByRole('button', { name: 'Save front page' }).click();
   await expect(page.locator('.notice')).toContainText('don’t see the front page');
+  await page.goto('/admin/look');
+  await page.locator('input[name=look][value=light]').check();
+  await page.getByRole('button', { name: 'Save look' }).click();
   }
 });

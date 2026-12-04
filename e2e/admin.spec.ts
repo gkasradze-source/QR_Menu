@@ -16,8 +16,8 @@ test.describe('admin', () => {
 
   test('dish editor: description and translations, tag, price override; guests see it', async ({ page }) => {
     await page.goto('/admin');
-    await page.locator('summary', { hasText: 'სალათები' }).click();
-    await page.getByRole('link', { name: /ბერძნული სალათი/ }).click();
+    await page.locator('summary', { hasText: 'Salads' }).click();
+    await page.getByRole('link', { name: /Greek Salad/ }).click();
     await page.getByLabel('Description in Georgian').fill('პომიდორი, კიტრი, ფეტა');
     await page.locator('#desc-en').fill('Tomato, cucumber, feta');
     await page.locator('#desc-ru').fill('Помидоры, огурцы, фета');
@@ -42,8 +42,8 @@ test.describe('admin', () => {
 
   test('a photo uploaded on the phone is resized and shown to guests', async ({ page }) => {
     await page.goto('/admin');
-    await page.locator('summary', { hasText: 'ხინკალი' }).click();
-    await page.getByRole('link', { name: /ხინკალი ქალაქური/ }).click();
+    await page.locator('summary', { hasText: 'Khinkali' }).click();
+    await page.getByRole('link', { name: /City style Khinkali/ }).click();
     await page.locator('#photo-file').setInputFiles('e2e/fixtures/khinkali.png');
     // the owner frames the photo: zoom in a little, then use it
     const dialog = page.locator('dialog.crop-dialog');
@@ -64,9 +64,9 @@ test.describe('admin', () => {
 
   test('sold out from the menu list shows on the guest page', async ({ page }) => {
     await page.goto('/admin');
-    await page.locator('summary', { hasText: 'წვნიანები' }).click();
-    await page.getByRole('button', { name: /Mark თათარიახლი sold out/ }).click();
-    await expect(page.getByRole('button', { name: /Mark თათარიახლი available/ })).toBeVisible();
+    await page.locator('summary', { hasText: 'Soups' }).click();
+    await page.getByRole('button', { name: /Mark Tatariakhli sold out/ }).click();
+    await expect(page.getByRole('button', { name: /Mark Tatariakhli available/ })).toBeVisible();
     await page.goto('/erdinger-batumi?lang=en');
     await page.locator('.tile', { hasText: 'Dishes' }).click();
     await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Soups' }).click();
@@ -91,7 +91,7 @@ test.describe('admin', () => {
     await page.goto('/admin');
     await page.getByRole('link', { name: 'Add a dish', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/item\/new/);
-    await page.getByLabel('Where it goes').selectOption({ label: 'კერძები › ხინკალი' });
+    await page.getByLabel('Where it goes').selectOption({ label: 'Dishes › Khinkali (Georgian dumpling)' });
     await page.getByLabel('Name in Georgian').fill('სადღეისო ხინკალი');
     await page.getByLabel(/Price 1/).fill('2,40');
     await page.getByRole('button', { name: 'Add to the menu' }).click();
@@ -109,7 +109,7 @@ test.describe('admin', () => {
 
     // a second one, removed again
     await page.goto('/admin/item/new');
-    await page.getByLabel('Where it goes').selectOption({ label: 'კერძები › ხინკალი' });
+    await page.getByLabel('Where it goes').selectOption({ label: 'Dishes › Khinkali (Georgian dumpling)' });
     await page.getByLabel('Name in Georgian').fill('დროებითი');
     await page.getByLabel(/Price 1/).fill('1');
     await page.getByRole('button', { name: 'Add to the menu' }).click();
@@ -122,8 +122,8 @@ test.describe('admin', () => {
 
   test('sizes from presets on a POS dish; removing it, and putting it back', async ({ page }) => {
     await page.goto('/admin');
-    await page.locator('summary', { hasText: 'აპეტაიზერები' }).click();
-    await page.getByRole('link', { name: /ნივრიანი პური/ }).click();
+    await page.locator('summary', { hasText: 'Appetizers' }).click();
+    await page.getByRole('link', { name: /Garlic Bread/ }).click();
     const url = page.url();
     // the POS size gets a label guests see; a second size comes from a preset
     await page.locator('input[name^="slabel:"]').fill('full portion');
@@ -151,7 +151,7 @@ test.describe('admin', () => {
     await page.goto('/erdinger-batumi?lang=ka');
     await expect(page.locator('.item', { hasText: 'ნივრიანი პური' })).toHaveCount(0);
     await page.goto('/admin/removed');
-    await page.getByRole('button', { name: /Put ნივრიანი პური back/ }).click();
+    await page.getByRole('button', { name: /Put Garlic Bread back/ }).click();
     await expect(page.getByRole('status')).toContainText('Back on the menu');
     await page.goto('/erdinger-batumi?lang=ka');
     await expect(page.locator('.item', { hasText: 'ნივრიანი პური' })).toHaveCount(1);
@@ -345,7 +345,7 @@ test.describe('categories and quick actions', () => {
     const catUrl = page.url().replace(/\?.*$/, '');
     // move a dish into it, so guests see the section
     await page.goto('/admin/item/new');
-    await page.locator('select#category').selectOption({ label: 'ცხელი სასმელები' });
+    await page.locator('select#category').selectOption({ label: 'Hot drinks' });
     await page.locator('#name').fill('ჩაი');
     await page.locator('#price-0').fill('5');
     await page.getByRole('button', { name: 'Add to the menu' }).click();
@@ -357,8 +357,8 @@ test.describe('categories and quick actions', () => {
 
   test('the ⋯ menu on a dish row removes it, with undo', async ({ page }) => {
     await page.goto('/admin');
-    await page.locator('summary', { hasText: 'საუზმე' }).click();
-    const row = page.locator('.it', { hasText: 'ომლეტი' });
+    await page.locator('summary', { hasText: 'Breakfast' }).click();
+    const row = page.locator('.it', { hasText: 'omelette' });
     const name = (await row.locator('.nm b').innerText()).trim();
     await row.locator('.more-menu summary').click();
     await row.getByRole('button', { name: 'Remove from the menu' }).click();
@@ -389,8 +389,8 @@ test.describe('categories and quick actions', () => {
 
     // the dish page offers the new languages too
     await page.goto('/admin');
-    await page.locator('summary', { hasText: 'სალათები' }).click();
-    await page.getByRole('link', { name: /ბერძნული სალათი/ }).click();
+    await page.locator('summary', { hasText: 'Salads' }).click();
+    await page.getByRole('link', { name: /Greek Salad/ }).click();
     await expect(page.locator('#name-tr')).toBeVisible();
     await expect(page.locator('#name-he')).toHaveAttribute('dir', 'rtl');
 
@@ -425,4 +425,12 @@ test.describe('QR codes', () => {
     await page.goto('/admin/qr?print&layout=tent');
     await expect(page.locator('.tent').first()).toBeVisible();
   });
+});
+
+test('the QR page shows a live print preview that follows the design form', async ({ page }) => {
+  await page.goto('/admin/qr');
+  const card = page.frameLocator('#qr-live');
+  await expect(card.locator('body')).toContainText('Erdinger Batumi');
+  await page.getByText('Black', { exact: true }).first().click();
+  await expect.poll(async () => page.locator('#qr-live').getAttribute('src')).toContain('color=black');
 });

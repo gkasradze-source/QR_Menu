@@ -10,7 +10,7 @@ let error = '';
 let saved = Astro.url.searchParams.get('saved');
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  const menu = await loadAdminMenu(db, venueId);
+  const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
   const stmts: Stmt[] = [];
   let changed = 0;
   for (const i of menu.items) {
@@ -18,7 +18,7 @@ if (Astro.request.method === 'POST') {
     for (const p of i.prices) {
       const raw = String(f.get(`price:${p.id}`) ?? '').trim();
       const parsed = raw ? parsePrice(raw) : null;
-      if (raw && (!parsed || !parsed.ok)) { error = `${i.name}: “${raw}” is not a price.`; break; }
+      if (raw && (!parsed || !parsed.ok)) { error = `${i.label}: “${raw}” is not a price.`; break; }
       const want = parsed && parsed.ok ? parsed.minor : null;
       const ov = want === null || want === p.minor ? null : want;
       if (ov !== p.overrideMinor) { stmts.push(db.prepare('UPDATE item_prices SET override_minor = ? WHERE id = ? AND venue_id = ?').bind(ov, p.id, venueId)); changed++; }
@@ -40,7 +40,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(`/admin/bulk?saved=${changed}`, 303);
   }
 }
-const menu = await loadAdminMenu(db, venueId);
+const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
 const groups = new Map<string, typeof menu.items>();
 for (const i of menu.items) groups.set(i.categoryId, [...(groups.get(i.categoryId) ?? []), i]);
 ---
@@ -57,18 +57,18 @@ for (const i of menu.items) groups.set(i.categoryId, [...(groups.get(i.categoryI
             <tr><th colspan="4" class="group-row">{categoryPath(menu, cat).join(' › ')}</th></tr>
             {items.map((i) => (
               <tr>
-                <td><input type="hidden" name={`seen:${i.id}`} value="1" /><a href={`/admin/item/${i.id}`}>{i.name}</a></td>
+                <td><input type="hidden" name={`seen:${i.id}`} value="1" /><a href={`/admin/item/${i.id}`}>{i.label}</a></td>
                 <td class="num">
                   {i.prices.map((p) => (
                     <div class="row" style="justify-content:flex-end;flex-wrap:nowrap">
                       {p.label && <span class="small muted">{p.label}</span>}
-                      <input style="width:88px;text-align:right" name={`price:${p.id}`} inputmode="decimal" aria-label={`${i.name} ${p.label} price`} value={formatMinor(p.overrideMinor ?? p.minor)} />
+                      <input style="width:88px;text-align:right" name={`price:${p.id}`} inputmode="decimal" aria-label={`${i.label} ${p.label} price`} value={formatMinor(p.overrideMinor ?? p.minor)} />
                       {p.overrideMinor !== null && <span class="pill warn" title={`POS: ${formatMinor(p.minor)}`}>override</span>}
                     </div>
                   ))}
                 </td>
-                <td><input type="checkbox" name={`sold:${i.id}`} checked={i.soldOut} aria-label={`${i.name} sold out`} style="width:22px;height:22px" /></td>
-                <td><input type="checkbox" name={`vis:${i.id}`} checked={i.visible} aria-label={`${i.name} shown`} style="width:22px;height:22px" /></td>
+                <td><input type="checkbox" name={`sold:${i.id}`} checked={i.soldOut} aria-label={`${i.label} sold out`} style="width:22px;height:22px" /></td>
+                <td><input type="checkbox" name={`vis:${i.id}`} checked={i.visible} aria-label={`${i.label} shown`} style="width:22px;height:22px" /></td>
               </tr>
             ))}
           </tbody>

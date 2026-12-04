@@ -46,7 +46,7 @@ const filled = (k: (typeof INFO_TEXTS)[number]) => others.filter((l) => i.tr?.[k
     <label for="priceNote">Price note (menu footer), in {LANG_INFO[venue.defaultLang].english}</label><input id="priceNote" name="priceNote" value={venue.priceNote} />
     <details class="other-langs">
       <summary>In other languages{filled('priceNote') > 0 && ` (${filled('priceNote')} written)`}</summary>
-      <p class="small muted">Empty: guests in that language see the text above.</p>
+      <p class="small muted">Empty: guests in that language see the English text, or the text above when English is empty too.</p>
       {others.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`priceNote.${l}`} value={i.tr?.priceNote?.[l] ?? ''} maxlength="300" {...field(l)} /></div>)}
     </details>
     <label for="defaultLang">Main language of the menu</label>
@@ -65,13 +65,13 @@ const filled = (k: (typeof INFO_TEXTS)[number]) => others.filter((l) => i.tr?.[k
     <label for="hours">Opening hours</label><textarea id="hours" name="hours">{i.hours ?? ''}</textarea>
     <details class="other-langs">
       <summary>In other languages{filled('hours') > 0 && ` (${filled('hours')} written)`}</summary>
-      <p class="small muted">Empty: guests in that language see the text above.</p>
+      <p class="small muted">Empty: guests in that language see the English text, or the text above when English is empty too.</p>
       {others.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><textarea name={`hours.${l}`} rows="3" maxlength="500" {...field(l)}>{i.tr?.hours?.[l] ?? ''}</textarea></div>)}
     </details>
     <label for="address">Address</label><input id="address" name="address" value={i.address ?? ''} />
     <details class="other-langs">
       <summary>In other languages{filled('address') > 0 && ` (${filled('address')} written)`}</summary>
-      <p class="small muted">Empty: guests in that language see the text above.</p>
+      <p class="small muted">Empty: guests in that language see the English text, or the text above when English is empty too.</p>
       {others.map((l) => <div class="lang-in"><span class="lang-tag">{LANG_INFO[l].short}</span><input name={`address.${l}`} value={i.tr?.address?.[l] ?? ''} maxlength="300" {...field(l)} /></div>)}
     </details>
     <label for="mapUrl">Map link</label><input id="mapUrl" name="mapUrl" type="url" value={i.mapUrl ?? ''} placeholder="https://maps.google.com/…" />

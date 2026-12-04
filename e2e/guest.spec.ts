@@ -99,6 +99,7 @@ test.describe('guest menu', () => {
     await page.locator('.tile', { hasText: 'Dishes' }).click();
     await page.locator('.view.list:not([hidden]) .chip', { hasText: 'Soups' }).click();
     const rowTop = async (name: string) => (await page.locator('.view:not([hidden]) .item', { hasText: name }).boundingBox())!.y;
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const before = await rowTop('Tatariakhli');
     await page.locator('.view:not([hidden]) .item-btn', { hasText: 'Tatariakhli' }).click();
     await expect(page.locator('#sheet .sheet-title')).toHaveText('Tatariakhli');
@@ -110,7 +111,8 @@ test.describe('guest menu', () => {
     await page.goBack();
     await expect(page.locator('#sheet')).toBeHidden();
     // the row the guest was looking at stays where it was on screen
-    expect(Math.abs((await rowTop('Татариахли')) - before)).toBeLessThan(5);
+    // (a font file for the new letters can land a moment later; the row is put back once it has)
+    await expect.poll(async () => Math.abs((await rowTop('Татариахли')) - before)).toBeLessThan(5);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.locator('#lang-short')).toHaveText('RU');
@@ -130,9 +132,10 @@ test.describe('guest menu', () => {
     }
   });
 
-  test('Black plate is true black and Plate grid lays dishes out two to a row', async ({ page }) => {
-    await page.goto(`${MENU}?theme=plate`);
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)');
+  test('the dark look is near-black on every page, and Plate grid lays dishes out two to a row', async ({ page }) => {
+    await page.goto(`${MENU}?home=dark`);
+    await page.goto(`${MENU}?home=dark#/menu`);
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(11, 9, 6)');
     await page.goto(`${MENU}?theme=grid`);
     await page.locator('.tile').first().click();
     const items = page.locator('.list:not([hidden]) .items').first();

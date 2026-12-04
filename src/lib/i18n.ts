@@ -235,6 +235,18 @@ export function formatDate(iso: string | null, lang: GuestLang): string {
   return lang === 'en' ? `${day} ${m} ${y}` : `${day} ${m}, ${y}`;
 }
 
+const KA_SHORT = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
+/**
+ * A short admin date ("4 Dec", "4 дек.", "4 დეკ") with an optional time, in Georgia's time zone unless utc is set.
+ * Georgian is written out by hand: the Workers runtime has no Georgian date names and would fall back to English.
+ */
+export function adminDate(d: Date, lang: 'en' | 'ru' | 'ka', time = false, utc = false): string {
+  if (lang !== 'ka') return d.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { timeZone: utc ? 'UTC' : 'Asia/Tbilisi', day: 'numeric', month: 'short', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) });
+  const g = new Date(d.getTime() + (utc ? 0 : 4 * 3600_000));
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${g.getUTCDate()} ${KA_SHORT[g.getUTCMonth()]}` + (time ? `, ${two(g.getUTCHours())}:${two(g.getUTCMinutes())}` : '');
+}
+
 /** The guest's language from the phone's settings, among the venue's languages. */
 export function pickLang(acceptLanguage: string | null, fallback: Lang, langs: readonly GuestLang[] = ['ka', 'en', 'ru']): GuestLang {
   const list = (acceptLanguage ?? '').toLowerCase().split(',').map((s) => s.trim().slice(0, 2)).map((l) => (l === 'iw' ? 'he' : l));

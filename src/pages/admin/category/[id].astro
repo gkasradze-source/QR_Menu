@@ -36,7 +36,7 @@ if (Astro.request.method === 'POST') {
     }
   }
 }
-const menu = await loadAdminMenu(db, venueId);
+const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
 const cat = menu.categories.get(id);
 if (!cat) return new Response('Not found', { status: 404 });
 const src = menu.venue.defaultLang;

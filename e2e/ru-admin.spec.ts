@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /** Words that stay as they are in the Russian admin: names, codes and units. */
-const KEEP = /^(glass|bottle|jug|carafe|can|pcs|pc|small|medium|large|portion|half|full|kids|single|double|cup|pot|POS|QR|SVG|PNG|JPEG|PDF|CSV|xlsx|csv|zip|Wi-Fi|AI|ID|ANTHROPIC_API_KEY|Erdinger|Batumi|Claude|Haiku|iiko|Poster|EN|RU|KA|ml|L|g|cm|https?|www|com|maps|google)$/i;
+const KEEP = /^(glass|bottle|jug|carafe|can|pcs|pc|small|medium|large|portion|half|full|kids|single|double|cup|pot|POS|QR|SVG|PNG|JPEG|PDF|CSV|xlsx|csv|zip|Wi-Fi|AI|ID|ANTHROPIC_API_KEY|Erdinger|Batumi|Claude|Haiku|iiko|Spacem|Poster|EN|RU|KA|ml|L|g|cm|https?|www|com|maps|google)$/i;
 const english = (s: string) => s.replace(/ANTHROPIC_API_KEY|\S+@\S+|\/t\/\w+|Table \d+/g, ' ').match(/[A-Za-z]{3,}/g)?.filter((w) => !KEEP.test(w)) ?? [];
 
 async function leftovers(page: Page, names: string[]): Promise<string[]> {
@@ -31,13 +31,13 @@ const PAGES = ['/admin', '/admin/import', '/admin/qr', '/admin/look', '/admin/mo
   '/admin/bulk', '/admin/photos', '/admin/removed', '/admin/item/new', '/admin/category/new', '/admin/reviews', '/admin/calls', '/admin/front', '/admin/words', '/admin/tags'];
 
 test('the admin reads in Russian after the switch, and back in English', async ({ page }) => {
-  // dish, category and venue names are the restaurant's own text: they stay as they are
+  // dish, category and venue names are the restaurant's own text (shown in Russian where it has them): they stay as they are
   await page.goto('/admin');
+  await page.getByRole('link', { name: /RU/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   const names = (await page.locator('.it .nm b, details.cat > summary .grow').evaluateAll((els) => els.map((e) => (e.firstChild?.textContent ?? '').trim())))
     .concat(await page.locator('.side-head b').allTextContents())
     .filter(Boolean).sort((a, b) => b.length - a.length);
-  await page.getByRole('link', { name: /RU/ }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   const item = await page.locator('a[href^="/admin/item/"]:not([href$="/new"])').first().getAttribute('href');
   const cat = await page.locator('a[href^="/admin/category/"]:not([href$="/new"])').first().getAttribute('href');
   const found = new Map<string, string>();

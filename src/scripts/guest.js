@@ -322,7 +322,12 @@
     };
     keep();
     // Another script's font file may still be loading; hold the row in place once it has.
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { requestAnimationFrame(keep); });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () { requestAnimationFrame(keep); });
+      // the new language's letters can sit in font files that only start loading now: follow each one for a moment
+      var onFont = function () { requestAnimationFrame(keep); };
+      if (document.fonts.addEventListener) { document.fonts.addEventListener('loadingdone', onFont); setTimeout(function () { document.fonts.removeEventListener('loadingdone', onFont); }, 4000); }
+    }
     spy(true);
   }
 

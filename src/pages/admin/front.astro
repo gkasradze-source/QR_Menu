@@ -7,7 +7,7 @@ import { MAX_TILES, cleanHref, parseHome, starterHome, type HomeConfig, type Hom
 import imageJs from '../../scripts/admin-image.js?raw';
 
 const { db, venueId, userId } = ctx(Astro.locals);
-const menu = await loadAdminMenu(db, venueId);
+const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
 const venue = menu.venue;
 const langs = venue.langs;
 const row = await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>();
@@ -35,10 +35,9 @@ if (Astro.request.method === 'POST') {
   if (op.startsWith('del:') && at >= 0 && at < tiles.length) tiles.splice(at, 1);
   if (op === 'add' && tiles.length < MAX_TILES) tiles.push({ id: `t${Date.now().toString(36)}`, title: {}, photo: null, to: { kind: 'menu' } });
   tiles = tiles.slice(0, MAX_TILES);
+  // the look, colours, fonts and pattern are set under Look and kept as they are
   const home = parseHome(JSON.stringify({
-    on: f.get('on') === 'on', look: get('look'), pattern: f.get('pattern') === 'on', hero: photo('hero'),
-    accent: f.get('accentOwn') === 'on' ? get('accent') : null, lines: f.get('linesOwn') === 'on' ? get('lines') : null,
-    headFont: get('headFont'), textFont: get('textFont'),
+    ...(stored ?? {}), on: f.get('on') === 'on', hero: photo('hero'),
     kicker: texts('kicker'), headline: texts('headline'), tagline: texts('tagline'), tiles,
     location: { on: f.get('loc.on') === 'on', title: texts('loc.title'), sub: texts('loc.sub'), photo: photo('loc.photo') },
   }));
@@ -52,7 +51,9 @@ if (Astro.request.method === 'POST') {
 }
 
 const sectionsForStarter = menu.roots.filter((c) => c.visible).map((c) => ({ id: c.id, name: c.names as HomeText }));
-const h: HomeConfig = stored ?? starterHome(sectionsForStarter);
+// a front page never set up (or only its look, set under Look) starts with one tile per section
+const starter = starterHome(sectionsForStarter);
+const h: HomeConfig = !stored ? starter : !stored.on && !stored.tiles.length ? { ...stored, tiles: starter.tiles } : stored;
 const saved = Astro.url.searchParams.get('saved');
 // categories a tile can open, with their path, in menu order
 const cats: { id: string; label: string }[] = [];
@@ -61,8 +62,6 @@ menu.roots.forEach((c) => walk(c, 0));
 const catName = (id: string) => menu.categories.get(id)?.name ?? '';
 const img = (k: string | null) => (k ? `/media/p/${k}-800.webp` : 'data:,');
 const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
-// each look's own colours, shown in the pickers until the owner picks theirs
-const LOOK_ACC = { light: '#c8102e', dark: '#dcae52' }, LOOK_LINES = { light: '#b8915a', dark: '#dcae52' };
 ---
 <Admin title="Front page" nav="look" back="/admin/look">
   <a slot="top" class="btn small secondary" href={`/${venue.slug}?home=${h.look}`} target="_blank" rel="noopener">Preview</a>
@@ -72,42 +71,9 @@ const LOOK_ACC = { light: '#c8102e', dark: '#dcae52' }, LOOK_LINES = { light: '#
       <h2 id="front-h">Front page</h2>
       <p class="small muted">A welcome screen in front of the menu: a big photo, your headline and a few large tiles that lead to the menu, a section, a page of your own (live sports, promotions) or a link. Without it, the menu opens on the list of sections.</p>
       <label class="check"><input type="checkbox" name="on" checked={h.on} /> Show the front page to guests</label>
-      <p class="label-like">Look</p>
-      <div class="look-pick">
-        <label class="theme-opt"><input type="radio" name="look" value="light" checked={h.look === 'light'} /><span><b>Light</b><br /><span class="small muted">Cream and navy, your logo in the middle, a serif headline over the photo, tiles two to a row.</span><br /><a class="small" href={`/${venue.slug}?home=light`} target="_blank" rel="noopener">Preview</a></span></label>
-        <label class="theme-opt"><input type="radio" name="look" value="dark" checked={h.look === 'dark'} /><span><b>Dark</b><br /><span class="small muted">Black and gold, a huge headline over the photo, one wide tile per row.</span><br /><a class="small" href={`/${venue.slug}?home=dark`} target="_blank" rel="noopener">Preview</a></span></label>
-      </div>
-      <label class="check"><input type="checkbox" name="pattern" checked={h.pattern} /> Diamond pattern in the corner of the photo</label>
-      <p class="hint">The dish lists keep the version you chose under Look. Preview links show the front page even while it is off.</p>
+      <p class="hint">Light or dark, colours, fonts and the pattern are under <a href="/admin/look">Look</a>, for the whole menu. The Preview link shows the front page even while it is off.</p>
     </section>
 
-    <section class="card" aria-labelledby="style-h">
-      <h2 id="style-h">Colours and fonts</h2>
-      <p class="small muted">Leave these off to keep the look's own colours and type.</p>
-      <div class="color-row">
-        <label class="check"><input type="checkbox" name="accentOwn" checked={!!h.accent} /> My own accent colour</label>
-        <input type="color" name="accent" value={h.accent ?? LOOK_ACC[h.look]} aria-label="Accent colour" />
-      </div>
-      <p class="small muted" style="margin-top:2px">The line under the headline, the map pin, buttons.</p>
-      <div class="color-row">
-        <label class="check"><input type="checkbox" name="linesOwn" checked={!!h.lines} /> My own line colour</label>
-        <input type="color" name="lines" value={h.lines ?? LOOK_LINES[h.look]} aria-label="Line colour" />
-      </div>
-      <p class="small muted" style="margin-top:2px">Tile edges, arrows, the tagline and the last word of a tile title in the dark look.</p>
-      <label for="headFont">Headings</label>
-      <select id="headFont" name="headFont">
-        <option value="auto" selected={h.headFont === 'auto'}>The look's own (serif in light, tall and narrow in dark)</option>
-        <option value="display" selected={h.headFont === 'display'}>Tall and narrow</option>
-        <option value="serif" selected={h.headFont === 'serif'}>Serif</option>
-        <option value="sans" selected={h.headFont === 'sans'}>Plain</option>
-      </select>
-      <label for="textFont">Other text</label>
-      <select id="textFont" name="textFont">
-        <option value="sans" selected={h.textFont === 'sans'}>Plain</option>
-        <option value="serif" selected={h.textFont === 'serif'}>Serif</option>
-      </select>
-      <p class="hint">Georgian has no tall and narrow letters: Georgian headings use the plain font with it.</p>
-    </section>
 
     <section class="card" aria-labelledby="hero-h">
       <h2 id="hero-h">Photo and headline</h2>

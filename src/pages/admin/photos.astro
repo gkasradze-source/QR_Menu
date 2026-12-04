@@ -5,8 +5,8 @@ import { categoryPath, loadAdminMenu } from '../../lib/db/admin';
 import imageJs from '../../scripts/admin-image.js?raw';
 
 const { db, venueId } = ctx(Astro.locals);
-const menu = await loadAdminMenu(db, venueId);
-const items = menu.items.map((i) => ({ id: i.id, posId: i.posId, name: i.name, names: Object.values(i.translations).map((t) => t?.name ?? '').filter(Boolean), where: categoryPath(menu, i.categoryId).slice(-1)[0] ?? '', hasPhoto: !!i.photoKey }));
+const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
+const items = menu.items.map((i) => ({ id: i.id, posId: i.posId, name: i.label, names: Object.values(i.translations).map((t) => t?.name ?? '').filter(Boolean), where: categoryPath(menu, i.categoryId).slice(-1)[0] ?? '', hasPhoto: !!i.photoKey }));
 const json = JSON.stringify(items).replace(/</g, '\\u003c');
 ---
 <Admin title="Photos from a zip" back="/admin/more" nav="more">

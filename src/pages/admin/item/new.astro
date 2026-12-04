@@ -7,7 +7,7 @@ import SizePresets from '../../../components/SizePresets.astro';
 import { learnSizes, listSizes } from '../../../lib/db/venue-sizes';
 
 const { db, venueId, userId } = ctx(Astro.locals);
-const menu = await loadAdminMenu(db, venueId);
+const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
 const LN = { ka: 'Georgian', en: 'English', ru: 'Russian' } as const;
 const options: { id: string; label: string }[] = [];
 // the guest page shows four levels of sections; a dish deeper than that would never reach guests

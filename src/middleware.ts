@@ -1,18 +1,21 @@
 import { defineMiddleware } from 'astro:middleware';
 import { SESSION_COOKIE, readSession } from './lib/auth/session';
 import { guestCacheKey, serveCached } from './lib/http/cache';
-import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml } from './lib/admin-i18n';
+import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml, trKa } from './lib/admin-i18n';
 import { RU } from './lib/admin-ru';
+import { KA } from './lib/admin-ka';
 import adminI18nJs from './scripts/admin-i18n.js?raw';
 
 const RU_SCRIPT = `<script>window.__qmRU=${JSON.stringify(RU).replace(/</g, '\\u003c')};${adminI18nJs}</script>`;
 
 /** A Russian admin page: the HTML translated, plus the dictionary and translator for what its scripts write. */
-async function inRussian(res: Response): Promise<Response> {
+const KA_SCRIPT = `<script>window.__qmRU=${JSON.stringify(KA).replace(/</g, '\\u003c')};${adminI18nJs}</script>`;
+/** The finished admin page in Russian or Georgian (pages are written in English). */
+async function translated(res: Response, lang: 'ru' | 'ka'): Promise<Response> {
   if (!res.headers.get('Content-Type')?.startsWith('text/html') || !res.body) return res;
-  const html = translateHtml(await res.text()).replace(/<body([^>]*)>/i, (b) => b + RU_SCRIPT);
+  const html = translateHtml(await res.text(), lang === 'ka' ? trKa : undefined).replace(/<body([^>]*)>/i, (b) => b + (lang === 'ka' ? KA_SCRIPT : RU_SCRIPT));
   const out = new Response(html, res);
-  out.headers.set('Content-Language', 'ru');
+  out.headers.set('Content-Language', lang);
   return out;
 }
 
@@ -24,9 +27,11 @@ const SECURITY: Record<string, string> = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
-function secure(res: Response, admin: boolean): Response {
+function secure(res: Response, admin: boolean, selfFrame = false): Response {
   const r = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY)) r.headers.set(k, v);
+  // the QR page shows its own print preview in a frame: only that page may be framed, and only by this site
+  if (selfFrame) r.headers.set('Content-Security-Policy', SECURITY['Content-Security-Policy']!.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
   if (admin) { r.headers.set('Cache-Control', 'no-store'); r.headers.set('X-Robots-Tag', 'noindex'); }
   if (!r.headers.get('Content-Type')?.includes('charset') && r.headers.get('Content-Type')?.startsWith('text/html')) r.headers.set('Content-Type', 'text/html; charset=utf-8');
   return r;
@@ -63,8 +68,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
       locals.venueId = m.venue_id;
       locals.role = m.role;
     }
-    let res = secure(await next(), true);
-    if (locals.adminLang === 'ru') res = await inRussian(res);
+    let res = secure(await next(), true, path === '/admin/qr' && url.searchParams.has('preview'));
+    if (locals.adminLang === 'ru' || locals.adminLang === 'ka') res = await translated(res, locals.adminLang);
     // reset links carry a token in the URL: never send it to another site (same-origin keeps the Origin header our POST check needs)
     if (path === '/admin/reset') res.headers.set('Referrer-Policy', 'same-origin');
     return res;

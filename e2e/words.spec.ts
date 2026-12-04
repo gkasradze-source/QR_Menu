@@ -18,7 +18,7 @@ test('owner rewords a button, adds a tag and writes hours in English; guests see
   await expect(page.getByRole('status')).toContainText('new tag names');
 
   await page.goto('/admin');
-  const itemHref = await page.locator('a[href^="/admin/item/"]:not([href$="/new"])').first().getAttribute('href');
+  const itemHref = await page.locator('a[href^="/admin/item/"]:not([href*="/new"])').first().getAttribute('href');
   await page.goto(itemHref!);
   await page.getByLabel('Housemade').check();
   await page.getByRole('button', { name: 'Save', exact: true }).click();

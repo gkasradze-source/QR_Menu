@@ -41,7 +41,7 @@ const counts = new Map((await db.prepare('SELECT tag, COUNT(*) AS n FROM item_ta
 const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undefined });
 const used = (id: string) => { const n = counts.get(id) ?? 0; return n === 1 ? '1 dish' : `${n} dishes`; };
 ---
-<Admin title="Dish tags" back="/admin/more" nav="more">
+<Admin title="Dish tags" back="/admin/look" nav="look">
   {Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">Saved. Guests see the new tag names now.</p>}
   <form method="post">
     <section class="card">
