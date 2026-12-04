@@ -294,9 +294,17 @@ code{font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);pa
 .pat-sw[data-pat=grid]{background-image:linear-gradient(var(--pat-c) 1px,transparent 1px),linear-gradient(90deg,var(--pat-c) 1px,transparent 1px);background-size:20px 20px}
 .pat-sw[data-pat=lozenge]::before{content:"";position:absolute;inset:-60%;background:conic-gradient(var(--lp-dia) 25%,transparent 0 50%,var(--lp-dia) 0 75%,transparent 0) 0 0/24px 24px;transform:scaleY(1.7) rotate(45deg)}
 .pat-sw[data-pat=own]{background-image:var(--pat-img);background-size:90px auto}
-.qr-live{position:sticky;top:64px;z-index:2;background:var(--card);margin:0 0 12px;padding-bottom:4px;overflow:hidden;border-bottom:1px solid var(--line)}
-.qr-live iframe{width:820px;height:600px;border:0;transform-origin:0 0;display:block;background:#e9ecef;border-radius:8px}
-.qr-live p{position:absolute;bottom:0;margin:0}
+/* QR design: the print preview stays in view while the owner changes the settings */
+.qr-live{position:sticky;top:52px;z-index:2;background:var(--card);margin:0 -14px 12px;padding:8px 14px 6px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.qr-live-stage{max-height:26vh;flex:none;overflow:hidden;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.25);background:#fff}
+.qr-live iframe{border:0;transform-origin:0 0;display:block;background:#fff}
+.qr-live p{margin:0;font-size:13px;flex:1;min-width:140px}
+@media (min-width:960px){
+  .qr-design{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,360px);gap:28px;align-items:start}
+  .qr-design-controls{grid-column:1;grid-row:1;min-width:0}
+  .qr-live{grid-column:2;grid-row:1;top:76px;margin:0;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--bg);flex-direction:column;align-items:center;text-align:center}
+  .qr-live-stage{max-height:calc(100vh - 170px)}
+}
 .top .alangs{display:inline-flex;margin-inline-start:auto}
 .top .alangs .alang{margin-inline-start:0;min-width:40px}
 .top .alangs + .me{margin-inline-start:0}
