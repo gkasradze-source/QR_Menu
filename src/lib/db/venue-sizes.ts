@@ -2,7 +2,7 @@ import { labelTexts } from '../i18n';
 import { newId } from '../ids';
 import { audit } from './admin';
 import type { Lang } from './menu';
-import type { Db } from './types';
+import type { Db, Stmt } from './types';
 
 /** The venue's own size names. A size on a dish whose label matches one shows in each language as the owner wrote
  *  it; every other label goes through the built-in translation of size words and units (labelTexts). */
@@ -11,10 +11,15 @@ export interface VenueSize { id: string; label: string; texts: Partial<Record<La
 
 export const sizeKey = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
+/** The query, for reading the sizes in one batch with the rest of a menu (sizesFromRows reads its rows). */
+export const listSizesStmt = (db: Db, venueId: string): Stmt =>
+  db.prepare('SELECT id, label, texts_json, position FROM venue_sizes WHERE venue_id = ? ORDER BY position, label').bind(venueId);
+export function sizesFromRows(rows: unknown[]): VenueSize[] {
+  return (rows as { id: string; label: string; texts_json: string; position: number }[])
+    .map((r) => ({ id: r.id, label: r.label, position: r.position, texts: safeTexts(r.texts_json) }));
+}
 export async function listSizes(db: Db, venueId: string): Promise<VenueSize[]> {
-  const rows = (await db.prepare('SELECT id, label, texts_json, position FROM venue_sizes WHERE venue_id = ? ORDER BY position, label').bind(venueId)
-    .all<{ id: string; label: string; texts_json: string; position: number }>()).results;
-  return rows.map((r) => ({ id: r.id, label: r.label, position: r.position, texts: safeTexts(r.texts_json) }));
+  return sizesFromRows((await listSizesStmt(db, venueId).all()).results);
 }
 
 function safeTexts(json: string): Partial<Record<Lang, string>> {

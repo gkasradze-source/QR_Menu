@@ -4,7 +4,7 @@ import { ctx, published, translateLater } from '../../../lib/http/admin';
 import { categoryPath, loadAdminMenu, photoInUse, type AdminCategory } from '../../../lib/db/admin';
 import { deleteCategory, saveCategory } from '../../../lib/db/categories';
 import { ALL_LANGS, LANG_INFO, RTL, type GuestLang } from '../../../lib/langs';
-import imageJs from '../../../scripts/admin-image.js?raw';
+import { adminImageHref } from '../../../lib/assets';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const id = Astro.params.id ?? '';
@@ -105,22 +105,12 @@ const auto = inUse && inUse.from ? inUse : null;
       <p class="small muted">Only an empty category can be deleted. Move its dishes to another category (open a dish, then “Category”) or remove them first{cat.children.length > 0 ? ', and move the categories inside it' : ''}. To take it off the menu for now, hide it with ◉ in the menu list.</p>
     )}
   </form>
-<script is:inline set:html={imageJs}></script>
+<script is:inline src={adminImageHref()}></script>
 <script is:inline>
 (function () {
   var input = document.getElementById('photo-file'), status = document.getElementById('photo-status'), img = document.getElementById('photo');
-  input.addEventListener('change', async function () {
-    var file = input.files && input.files[0];
-    if (!file) return;
-    var crop = await window.qmImage.cropDialog(file);
-    input.value = '';
-    if (!crop) return;
-    status.textContent = 'Resizing and uploading…';
-    try {
-      var r = await window.qmImage.uploadItemPhoto(input.getAttribute('data-category'), file, 'category', crop);
-      img.src = '/media/p/' + r.key + '-400.webp'; img.hidden = false; img.classList.remove('auto-photo');
-      status.textContent = 'Photo saved.';
-    } catch (e) { status.textContent = 'Upload failed (' + e.message + '). Try a JPEG or PNG under 20 MB.'; }
+  window.qmImage.cropAndUpload(input, 'category', status, function (key) {
+    img.src = '/media/p/' + key + '-400.webp'; img.hidden = false; img.classList.remove('auto-photo');
   });
   var rm = document.getElementById('photo-remove');
   if (rm) rm.addEventListener('click', async function () {

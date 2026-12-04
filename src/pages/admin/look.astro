@@ -2,7 +2,7 @@
 import Admin from '../../layouts/Admin.astro';
 import { ctx, published } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
-import imageJs from '../../scripts/admin-image.js?raw';
+import { adminImageHref } from '../../lib/assets';
 import { LOOK_ACCENT as LOOK_ACC, LOOK_LINES, PATTERNS, parseHome, type PatternKind } from '../../lib/home';
 
 const { db, venueId, userId } = ctx(Astro.locals);
@@ -182,7 +182,7 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
     <p class="hint">Georgian has no tall and narrow letters: Georgian headings use the plain font with it.</p>
     <div class="sticky-actions"><button class="btn block" type="submit">Save look</button></div>
   </form>
-  <script is:inline set:html={imageJs}></script>
+  <script is:inline src={adminImageHref()}></script>
   <script is:inline>
     (function () {
       var input = document.getElementById('logo-file'), status = document.getElementById('logo-status'), img = document.getElementById('logo');
@@ -248,17 +248,10 @@ const ratio = t.logoKey ? (t.logoW ?? 1) / (t.logoH ?? 1) : 1;
         var file = input.files && input.files[0]; if (!file) return;
         status.textContent = 'Uploading…';
         try {
-          var bmp = await window.qmImage.toBitmap(file);
-          if (!bmp.width) throw new Error('This image could not be read');
-          var fd = new FormData();
-          fd.append('f800', await window.qmImage.encode(bmp, 800, false), 'p800');
-          fd.append('f1600', await window.qmImage.encode(bmp, 1600, false), 'p1600');
-          var r = await fetch('/api/admin/home-photo', { method: 'POST', body: fd });
-          var j = await r.json();
-          if (!r.ok) throw new Error(j.error || 'failed');
-          hidden.value = j.key; add.textContent = 'Replace your pattern';
+          var key = await window.qmImage.uploadWidePhoto(file);
+          hidden.value = key; add.textContent = 'Replace your pattern';
           var opt = own.closest('.pat-opt'); opt.hidden = false; own.checked = true;
-          opt.querySelector('.pat-sw').style.setProperty('--pat-img', 'url(/media/p/' + j.key + '-800.webp)');
+          opt.querySelector('.pat-sw').style.setProperty('--pat-img', 'url(/media/p/' + key + '-800.webp)');
           status.textContent = 'Pattern ready. Save the look to show it to guests.';
         } catch (err) { status.textContent = 'Upload failed: ' + err.message; }
         input.value = '';

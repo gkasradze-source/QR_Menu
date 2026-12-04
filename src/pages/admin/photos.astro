@@ -2,7 +2,7 @@
 import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { categoryPath, loadAdminMenu } from '../../lib/db/admin';
-import imageJs from '../../scripts/admin-image.js?raw';
+import { adminImageHref } from '../../lib/assets';
 
 const { db, venueId } = ctx(Astro.locals);
 const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
@@ -22,7 +22,7 @@ const json = JSON.stringify(items).replace(/</g, '\\u003c');
     <div class="sticky-actions"><button class="btn block" id="upload" type="button">Upload checked photos</button></div>
   </section>
   <script type="application/json" id="items" set:html={json}></script>
-  <script is:inline set:html={imageJs}></script>
+  <script is:inline src={adminImageHref()}></script>
 </Admin>
 <script>
   import { unzipSync } from 'fflate';

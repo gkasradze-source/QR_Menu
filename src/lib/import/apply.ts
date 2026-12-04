@@ -77,6 +77,27 @@ async function snapshotStatements(db: Db, blobs: Blobs, state: MenuState, opts: 
   };
 }
 
+/** Snapshots kept per restaurant besides the first (the menu before any import): the import page lists 12. */
+export const SNAPSHOTS_KEPT = 20;
+/** Drops older snapshots (rows and their R2 files) past the newest SNAPSHOTS_KEPT. Never the current one or the
+ *  baseline. Never throws: a failed clean-up must not fail the import that triggered it. */
+export async function pruneSnapshots(db: Db, blobs: Blobs, venueId: string, keep = SNAPSHOTS_KEPT): Promise<number> {
+  try {
+    const old = (await db.prepare(
+      `SELECT id, r2_key FROM snapshots WHERE venue_id = ? AND is_current = 0
+         AND id NOT IN (SELECT id FROM snapshots WHERE venue_id = ? ORDER BY created_at DESC, id DESC LIMIT ?)
+         AND id <> (SELECT id FROM snapshots WHERE venue_id = ? ORDER BY created_at, id LIMIT 1)`,
+    ).bind(venueId, venueId, keep, venueId).all<{ id: string; r2_key: string }>()).results;
+    if (!old.length) return 0;
+    await db.batch(old.map((o) => db.prepare('DELETE FROM snapshots WHERE id = ? AND venue_id = ?').bind(o.id, venueId)));
+    if (blobs.delete) await blobs.delete(old.map((o) => o.r2_key));
+    return old.length;
+  } catch (e) {
+    console.warn('pruneSnapshots', (e as Error).message);
+    return 0;
+  }
+}
+
 /** The first import takes a baseline so the owner can always roll back to the menu before it. */
 export async function ensureBaseline(db: Db, blobs: Blobs, venueId: string, userId: string | null): Promise<string | null> {
   const has = await db.prepare('SELECT id FROM snapshots WHERE venue_id = ? LIMIT 1').bind(venueId).first();
@@ -226,6 +247,7 @@ export async function applySnapshot(
   const after = await loadState(db, venueId);
   const snap = await snapshotStatements(db, blobs, after, { syncRunId, userId });
   await db.batch([...snap.stmts, audit(db, venueId, userId, 'snapshot.create', 'snapshot', snap.id, { syncRunId })]);
+  await pruneSnapshots(db, blobs, venueId);
   return { diff, snapshotId: snap.id, added, changed, archived };
 }
 

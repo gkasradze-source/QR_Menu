@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeBlobs, makeDb } from '../helpers/sqlite-d1';
 import { fileAdapter } from '../../src/lib/import/adapters/file';
-import { applySnapshot, loadState, rollbackTo } from '../../src/lib/import/apply';
+import { applySnapshot, loadState, pruneSnapshots, rollbackTo } from '../../src/lib/import/apply';
 import { diffMenu } from '../../src/lib/import/diff';
 import { canApply, validate } from '../../src/lib/import/validate';
 import type { ColumnMap } from '../../src/lib/import/types';
@@ -149,5 +149,31 @@ describe('import pipeline on the real schema', () => {
     expect(v.warnings.find((w) => w.code === 'count_drop')?.detail).toEqual({ before: 5, after: 1, drop: 80 });
     expect(canApply(v, [])).toBe(false);
     expect(canApply(v, ['count_drop'])).toBe(true);
+  });
+});
+
+describe('snapshot retention', () => {
+  it('keeps the newest ones, the current one and the first, and removes the rest with their files', async () => {
+    const db = makeDb();
+    const blobs = makeBlobs();
+    db.raw.prepare(`INSERT INTO venues (id, slug, name, default_lang) VALUES (?, 'test', 'Test', 'ka')`).run(V);
+    for (let n = 0; n < 30; n++) {
+      const id = 's_' + String(n).padStart(2, '0');
+      const at = `2026-01-01 00:${String(n).padStart(2, '0')}:00`;
+      db.raw.prepare('INSERT INTO snapshots (id, venue_id, r2_key, item_count, is_current, created_at) VALUES (?, ?, ?, 1, ?, ?)')
+        .run(id, V, 'snap/' + id, id === 's_03' ? 1 : 0, at);
+      await blobs.put('snap/' + id, '{}');
+    }
+    expect(await pruneSnapshots(db, blobs, V, 20)).toBe(8);
+    const left = (db.raw.prepare('SELECT id FROM snapshots ORDER BY id').all() as { id: string }[]).map((r) => r.id);
+    expect(left).toHaveLength(22);
+    expect(left).toContain('s_00');
+    expect(left).toContain('s_03');
+    expect(left).not.toContain('s_01');
+    expect(left).not.toContain('s_09');
+    expect(left).toContain('s_10');
+    expect(blobs.store.has('snap/s_05')).toBe(false);
+    expect(blobs.store.has('snap/s_29')).toBe(true);
+    expect(await pruneSnapshots(db, blobs, V, 20)).toBe(0);
   });
 });

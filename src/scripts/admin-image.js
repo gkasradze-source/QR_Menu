@@ -108,5 +108,33 @@ window.qmImage = (function () {
     if (!r.ok) throw new Error('fetch_failed');
     return r.blob();
   }
-  return { variants, uploadItemPhoto, fromUrl, encode, toBitmap, cropDialog };
+  /** The "Add photo" flow on a dish or category page: frame a square, resize, upload, then done(key). */
+  function cropAndUpload(input, field, status, done) {
+    input.addEventListener('change', async function () {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const crop = await cropDialog(file);
+      input.value = '';
+      if (!crop) return;
+      status.textContent = 'Resizing and uploading…';
+      try {
+        const r = await uploadItemPhoto(input.getAttribute('data-' + field), file, field, crop);
+        done(r.key);
+        status.textContent = 'Photo saved.';
+      } catch (e) { status.textContent = 'Upload failed (' + e.message + '). Try a JPEG or PNG under 20 MB.'; }
+    });
+  }
+  /** A wide picture (front page, pattern), never cropped: 800 and 1600 px wide. Returns the stored key. */
+  async function uploadWidePhoto(file) {
+    const bmp = await toBitmap(file);
+    if (!bmp.width) throw new Error('This image could not be read');
+    const fd = new FormData();
+    fd.append('f800', await encode(bmp, 800, false), 'p800');
+    fd.append('f1600', await encode(bmp, 1600, false), 'p1600');
+    const r = await fetch('/api/admin/home-photo', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'failed');
+    return j.key;
+  }
+  return { variants, uploadItemPhoto, fromUrl, encode, toBitmap, cropDialog, cropAndUpload, uploadWidePhoto };
 })();

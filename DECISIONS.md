@@ -184,3 +184,31 @@ Google reviews at the bottom) and asked for the style and Google reviews, brand-
   settings to the platform: 500 calls per restaurant and 1,000 in all by default (`GOOGLE_VENUE_MONTHLY`,
   `GOOGLE_TOTAL_MONTHLY`), so one busy restaurant can't use up the free tier for the others.
 
+
+## Code review (4 Dec 2026)
+
+A review for repeated code and speed. What changed, and why:
+
+- **Indexes on `venue_id`** for dish names, category names, prices and tags (migration 0013). The guest and admin menus
+  read these tables per restaurant, and without the indexes every read scanned the whole table. The same migration
+  drops the old waiter-call table.
+- **Translation over plain `fetch`** instead of the Anthropic SDK. The SDK was about half of the Worker's size. The
+  call keeps the same model, JSON output and retries (408, 409, 429, 5xx, honouring `retry-after`).
+- **Only the light and dark looks remain.** The compass, plate and grid versions, their fonts and the `?theme=` preview
+  are gone. The QR code colour follows the look's accent when a restaurant has none of its own, the same on the print
+  page and the download.
+- **Versioned files under `/assets/`**: the guest styles (one file per look), the guest script, the admin styles, the
+  admin picture tools and the Georgian/Russian admin wording. Each name carries a hash of its content, so browsers keep
+  it for a year and only fetch it again after a change. A page cached before a deploy still gets a file (today's,
+  cached for 5 minutes).
+- **Google reviews** load once per visit, when the section comes into view, and a language switch reuses them.
+- **Admin translation** (Georgian/Russian) groups its patterns by their first letters and remembers what it already
+  translated, so each admin page costs about a third of the time it did.
+- **Menu reads in one round trip**: the guest and admin menus read all their tables in one D1 batch. Saving a dish
+  re-reads only that dish.
+- **Retention**: each restaurant keeps its newest 20 import snapshots plus the first one (the menu before any import)
+  and the current one; older ones and their stored files are removed after an import. Scan records older than 400
+  days are removed now and then, on about 1 in 100 scans.
+- Shared pieces instead of copies: star ratings and sheet close buttons are components; photo crop-and-upload lives in
+  one admin script; colour and QR helpers nobody used are gone; the unused Poster adapter stub is removed (it stays in
+  git history and will be rebuilt when Poster access exists).

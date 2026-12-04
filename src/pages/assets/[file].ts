@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { guestAsset } from '../../lib/guest-assets';
+import { guestAsset } from '../../lib/assets';
 
 export const GET: APIRoute = ({ params }) => {
   const a = guestAsset(params.file ?? '');

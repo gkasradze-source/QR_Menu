@@ -3,7 +3,7 @@
  * (info texts in venues.info_json.tr). Anything the owner leaves empty uses the built-in wording, so an
  * empty object means the menu reads exactly as before.
  */
-import { ALL_LANGS, type GuestLang } from './langs';
+import type { GuestLang } from './langs';
 import { UI, uiText, tagText } from './i18n';
 import { FX_TEXT } from './features';
 import { cleanText, type HomeText } from './home';

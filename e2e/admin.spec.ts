@@ -250,8 +250,8 @@ test.describe('admin', () => {
     await page.getByLabel('The logo already shows the name').check();
     await page.getByRole('button', { name: 'Save name and logo' }).click();
     await expect(page.getByRole('status').first()).toContainText('Guests see the new name');
-    for (const t of ['typeset', 'night', 'compass']) {
-      await page.goto(`/erdinger-batumi?theme=${t}&lang=en`);
+    for (const look of ['light', 'dark']) {
+      await page.goto(`/erdinger-batumi?home=${look}&lang=en#/menu`);
       const title = page.getByRole('heading', { level: 1 });
       await expect(title).toHaveAccessibleName('Erdinger Test Garden');
       const logo = title.locator('img.brand-logo');
@@ -324,8 +324,8 @@ test.describe('admin', () => {
   });
 
   test('the guest menu never links to the admin', async ({ page }) => {
-    for (const t of ['typeset', 'night', 'compass', 'plate', 'grid']) {
-      await page.goto(`/erdinger-batumi?theme=${t}`);
+    for (const look of ['light', 'dark']) {
+      await page.goto(`/erdinger-batumi?home=${look}`);
       await expect(page.locator('a[href*="admin"]')).toHaveCount(0);
     }
   });

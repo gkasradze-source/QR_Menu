@@ -4,7 +4,7 @@ import { adminDate } from '../../lib/i18n';
 import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { safeJson } from '../../lib/db/menu';
-import imageJs from '../../scripts/admin-image.js?raw';
+import { adminImageHref } from '../../lib/assets';
 
 const { db, venueId } = ctx(Astro.locals);
 const runs = (await db.prepare(`SELECT id, kind, status, file_name, summary_json, created_at, applied_at FROM sync_runs WHERE venue_id = ? AND status != 'previewed' ORDER BY created_at DESC LIMIT 12`).bind(venueId)
@@ -72,7 +72,7 @@ const sum = (s: string) => { const o = safeJson<Record<string, number>>(s, {}); 
       </details>
     )}
   </section>
-  <script is:inline set:html={imageJs}></script>
+  <script is:inline src={adminImageHref()}></script>
 </Admin>
 
 <script>
