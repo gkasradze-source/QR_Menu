@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { SESSION_COOKIE, readSession } from './lib/auth/session';
+import { resolveAdminVenue } from './lib/platform';
 import { guestCacheKey, serveCached } from './lib/http/cache';
 import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml, trKa } from './lib/admin-i18n';
 import { RU } from './lib/admin-ru';
@@ -19,7 +20,7 @@ async function translated(res: Response, lang: 'ru' | 'ka'): Promise<Response> {
   return out;
 }
 
-const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
+const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help']);
 const SECURITY: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -54,19 +55,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
     locals.adminLang = adminLangOf(cookies.get(ADMIN_LANG_COOKIE)?.value, request.headers.get('accept-language'));
     if (!open) {
       const s = await readSession(env.DB, cookies.get(SESSION_COOKIE)?.value);
-      const m = s
-        ? await env.DB.prepare(
-          `SELECT m.venue_id, m.role FROM memberships m WHERE m.user_id = ?
-           ORDER BY CASE WHEN m.venue_id = ? THEN 0 ELSE 1 END, m.created_at LIMIT 1`,
-        ).bind(s.user_id, s.venue_id ?? '').first<{ venue_id: string; role: 'owner' | 'editor' }>()
-        : null;
-      if (!s || !m) {
+      const m = s ? await resolveAdminVenue(env.DB, s) : null;
+      // the control room's own pages need no restaurant; a platform user with none is sent there
+      const room = path === '/admin/platform' || path.startsWith('/admin/platform/') || path === '/admin/logout' || path === '/admin/account';
+      if (!s || (!m && !(s.is_platform && room))) {
         if (path.startsWith('/api/')) return secure(Response.json({ error: 'signed_out' }, { status: 401 }), true);
+        if (s?.is_platform) return secure(context.redirect('/admin/platform'), true);
         return secure(context.redirect('/admin/login?next=' + encodeURIComponent(path + url.search)), true);
       }
       locals.user = { id: s.user_id, email: s.email, name: s.name };
-      locals.venueId = m.venue_id;
-      locals.role = m.role;
+      locals.platform = s.is_platform === 1;
+      if (m) {
+        locals.venueId = m.venueId;
+        locals.role = m.role;
+        locals.support = m.support;
+      }
     }
     let res = secure(await next(), true, path === '/admin/qr' && url.searchParams.has('preview'));
     if (locals.adminLang === 'ru' || locals.adminLang === 'ka') res = await translated(res, locals.adminLang);

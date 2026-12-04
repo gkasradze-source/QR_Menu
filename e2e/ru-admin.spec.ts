@@ -28,7 +28,7 @@ async function leftovers(page: Page, names: string[]): Promise<string[]> {
 }
 
 const PAGES = ['/admin', '/admin/import', '/admin/qr', '/admin/look', '/admin/more', '/admin/settings', '/admin/sizes', '/admin/team', '/admin/account',
-  '/admin/bulk', '/admin/photos', '/admin/removed', '/admin/item/new', '/admin/category/new', '/admin/reviews', '/admin/calls', '/admin/front', '/admin/words', '/admin/tags'];
+  '/admin/bulk', '/admin/photos', '/admin/removed', '/admin/item/new', '/admin/category/new', '/admin/reviews', '/admin/calls', '/admin/front', '/admin/words', '/admin/tags', '/admin/platform'];
 
 test('the admin reads in Russian after the switch, and back in English', async ({ page }) => {
   // dish, category and venue names are the restaurant's own text (shown in Russian where it has them): they stay as they are

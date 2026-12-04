@@ -73,7 +73,7 @@ const days = health.lastImportAt ? Math.floor((Date.now() - new Date(health.last
 ---
 <Admin title={menu.venue.name} nav="menu">
   <a slot="top" class="btn small secondary" href={`/${menu.venue.slug}`} target="_blank" rel="noopener">View menu</a>
-  {health.importStale && (
+  {health.importStale && health.total > 0 && (
     <p class="notice warn">
       {days === null ? 'No POS export has been imported yet, so prices come from the seed menu.' : `The last import was ${days} days ago.`}
       {' '}<a href="/admin/import">Import the latest export</a> so prices stay right.

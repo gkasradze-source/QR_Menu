@@ -22,8 +22,8 @@ export async function createSession(db: Db, userId: string, venueId: string | nu
 export async function readSession(db: Db, token: string | undefined) {
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const row = await db.prepare(
-    'SELECT s.user_id, s.venue_id, s.expires_at, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?',
-  ).bind(await sha256Hex(token)).first<{ user_id: string; venue_id: string | null; expires_at: string; email: string; name: string }>();
+    'SELECT s.user_id, s.venue_id, s.expires_at, u.email, u.name, u.is_platform FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?',
+  ).bind(await sha256Hex(token)).first<{ user_id: string; venue_id: string | null; expires_at: string; email: string; name: string; is_platform: number }>();
   if (!row || new Date(row.expires_at) < new Date()) return null;
   return row;
 }
