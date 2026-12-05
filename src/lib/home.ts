@@ -128,6 +128,11 @@ export function starterHome(sections: { id: string; name: HomeText }[]): HomeCon
 
 /** The page background of each look, for the phone's status bar and home screen icon. */
 export const HOME_BG: Record<HomeLook, string> = { light: '#f7f1e6', dark: '#0b0906' };
+/** Each look's own accent and line colours (guest-home.css), used until the owner picks theirs. */
+export const LOOK_ACCENT: Record<HomeLook, string> = { light: '#c8102e', dark: '#dcae52' };
+export const LOOK_LINES: Record<HomeLook, string> = { light: '#b8915a', dark: '#dcae52' };
+/** The accent guests see: the owner's own, else the look's. */
+export const lookAccent = (h: HomeConfig): string => h.accent ?? LOOK_ACCENT[h.look];
 
 /** CSS variables for the owner's colours on the front page (empty when the look's own are kept). */
 export function homeColorVars(h: HomeConfig): string {

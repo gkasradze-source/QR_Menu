@@ -391,7 +391,7 @@ export const RU: Record<string, string> = {
   'Remove logo': 'Удалить логотип',
   'PNG with a transparent background works best. Wide or square, it is never cropped.': 'Лучше всего PNG с прозрачным фоном. Широкий или квадратный — он никогда не обрезается.',
   'The logo already shows the name: show only the logo': 'Название уже есть на логотипе: показывать только логотип',
-  'Put the logo on a white backing (for a dark logo on the Night table version)': 'Положить логотип на белую подложку (для тёмного логотипа в варианте «Ночной стол»)',
+  'Put the logo on a white backing (for a dark logo on the dark look)': 'Положить логотип на белую подложку (для тёмного логотипа в тёмном оформлении)',
   'How guests see it': 'Как это видят гости',
   'Save name and logo': 'Сохранить название и логотип',
   'Uploading…': 'Загружаем…',

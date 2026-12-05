@@ -1,6 +1,6 @@
 ---
 /** Help for restaurant staff, in Georgian: the everyday jobs in the admin. Public, so it can be sent as a link. */
-import css from '../styles/admin.css?raw';
+import { adminCssHref } from '../lib/assets';
 const phone = (Astro.locals.runtime.env.SUPPORT_PHONE ?? '').trim();
 const wa = phone.replace(/[^\d]/g, '');
 Astro.response.headers.set('Cache-Control', 'public, max-age=3600');
@@ -13,7 +13,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=3600');
 <meta name="color-scheme" content="light dark" />
 <title>დახმარება · QR მენიუ</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<style is:inline set:html={css}></style>
+<link rel="stylesheet" href={adminCssHref()} />
 <style is:inline>
   .help h2{font-size:18px;margin:0 0 8px}
   .help ol,.help ul{margin:0;padding-left:22px}

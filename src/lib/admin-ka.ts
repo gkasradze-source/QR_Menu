@@ -372,7 +372,7 @@ export const KA: Record<string, string> = {
   "Remove logo": "ლოგოს წაშლა",
   "PNG with a transparent background works best. Wide or square, it is never cropped.": "საუკეთესოა PNG გამჭვირვალე ფონით. ფართო თუ კვადრატული, არასდროს იჭრება.",
   "The logo already shows the name: show only the logo": "ლოგოზე სახელი უკვე წერია: აჩვენეთ მხოლოდ ლოგო",
-  "Put the logo on a white backing (for a dark logo on the Night table version)": "ლოგო თეთრ ფონზე (მუქი ლოგოსთვის მუქ იერსახეზე)",
+  "Put the logo on a white backing (for a dark logo on the dark look)": "ლოგო თეთრ ფონზე (მუქი ლოგოსთვის მუქ იერსახეზე)",
   "How guests see it": "როგორ ხედავენ სტუმრები",
   "Save name and logo": "სახელისა და ლოგოს შენახვა",
   "Uploading…": "იტვირთება…",

@@ -3,7 +3,7 @@ import Admin from '../../layouts/Admin.astro';
 import { ctx } from '../../lib/http/admin';
 import { audit, getVenue } from '../../lib/db/admin';
 import { newId, shortCode } from '../../lib/ids';
-import { parseHome } from '../../lib/home';
+import { lookAccent, parseHome } from '../../lib/home';
 import { parseQrDesign, qrInk, qrSvgStyled, scannable, DEFAULT_CTA, NAME_COLORS, type QrDesign } from '../../lib/qr';
 
 const { db, venueId, userId } = ctx(Astro.locals);
@@ -48,9 +48,9 @@ const print = Astro.url.searchParams.has('print');
 const preview = print && Astro.url.searchParams.has('preview');
 const design = preview ? designFrom((k) => Astro.url.searchParams.get(k)) : parseQrDesign((await db.prepare('SELECT qr_json FROM venues WHERE id = ?').bind(venueId).first<{ qr_json: string }>())?.qr_json);
 if (preview) tables = tables.slice(0, 1);
-// "your accent colour": the one chosen under Look, else the older version accent
-const lookAccent = parseHome((await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>())?.home_json).accent ?? venue.theme.accent;
-const ink = qrInk(design, lookAccent);
+// "your accent colour": the one chosen under Look, else the look's own
+const accent = lookAccent(parseHome((await db.prepare('SELECT home_json FROM venues WHERE id = ?').bind(venueId).first<{ home_json: string }>())?.home_json));
+const ink = qrInk(design, accent);
 const nameInk = design.nameColor || ink;
 const nameIsPreset = !design.nameColor || NAME_COLORS.some((c) => c.hex === design.nameColor);
 const logoHref = design.logo && venue.theme.logoKey ? `/media/${venue.theme.logoKey}` : null;
@@ -153,7 +153,7 @@ const layout = (['card', 'tent', 'sticker'] as const).includes(Astro.url.searchP
       </div>
       <div class="qr-design-controls">
       <fieldset class="opts"><legend>Code colour</legend>
-        <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== lookAccent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
+        <label class="check"><input type="radio" name="color" value="accent" checked={design.color === 'accent'} /> Your accent colour {ink !== accent && design.color === 'accent' && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>
         <label class="check"><input type="radio" name="color" value="black" checked={design.color === 'black'} /> Black</label>
         <label class="check"><input type="radio" name="color" value="custom" checked={design.color === 'custom'} /> Another colour <input type="color" name="customColor" value={design.customColor} aria-label="Code colour" style="width:48px;height:32px;padding:2px;margin-inline-start:6px" />
           {design.color === 'custom' && scannable(design.customColor) !== design.customColor && <span class="small muted">(too light to scan, so near-black is used)</span>}</label>

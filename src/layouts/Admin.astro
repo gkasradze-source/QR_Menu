@@ -1,5 +1,5 @@
 ---
-import css from '../styles/admin.css?raw';
+import { adminCssHref } from '../lib/assets';
 import { ADMIN_LANGS } from '../lib/admin-i18n';
 interface Props { title: string; back?: string; nav?: 'menu' | 'import' | 'qr' | 'look' | 'more' }
 const { title, back, nav } = Astro.props;
@@ -32,7 +32,7 @@ const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6
 <meta name="color-scheme" content="light dark" />
 <title>{title} · Menu admin</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<style is:inline set:html={css}></style>
+<link rel="stylesheet" href={adminCssHref()} />
 </head>
 <body class:list={{ 'no-nav': nav === undefined }}>
 <header class="top">

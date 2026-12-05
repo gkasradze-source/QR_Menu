@@ -1,26 +1,20 @@
 import { defineMiddleware } from 'astro:middleware';
 import { PLATFORM_COOKIE, SESSION_COOKIE, readSession } from './lib/auth/session';
-import { resolveAdminVenue } from './lib/platform';
+import { RESERVED_SLUGS as RESERVED, resolveAdminVenue } from './lib/platform';
 import { guestCacheKey, serveCached } from './lib/http/cache';
 import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml, trKa } from './lib/admin-i18n';
-import { RU } from './lib/admin-ru';
-import { KA } from './lib/admin-ka';
-import adminI18nJs from './scripts/admin-i18n.js?raw';
+import { adminI18nHref } from './lib/assets';
 
-const RU_SCRIPT = `<script>window.__qmRU=${JSON.stringify(RU).replace(/</g, '\\u003c')};${adminI18nJs}</script>`;
-
-/** A Russian admin page: the HTML translated, plus the dictionary and translator for what its scripts write. */
-const KA_SCRIPT = `<script>window.__qmRU=${JSON.stringify(KA).replace(/</g, '\\u003c')};${adminI18nJs}</script>`;
-/** The finished admin page in Russian or Georgian (pages are written in English). */
+/** The finished admin page in Russian or Georgian (pages are written in English): the HTML translated, plus the
+ *  dictionary and translator for what its scripts write, as one file the browser keeps (src/lib/assets.ts). */
 async function translated(res: Response, lang: 'ru' | 'ka'): Promise<Response> {
   if (!res.headers.get('Content-Type')?.startsWith('text/html') || !res.body) return res;
-  const html = translateHtml(await res.text(), lang === 'ka' ? trKa : undefined).replace(/<body([^>]*)>/i, (b) => b + (lang === 'ka' ? KA_SCRIPT : RU_SCRIPT));
+  const html = translateHtml(await res.text(), lang === 'ka' ? trKa : undefined).replace(/<body([^>]*)>/i, (b) => `${b}<script src="${adminI18nHref(lang)}"></script>`);
   const out = new Response(html, res);
   out.headers.set('Content-Language', lang);
   return out;
 }
 
-const RESERVED = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help', 'platform']);
 const SECURITY: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -89,7 +83,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return res;
   }
 
-  // Guest menu pages: edge-cached per language, purged on publish. Theme and front page previews (?theme=, ?home=)
+  // Guest menu pages: edge-cached per language, purged on publish. Look and layout previews (?home=, ?layout=)
   // are the owner checking a look: rendered fresh, never cached.
   if (request.method === 'GET' && first && !url.searchParams.has('home') && !RESERVED.has(first) && /^\/[a-z0-9-]+\/?$/.test(path)) {
     const key = guestCacheKey(url, request.headers.get('accept-language'));

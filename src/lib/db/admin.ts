@@ -2,6 +2,7 @@
 import { sourceHash } from '../hash';
 import { newId } from '../ids';
 import type { Db, Stmt } from './types';
+import { groupBy, readAll } from './read';
 import { parseWords, type Words } from '../words';
 import { LANGS, parseInfo, parseTheme, type Lang, type Tag, type VenueInfo, type VenueTheme } from './menu';
 import { parseExtraLangs, venueLangs, type ExtraLang, type GuestLang } from '../langs';
@@ -64,51 +65,60 @@ export interface AdminItem {
 export interface AdminCategory { id: string; parentId: string | null; name: string; photoKey: string | null; names: PerLang<string>; position: number; visible: boolean; source: string; children: AdminCategory[]; items: AdminItem[] }
 export interface AdminMenu { venue: AdminVenue; roots: AdminCategory[]; items: AdminItem[]; categories: Map<string, AdminCategory> }
 
-/** show: the admin's language; category names and dish labels read in it where the menu has them, else in the main language */
-export async function loadAdminMenu(db: Db, venueId: string, show?: string): Promise<AdminMenu> {
+/** show: the admin's language; category names and dish labels read in it where the menu has them, else in the main language.
+ *  onlyItem: load every category but just this one dish (a dish's page and its save don't need the other 150). */
+export async function loadAdminMenu(db: Db, venueId: string, show?: string, onlyItem?: string): Promise<AdminMenu> {
   const venue = await getVenue(db, venueId);
   const src = venue.defaultLang;
-  const [cats, catTr, items, itemTr, prices, tags, allergens] = await Promise.all([
-    db.prepare('SELECT id, parent_id, position, is_visible, source, photo_key FROM categories WHERE venue_id = ? ORDER BY position').bind(venueId)
-      .all<{ id: string; parent_id: string | null; position: number; is_visible: number; source: string; photo_key: string | null }>(),
-    db.prepare('SELECT category_id AS id, lang, COALESCE(name_override, name) AS name FROM category_translations WHERE venue_id = ?').bind(venueId).all<{ id: string; lang: string; name: string }>(),
-    db.prepare('SELECT id, category_id, pos_id, source, position, photo_key, is_visible, is_available, available_override, kcal, allergens_checked FROM items WHERE venue_id = ? AND is_archived = 0 ORDER BY position').bind(venueId)
-      .all<{ id: string; category_id: string; pos_id: string | null; source: 'pos' | 'admin'; position: number; photo_key: string | null; is_visible: number; is_available: number; available_override: number | null; kcal: number | null; allergens_checked: number }>(),
-    db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(venueId)
-      .all<{ id: string; lang: string; name: string; name_override: string | null; description: string; source_hash: string; reviewed: number }>(),
-    db.prepare('SELECT id, item_id, label, label_override, price_minor, override_minor, source, is_visible FROM item_prices WHERE venue_id = ? ORDER BY position').bind(venueId)
-      .all<{ id: string; item_id: string; label: string; label_override: string | null; price_minor: number; override_minor: number | null; source: 'pos' | 'admin'; is_visible: number }>(),
-    db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(venueId).all<{ item_id: string; tag: Tag }>(),
-    db.prepare('SELECT item_id, allergen FROM item_allergens WHERE venue_id = ?').bind(venueId).all<{ item_id: string; allergen: Allergen }>(),
-  ]);
-  const group = <T extends { id: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) m.set(r.id, [...(m.get(r.id) ?? []), r]); return m; };
-  const trBy = group(itemTr.results);
-  const catTrBy = group(catTr.results);
-  const priceBy = new Map<string, AdminPrice[]>();
-  for (const p of prices.results) {
-    priceBy.set(p.item_id, [...(priceBy.get(p.item_id) ?? []), {
-      id: p.id, label: p.label_override ?? p.label, posLabel: p.label, labelOverride: p.label_override,
-      minor: p.price_minor, overrideMinor: p.override_minor, source: p.source, visible: !!p.is_visible,
-    }]);
-  }
-  const tagBy = new Map<string, Tag[]>();
-  for (const t of tags.results) tagBy.set(t.item_id, [...(tagBy.get(t.item_id) ?? []), t.tag]);
-  const allergenBy = new Map<string, Allergen[]>();
-  for (const a of allergens.results) allergenBy.set(a.item_id, [...(allergenBy.get(a.item_id) ?? []), a.allergen]);
+  // the dish-level reads, for the whole menu or one dish; all seven go to D1 in one batch
+  const one = onlyItem !== undefined;
+  const itemSql = (sql: string, col: string, order = '') => db.prepare(sql + (one ? ` AND ${col} = ?` : '') + order)
+    .bind(...(one ? [venueId, onlyItem] : [venueId]));
+  const [cats, catTr, items, itemTr, prices, tags, allergens] = await readAll(db, [
+    db.prepare('SELECT id, parent_id, position, is_visible, source, photo_key FROM categories WHERE venue_id = ? ORDER BY position').bind(venueId),
+    db.prepare('SELECT category_id AS id, lang, COALESCE(name_override, name) AS name FROM category_translations WHERE venue_id = ?').bind(venueId),
+    itemSql('SELECT id, category_id, pos_id, source, position, photo_key, is_visible, is_available, available_override, kcal, allergens_checked FROM items WHERE venue_id = ? AND is_archived = 0', 'id', ' ORDER BY position'),
+    itemSql('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?', 'item_id'),
+    itemSql('SELECT id, item_id, label, label_override, price_minor, override_minor, source, is_visible FROM item_prices WHERE venue_id = ?', 'item_id', ' ORDER BY position'),
+    itemSql('SELECT item_id, tag FROM item_tags WHERE venue_id = ?', 'item_id'),
+    itemSql('SELECT item_id, allergen FROM item_allergens WHERE venue_id = ?', 'item_id'),
+  ]) as [
+    { id: string; parent_id: string | null; position: number; is_visible: number; source: string; photo_key: string | null }[],
+    { id: string; lang: string; name: string }[],
+    { id: string; category_id: string; pos_id: string | null; source: 'pos' | 'admin'; position: number; photo_key: string | null; is_visible: number; is_available: number; available_override: number | null; kcal: number | null; allergens_checked: number }[],
+    { id: string; lang: string; name: string; name_override: string | null; description: string; source_hash: string; reviewed: number }[],
+    { id: string; item_id: string; label: string; label_override: string | null; price_minor: number; override_minor: number | null; source: 'pos' | 'admin'; is_visible: number }[],
+    { item_id: string; tag: Tag }[],
+    { item_id: string; allergen: Allergen }[],
+  ];
+  const trBy = groupBy(itemTr, (r) => r.id);
+  const catTrBy = groupBy(catTr, (r) => r.id);
+  const priceBy = groupBy(prices.map((p): AdminPrice & { item: string } => ({
+    item: p.item_id, id: p.id, label: p.label_override ?? p.label, posLabel: p.label, labelOverride: p.label_override,
+    minor: p.price_minor, overrideMinor: p.override_minor, source: p.source, visible: !!p.is_visible,
+  })), (p) => p.item);
+  const tagBy = groupBy(tags, (t) => t.item_id);
+  const allergenBy = groupBy(allergens, (a) => a.item_id);
 
   const categories = new Map<string, AdminCategory>();
-  for (const c of cats.results) {
+  for (const c of cats) {
     const rows = catTrBy.get(c.id) ?? [];
     const names = Object.fromEntries(venue.langs.map((l) => [l, rows.find((r) => r.lang === l)?.name ?? ''])) as PerLang<string>;
     categories.set(c.id, { id: c.id, parentId: c.parent_id, photoKey: c.photo_key, name: (show && names[show as GuestLang]) || names[src] || rows[0]?.name || '—', names, position: c.position, visible: !!c.is_visible, source: c.source, children: [], items: [] });
   }
   const all: AdminItem[] = [];
-  for (const i of items.results) {
+  // the source texts' fingerprints, computed side by side
+  const hashes = await Promise.all(items.map((i) => {
+    const rows = trBy.get(i.id) ?? [];
+    const s = rows.find((r) => r.lang === src) ?? rows[0];
+    return sourceHash(s ? (s.name_override || s.name) : '', s?.description ?? '');
+  }));
+  for (const [n, i] of items.entries()) {
     const rows = trBy.get(i.id) ?? [];
     const s = rows.find((r) => r.lang === src) ?? rows[0];
     const name = s ? (s.name_override || s.name) : '';
     const desc = s?.description ?? '';
-    const hash = await sourceHash(name, desc);
+    const hash = hashes[n]!;
     const tr = {} as AdminItem['tr'];
     const translations = {} as AdminItem['translations'];
     for (const l of venue.langs) {
@@ -120,8 +130,8 @@ export async function loadAdminMenu(db: Db, venueId: string, show?: string): Pro
       id: i.id, categoryId: i.category_id, posId: i.pos_id, source: i.source, position: i.position,
       name, label: (show && show !== src && translations[show as GuestLang]?.name) || name, posName: s?.name ?? '', nameOverridden: !!s?.name_override, description: desc,
       photoKey: i.photo_key, visible: !!i.is_visible, isAvailable: !!i.is_available, availableOverride: i.available_override,
-      soldOut: !(i.available_override ?? i.is_available), prices: priceBy.get(i.id) ?? [], tags: tagBy.get(i.id) ?? [], tr, translations,
-      allergensChecked: !!i.allergens_checked, allergens: ALLERGENS.filter((a) => allergenBy.get(i.id)?.includes(a)), kcal: i.kcal ?? null,
+      soldOut: !(i.available_override ?? i.is_available), prices: (priceBy.get(i.id) ?? []).map(({ item: _i, ...p }) => p), tags: tagBy.get(i.id)?.map((t) => t.tag) ?? [], tr, translations,
+      allergensChecked: !!i.allergens_checked, allergens: ALLERGENS.filter((a) => allergenBy.get(i.id)?.some((x) => x.allergen === a)), kcal: i.kcal ?? null,
     };
     all.push(item);
     categories.get(i.category_id)?.items.push(item);
@@ -205,7 +215,7 @@ export function parseKcal(raw: string): number | null | undefined {
 }
 
 export async function saveItem(db: Db, venueId: string, userId: string, itemId: string, edit: ItemEdit, extra: Stmt[] = []): Promise<void> {
-  const menu = await loadAdminMenu(db, venueId);
+  const menu = await loadAdminMenu(db, venueId, undefined, itemId);
   const item = menu.items.find((i) => i.id === itemId);
   if (!item) throw new Error('item_not_found');
   const src = menu.venue.defaultLang;

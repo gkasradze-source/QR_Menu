@@ -4,7 +4,7 @@ import { ctx, published } from '../../lib/http/admin';
 import { audit, loadAdminMenu, photoInUse, type AdminCategory } from '../../lib/db/admin';
 import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
 import { MAX_TILES, cleanHref, parseHome, starterHome, type HomeConfig, type HomeText, type HomeTile, type TileTo } from '../../lib/home';
-import imageJs from '../../scripts/admin-image.js?raw';
+import { adminImageHref } from '../../lib/assets';
 
 const { db, venueId, userId } = ctx(Astro.locals);
 const menu = await loadAdminMenu(db, venueId, Astro.locals.adminLang);
@@ -192,7 +192,7 @@ const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undef
     </section>
     <p class="sticky-save"><button class="btn block" type="submit">Save front page</button></p>
   </form>
-  <script is:inline set:html={imageJs}></script>
+  <script is:inline src={adminImageHref()}></script>
   <script is:inline>
     (function () {
       var form = document.getElementById('front');
@@ -217,15 +217,7 @@ const field = (l: GuestLang) => ({ lang: l, dir: RTL.includes(l) ? 'rtl' : undef
           var file = input.files && input.files[0]; if (!file) return;
           status.textContent = 'Uploading…';
           try {
-            var bmp = await window.qmImage.toBitmap(file);
-            if (!bmp.width) throw new Error('This image could not be read');
-            var fd = new FormData();
-            fd.append('f800', await window.qmImage.encode(bmp, 800, false), 'p800');
-            fd.append('f1600', await window.qmImage.encode(bmp, 1600, false), 'p1600');
-            var r = await fetch('/api/admin/home-photo', { method: 'POST', body: fd });
-            var j = await r.json();
-            if (!r.ok) throw new Error(j.error || 'failed');
-            set(j.key); status.textContent = 'Photo ready. Save the front page to show it to guests.';
+            set(await window.qmImage.uploadWidePhoto(file)); status.textContent = 'Photo ready. Save the front page to show it to guests.';
           } catch (err) { status.textContent = 'Upload failed: ' + err.message; }
           input.value = '';
         });

@@ -32,15 +32,27 @@ describe('guest page cache purge', () => {
     }
   });
 
-  it('does not cache theme previews', () => {
-    expect(guestCacheKey(new URL('https://m.example/v?theme=night'), null)).toBeNull();
+  it('does not cache layout previews; the retired ?theme= no longer skips the cache', () => {
     expect(guestCacheKey(new URL('https://m.example/v?layout=rounds'), null)).toBeNull();
-    expect(guestCacheKey(new URL('https://m.example/v?theme=plate&lang=en'), null)).toBeNull();
+    expect(guestCacheKey(new URL('https://m.example/v?theme=plate&lang=en'), null)).toBe(guestCacheKey(new URL('https://m.example/v?lang=en'), null));
   });
 
   it('never throws when the cache refuses a delete', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     fakeCache(async () => { throw new Error('Too many subrequests.'); });
     await expect(purgeVenue('https://m.example', 'v', {})).resolves.toBeUndefined();
+  });
+
+  it('on a custom domain, purges the zone cache in every guest language', async () => {
+    fakeCache(async () => true);
+    const bodies: string[] = [];
+    vi.stubGlobal('fetch', async (_u: string, init: RequestInit) => { bodies.push(String(init.body)); return new Response('{}'); });
+    await purgeVenue('https://menu.example', 'v', { CF_PURGE_TOKEN: 't', CF_ZONE_ID: 'z' });
+    vi.unstubAllGlobals();
+    const files = (JSON.parse(bodies[0]!) as { files: string[] }).files;
+    expect(files).toContain('https://menu.example/v');
+    expect(files).toContain('https://menu.example/v?lang=tr');
+    expect(files).toContain('https://menu.example/v?lang=he');
+    expect(files.length).toBeLessThanOrEqual(30); // the zone purge API takes 30 files a call
   });
 });

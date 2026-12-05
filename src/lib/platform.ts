@@ -5,7 +5,7 @@ import { hashPassword } from './auth/password';
 import { newId, randomBase32 } from './ids';
 
 export const PLANS = ['Pilot (free)', 'Local', 'Tourist', 'Resort'] as const;
-export const RESERVED_SLUGS = new Set(['admin', 'api', 'media', 't', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help', 'platform']);
+export const RESERVED_SLUGS = new Set(['admin', 'api', 'media', 't', 'assets', 'staff', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt', 'help', 'platform']);
 
 /** Today in Georgia (UTC+4), as YYYY-MM-DD. */
 export const georgiaDay = (now = Date.now()) => new Date(now + 4 * 3600_000).toISOString().slice(0, 10);

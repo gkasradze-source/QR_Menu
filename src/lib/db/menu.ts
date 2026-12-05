@@ -1,5 +1,6 @@
 import { sourceHash } from '../hash';
-import { listSizes, sizeKey, sizeTexts } from './venue-sizes';
+import { listSizesStmt, sizeKey, sizeTexts, sizesFromRows } from './venue-sizes';
+import { groupBy, readAll } from './read';
 import type { Db } from './types';
 import { parseFeatures, type Allergen, type Features } from '../features';
 import { parseHome, type HomeConfig } from '../home';
@@ -11,11 +12,9 @@ export { BUILTIN_TAGS as TAGS } from '../words';
 /** a built-in tag (vegan, spicy, ...) or one of the venue's own (c + id); see src/lib/words.ts */
 export type Tag = string;
 
-export type ThemeStyle = 'typeset' | 'night' | 'compass' | 'plate' | 'grid';
-/** logoW/logoH: pixel size of the stored logo (for layout without jumps). logoHasName: the logo already shows the name, so guests see the logo in place of the text name. logoPlate: a white backing so a dark logo shows on dark versions. */
-export interface VenueTheme { style: ThemeStyle; accent: string; photos: boolean; logoKey?: string; logoW?: number; logoH?: number; logoHasName?: boolean; logoPlate?: boolean;
-  /** the dish at the top of the Black plate menu: a dish id, 'none', or unset for the automatic pick */
-  featured?: string;
+/** Stored in venues.theme_json. The look itself (light/dark, colours, fonts) lives in home_json (src/lib/home.ts).
+ *  logoW/logoH: pixel size of the stored logo (for layout without jumps). logoHasName: the logo already shows the name, so guests see the logo in place of the text name. logoPlate: a white backing so a dark logo shows on the dark look. */
+export interface VenueTheme { photos: boolean; logoKey?: string; logoW?: number; logoH?: number; logoHasName?: boolean; logoPlate?: boolean;
   /** the name under the icon when a guest adds the menu to the phone's home screen; unset = the first 12 letters of the name */
   appName?: string }
 /** tr: the price note, hours and address in other languages (the plain fields are the main language) */
@@ -28,13 +27,12 @@ export interface VenueRow {
 
 export function parseTheme(json: string): VenueTheme {
   const t = safeJson<Partial<VenueTheme>>(json, {});
-  const style: ThemeStyle = t.style === 'night' || t.style === 'compass' || t.style === 'plate' || t.style === 'grid' ? t.style : 'typeset';
   const dim = (n: unknown) => (typeof n === 'number' && n >= 1 && n <= 4096 ? Math.round(n) : undefined);
   const logo = t.logoKey && /^l\/[a-f0-9]{16,64}\.webp$/.test(t.logoKey)
     ? { logoKey: t.logoKey, logoW: dim(t.logoW) ?? 192, logoH: dim(t.logoH) ?? 192, logoHasName: t.logoHasName === true, logoPlate: t.logoPlate === true }
     : {};
-  return { style, accent: /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? t.accent! : '#0b3d91', photos: t.photos !== false, ...logo,
-    ...(typeof t.featured === 'string' && /^[\w-]{1,64}$/.test(t.featured) ? { featured: t.featured } : {}),
+  // older venues also stored a version name (style), an accent and a featured dish: the light/dark look replaced them
+  return { photos: t.photos !== false, ...logo,
     ...(typeof t.appName === 'string' && t.appName.trim() ? { appName: t.appName.trim().slice(0, 30) } : {}) };
 }
 export function parseInfo(json: string): VenueInfo {
@@ -75,20 +73,24 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
   if (!v) return null;
   const src = (LANGS as readonly string[]).includes(v.default_lang) ? (v.default_lang as Lang) : 'ka';
   const langs = venueLangs(parseExtraLangs(v.extra_langs));
-  const [cats, catTr, items, itemTr, prices, tags, allergens] = await Promise.all([
-    db.prepare('SELECT id, parent_id, position, photo_key FROM categories WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id).all<{ id: string; parent_id: string | null; position: number; photo_key: string | null }>(),
-    db.prepare('SELECT category_id AS id, lang, name, name_override, description, source_hash, reviewed FROM category_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
+  // one round trip for the whole menu (D1 batch), each table read through its venue_id index (migration 0013)
+  const [catRows, catTrRows, itemRows, itemTrRows, priceRows, tagRows, allergenRows, sizeRows] = await readAll(db, [
+    db.prepare('SELECT id, parent_id, position, photo_key FROM categories WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id),
+    db.prepare('SELECT category_id AS id, lang, name, name_override, description, source_hash, reviewed FROM category_translations WHERE venue_id = ?').bind(v.id),
     db.prepare(`SELECT id, category_id, is_available, available_override, photo_key, position, kcal, allergens_checked FROM items
-                 WHERE venue_id = ? AND is_visible = 1 AND is_archived = 0 ORDER BY position`).bind(v.id)
-      .all<{ id: string; category_id: string; is_available: number; available_override: number | null; photo_key: string | null; position: number; kcal: number | null; allergens_checked: number }>(),
-    db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(v.id).all<TrRow>(),
+                 WHERE venue_id = ? AND is_visible = 1 AND is_archived = 0 ORDER BY position`).bind(v.id),
+    db.prepare('SELECT item_id AS id, lang, name, name_override, description, source_hash, reviewed FROM item_translations WHERE venue_id = ?').bind(v.id),
     // a size the owner took off the menu isn't sent; a dish with every size off isn't shown
-    db.prepare('SELECT item_id, COALESCE(label_override, label) AS label, price_minor, override_minor FROM item_prices WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id)
-      .all<{ item_id: string; label: string; price_minor: number; override_minor: number | null }>(),
-    db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(v.id).all<{ item_id: string; tag: Tag }>(),
-    db.prepare('SELECT item_id, allergen FROM item_allergens WHERE venue_id = ?').bind(v.id).all<{ item_id: string; allergen: Allergen }>(),
+    db.prepare('SELECT item_id, COALESCE(label_override, label) AS label, price_minor, override_minor FROM item_prices WHERE venue_id = ? AND is_visible = 1 ORDER BY position').bind(v.id),
+    db.prepare('SELECT item_id, tag FROM item_tags WHERE venue_id = ?').bind(v.id),
+    db.prepare('SELECT item_id, allergen FROM item_allergens WHERE venue_id = ?').bind(v.id),
+    listSizesStmt(db, v.id),
   ]);
+  const cats = catRows as { id: string; parent_id: string | null; position: number; photo_key: string | null }[];
+  const items = itemRows as { id: string; category_id: string; is_available: number; available_override: number | null; photo_key: string | null; position: number; kcal: number | null; allergens_checked: number }[];
+  const prices = priceRows as { item_id: string; label: string; price_minor: number; override_minor: number | null }[];
 
+  // texts per language; the source text's fingerprint says whether a translation is still current
   const texts = async (rows: TrRow[] | undefined): Promise<{ name: Texts; description: Texts }> => {
     const by = new Map((rows ?? []).map((r) => [r.lang, r]));
     const s = by.get(src) ?? rows?.[0];
@@ -105,42 +107,39 @@ export async function loadPublicMenu(db: Db, slug: string): Promise<PublicMenu |
     }
     return { name, description };
   };
-  const group = <T extends { id: string }>(rows: T[]) => {
-    const m = new Map<string, T[]>();
-    for (const r of rows) m.set(r.id, [...(m.get(r.id) ?? []), r]);
-    return m;
-  };
-  const catTexts = group(catTr.results);
-  const itemTexts = group(itemTr.results);
-  const own = new Map((await listSizes(db, v.id)).map((z) => [sizeKey(z.label), z]));
-  const pricesBy = new Map<string, PublicPrice[]>();
-  for (const p of prices.results) {
-    const label = p.label;
-    pricesBy.set(p.item_id, [...(pricesBy.get(p.item_id) ?? []), { label: sizeTexts(label, own), minor: p.override_minor ?? p.price_minor }]);
-  }
-  const tagsBy = new Map<string, Tag[]>();
-  for (const t of tags.results) tagsBy.set(t.item_id, [...(tagsBy.get(t.item_id) ?? []), t.tag]);
-  const allergensBy = new Map<string, Allergen[]>();
-  for (const a of allergens.results) allergensBy.set(a.item_id, [...(allergensBy.get(a.item_id) ?? []), a.allergen]);
+  const catTexts = groupBy(catTrRows as TrRow[], (r) => r.id);
+  const itemTexts = groupBy(itemTrRows as TrRow[], (r) => r.id);
+  const own = new Map(sizesFromRows(sizeRows ?? []).map((z) => [sizeKey(z.label), z]));
+  const pricesBy = groupBy(prices, (p) => p.item_id);
+  const tagsBy = groupBy(tagRows as { item_id: string; tag: Tag }[], (t) => t.item_id);
+  const allergensBy = groupBy(allergenRows as { item_id: string; allergen: Allergen }[], (a) => a.item_id);
 
+  // the fingerprints are computed side by side, not one after another
+  const shown = items.filter((i) => pricesBy.has(i.id)); // an item with no price is not shown to guests
+  const [itemT, catT] = await Promise.all([
+    Promise.all(shown.map((i) => texts(itemTexts.get(i.id)))),
+    Promise.all(cats.map((c) => texts(catTexts.get(c.id)))),
+  ]);
   const itemsByCat = new Map<string, PublicItem[]>();
-  for (const i of items.results) {
-    const ps = pricesBy.get(i.id) ?? [];
-    if (!ps.length) continue; // an item with no price is not shown to guests
-    const t = await texts(itemTexts.get(i.id));
+  shown.forEach((i, n) => {
+    const t = itemT[n]!;
     const avail = i.available_override ?? i.is_available;
-    itemsByCat.set(i.category_id, [...(itemsByCat.get(i.category_id) ?? []), {
-      id: i.id, name: t.name, description: t.description, prices: ps, tags: tagsBy.get(i.id) ?? [],
+    const item: PublicItem = {
+      id: i.id, name: t.name, description: t.description,
+      prices: pricesBy.get(i.id)!.map((p) => ({ label: sizeTexts(p.label, own), minor: p.override_minor ?? p.price_minor })),
+      tags: tagsBy.get(i.id)?.map((x) => x.tag) ?? [],
       photo: i.photo_key, soldOut: !avail,
-      allergens: i.allergens_checked ? allergensBy.get(i.id) ?? [] : null, kcal: i.kcal ?? null,
-    }]);
-  }
+      allergens: i.allergens_checked ? allergensBy.get(i.id)?.map((x) => x.allergen) ?? [] : null, kcal: i.kcal ?? null,
+    };
+    const list = itemsByCat.get(i.category_id);
+    if (list) list.push(item); else itemsByCat.set(i.category_id, [item]);
+  });
 
   const nodes = new Map<string, PublicCategory & { parent: string | null; position: number }>();
-  for (const c of cats.results) {
-    const t = await texts(catTexts.get(c.id));
+  cats.forEach((c, n) => {
+    const t = catT[n]!;
     nodes.set(c.id, { id: c.id, name: t.name, photo: c.photo_key, items: itemsByCat.get(c.id) ?? [], children: [], count: 0, parent: c.parent_id, position: c.position });
-  }
+  });
   const roots: (PublicCategory & { parent: string | null })[] = [];
   for (const n of nodes.values()) {
     const p = n.parent ? nodes.get(n.parent) : undefined;

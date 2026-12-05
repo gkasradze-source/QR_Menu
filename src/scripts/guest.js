@@ -673,8 +673,9 @@
   }
 
   /* ---------- Google rating and reviews ---------- */
-  // Fetched live when the guest scrolls near them (Google allows no stored copies), and again on a language change.
-  var gBox = $('#gr'), gLoaded = false, gSeq = 0;
+  // Fetched live once, when the block is really on screen (Google allows no stored copies; each fetch is a paid call).
+  // A language change redraws the labels around the same reviews instead of calling Google again.
+  var gBox = $('#gr'), gLoaded = false, gSeq = 0, gData;
   function gStars(n) {
     var w = el('span', 'gr-stars'); w.setAttribute('aria-label', fxt('starsOf').replace('{n}', n));
     for (var i = 1; i <= 5; i++) { var st = svg('M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z'); if (i > n) st.setAttribute('class', 'off'); w.appendChild(st); }
@@ -699,36 +700,39 @@
     c.appendChild(foot);
     return c;
   }
+  function renderGoogle(g) {
+    var row = $('#gr-row');
+    row.removeAttribute('aria-busy');
+    row.textContent = '';
+    var link = (g && (g.url || g.link)) || gBox.getAttribute('data-link');
+    $('#gr-all').href = link;
+    var has = g && g.reviews && g.reviews.length;
+    $('#gr-order').hidden = !has;
+    gBox.classList.toggle('gr-empty', !has);
+    if (g && g.r) {
+      var bd = $('#gr-badge'); bd.hidden = false; bd.href = link;
+      var rs; try { rs = g.r.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); } catch (e) { rs = g.r.toFixed(1); }
+      $('#gr-r').textContent = rs;
+      $('#gr-n').textContent = '(' + g.n + ')';
+      bd.setAttribute('aria-label', g.r.toFixed(1) + ' · ' + fxt('gCount').replace('{n}', g.n));
+    }
+    if (has) g.reviews.forEach(function (r) { row.appendChild(gCard(r, link)); });
+  }
   function loadGoogle() {
     if (!gBox) return;
+    if (gLoaded) { if (gData !== undefined) renderGoogle(gData); return; }
     gLoaded = true;
-    var seq = ++gSeq, row = $('#gr-row');
+    var seq = ++gSeq;
     fetch('/api/g/' + encodeURIComponent(D.slug) + '/google?lang=' + lang, { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (g) {
-        if (seq !== gSeq) return;
-        row.removeAttribute('aria-busy');
-        row.textContent = '';
-        var link = (g && (g.url || g.link)) || gBox.getAttribute('data-link');
-        $('#gr-all').href = link;
-        var has = g && g.reviews && g.reviews.length;
-        $('#gr-order').hidden = !has;
-        gBox.classList.toggle('gr-empty', !has);
-        if (g && g.r) {
-          var bd = $('#gr-badge'); bd.hidden = false; bd.href = link;
-          var rs; try { rs = g.r.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); } catch (e) { rs = g.r.toFixed(1); }
-          $('#gr-r').textContent = rs;
-          $('#gr-n').textContent = '(' + g.n + ')';
-          bd.setAttribute('aria-label', g.r.toFixed(1) + ' · ' + fxt('gCount').replace('{n}', g.n));
-        }
-        if (has) g.reviews.forEach(function (r) { row.appendChild(gCard(r, link)); });
-      }, function () { if (seq === gSeq) { row.removeAttribute('aria-busy'); gBox.classList.add('gr-empty'); } });
+      .then(function (g) { if (seq !== gSeq) return; gData = g; renderGoogle(g); },
+        function () { if (seq === gSeq) { $('#gr-row').removeAttribute('aria-busy'); gBox.classList.add('gr-empty'); } });
   }
   if (gBox) {
     if ('IntersectionObserver' in window) {
       var gio = new IntersectionObserver(function (es) {
         if (es.some(function (e) { return e.isIntersecting; })) { gio.disconnect(); loadGoogle(); }
-      }, { rootMargin: '0px 0px 300px 0px' });
+      }, { threshold: 0.3 });
       gio.observe(gBox);
     } else loadGoogle();
   }

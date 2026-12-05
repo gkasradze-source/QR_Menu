@@ -2,6 +2,8 @@ import type { APIRoute } from 'astro';
 import { pickLang } from '../../lib/i18n';
 import { parseExtraLangs, venueLangs } from '../../lib/langs';
 
+const SCANS_KEPT_DAYS = 400;
+
 /** Printed QR codes point here: count the scan (venue, table, day, language; no IP), then open the menu. */
 export const GET: APIRoute = async ({ params, locals, request, redirect }) => {
   const code = (params.code ?? '').toLowerCase();
@@ -18,6 +20,11 @@ export const GET: APIRoute = async ({ params, locals, request, redirect }) => {
   locals.runtime.ctx.waitUntil(
     db.prepare('INSERT INTO scan_events (venue_id, table_id, lang, day) VALUES (?, ?, ?, ?)').bind(row.venue_id, row.id, lang, day).run(),
   );
+  // about one scan in a hundred also drops this restaurant's scans older than 13 months (the overview reads 28 days)
+  if (Math.random() < 0.01) {
+    const cutoff = new Date(Date.now() + 4 * 3600_000 - SCANS_KEPT_DAYS * 86_400_000).toISOString().slice(0, 10);
+    locals.runtime.ctx.waitUntil(db.prepare('DELETE FROM scan_events WHERE venue_id = ? AND day < ?').bind(row.venue_id, cutoff).run().catch(() => undefined));
+  }
   const res = redirect(`/${row.slug}`, 302);
   res.headers.set('Cache-Control', 'no-store');
   return res;

@@ -36,6 +36,7 @@ Routine technical calls made while building, so they can be reviewed later.
   rewrites text in place without a reload. The row at the top of the screen is held in place across the switch,
   including after the other script's font file loads.
 - Search is client-side across all three languages with Georgian/Cyrillic → Latin folding ("hinkali" finds ხინკალი).
+- (Retired 4 Dec 2026, see Code review below: only the light and dark looks remain, in Noto Sans/Serif and Oswald.)
 - Fonts: Inter Tight (A), Manrope (B), Noto Sans (C), each with Noto Sans Georgian for Georgian and a tiny
   Lari-sign subset, split by unicode-range so a page only downloads the scripts it shows. FiraGO was considered for C
   but has no Georgian subset in fontsource.
@@ -57,7 +58,8 @@ Routine technical calls made while building, so they can be reviewed later.
   purges that venue's entries. `CF_PURGE_TOKEN`/`CF_ZONE_ID` add a zone purge for custom domains.
 - Astro's own `checkOrigin` is off; the middleware checks `Origin` on every non-GET admin request instead, so the
   JSON API is covered too.
-- CSP allows inline script and style because the guest page inlines both for speed (no extra requests).
+- CSP allows inline script and style (the menu's data block, admin pages). Since 4 Dec 2026 the guest page's styles and
+  script are versioned files under `/assets/`, cached for a year (see Code review below).
 - Passwords: PBKDF2-SHA256 at 100,000 iterations (the Workers maximum). Login is limited to 5 attempts per 15
   minutes per IP; every attempt counts. Sessions are random 256-bit tokens stored as SHA-256 hashes, HttpOnly cookie.
 - `scan_events` stores venue, table, day and language only.
@@ -107,7 +109,7 @@ Routine technical calls made while building, so they can be reviewed later.
 - **Front page `/`** explains the product and holds the only "Restaurant sign-in" entry; guest menus never link to the admin.
 
 ## Not built (by design, per the brief)
-Spacem and Poster API connections (Poster adapter is a tested stub), ordering, payments, waiter call, guest accounts.
+Spacem and Poster API connections (the Poster stub was removed; it is in git history), ordering, payments, waiter call, guest accounts.
 
 ## D1 and R2 placed in Western Europe
 The first deploy created D1 `qr-menu` in WNAM (North America) because no location hint was given. The app now uses `qr-menu-weur`, created by `scripts/ensure-d1.mjs` with `--location weur`, the D1 region closest to Georgia. The script never deletes a database; the unused `qr-menu` can be deleted by hand in the dashboard. The R2 bucket was created with the WEUR hint. `public/.assetsignore` keeps the server bundle out of the public assets, and the deploy step uses `pipefail` so a failed `wrangler deploy` fails the job.
@@ -182,3 +184,31 @@ Google reviews at the bottom) and asked for the style and Google reviews, brand-
   settings to the platform: 500 calls per restaurant and 1,000 in all by default (`GOOGLE_VENUE_MONTHLY`,
   `GOOGLE_TOTAL_MONTHLY`), so one busy restaurant can't use up the free tier for the others.
 
+
+## Code review (4 Dec 2026)
+
+A review for repeated code and speed. What changed, and why:
+
+- **Indexes on `venue_id`** for dish names, category names, prices and tags (migration 0013). The guest and admin menus
+  read these tables per restaurant, and without the indexes every read scanned the whole table. The same migration
+  drops the old waiter-call table.
+- **Translation over plain `fetch`** instead of the Anthropic SDK. The SDK was about half of the Worker's size. The
+  call keeps the same model, JSON output and retries (408, 409, 429, 5xx, honouring `retry-after`).
+- **Only the light and dark looks remain.** The compass, plate and grid versions, their fonts and the `?theme=` preview
+  are gone. The QR code colour follows the look's accent when a restaurant has none of its own, the same on the print
+  page and the download.
+- **Versioned files under `/assets/`**: the guest styles (one file per look), the guest script, the admin styles, the
+  admin picture tools and the Georgian/Russian admin wording. Each name carries a hash of its content, so browsers keep
+  it for a year and only fetch it again after a change. A page cached before a deploy still gets a file (today's,
+  cached for 5 minutes).
+- **Google reviews** load once per visit, when the section comes into view, and a language switch reuses them.
+- **Admin translation** (Georgian/Russian) groups its patterns by their first letters and remembers what it already
+  translated, so each admin page costs about a third of the time it did.
+- **Menu reads in one round trip**: the guest and admin menus read all their tables in one D1 batch. Saving a dish
+  re-reads only that dish.
+- **Retention**: each restaurant keeps its newest 20 import snapshots plus the first one (the menu before any import)
+  and the current one; older ones and their stored files are removed after an import. Scan records older than 400
+  days are removed now and then, on about 1 in 100 scans.
+- Shared pieces instead of copies: star ratings and sheet close buttons are components; photo crop-and-upload lives in
+  one admin script; colour and QR helpers nobody used are gone; the unused Poster adapter stub is removed (it stays in
+  git history and will be rebuilt when Poster access exists).

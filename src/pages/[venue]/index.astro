@@ -1,24 +1,16 @@
 ---
-import { loadPublicMenu, type PublicCategory, type PublicItem, type ThemeStyle } from '../../lib/db/menu';
-import { THEMES, accentVars } from '../../lib/themes';
+import { loadPublicMenu, type PublicCategory, type PublicItem } from '../../lib/db/menu';
+import type { ListStyle } from '../../lib/themes';
+import { guestCssHref, guestJsHref } from '../../lib/assets';
 import { UI, formatDate, pickLang, uiText } from '../../lib/i18n';
 import { infoText, tagName, venueTags } from '../../lib/words';
 import { LANG_INFO, RTL, type GuestLang } from '../../lib/langs';
 import ItemRow from '../../components/ItemRow.astro';
 import VenueBrand from '../../components/VenueBrand.astro';
-import baseCss from '../../styles/guest-base.css?raw';
-import typesetCss from '../../styles/theme-typeset.css?raw';
-import nightCss from '../../styles/theme-night.css?raw';
-import compassCss from '../../styles/theme-compass.css?raw';
-import plateCss from '../../styles/theme-plate.css?raw';
-import gridCss from '../../styles/theme-grid.css?raw';
-import brandCss from '../../styles/guest-brand.css?raw';
-import homeCss from '../../styles/guest-home.css?raw';
-import roundsCss from '../../styles/guest-rounds.css?raw';
-import guestJs from '../../scripts/guest.js?raw';
+import Stars from '../../components/Stars.astro';
+import SheetClose from '../../components/SheetClose.astro';
 import { ALLERGENS, ALLERGEN_TEXT, FX_TEXT } from '../../lib/features';
 import { HOME_BG, homeColorVars, pick, perLang as homeLang, type HomeConfig, type HomeTile } from '../../lib/home';
-import { HOME_FONTS } from '../../lib/themes';
 import { pausedPage } from '../../lib/paused';
 
 const { venue: slug } = Astro.params;
@@ -42,13 +34,9 @@ const lang: GuestLang = (langs as readonly string[]).includes(qLang ?? '') ? (qL
 const qHome = url.searchParams.get('home');
 const home = v_home(menu.venue.home, qHome);
 const look = qHome === 'light' || qHome === 'dark' ? qHome : menu.venue.home.look;
-const qTheme = url.searchParams.get('theme');
-// the dish lists' layout under the look: a numbered index on light, photo tiles on dark (?theme= still shows the older ones)
-const style: ThemeStyle = qTheme === 'typeset' || qTheme === 'night' || qTheme === 'compass' || qTheme === 'plate' || qTheme === 'grid' ? qTheme : look === 'dark' ? 'night' : 'typeset';
-const theme = THEMES[style];
-const accent = menu.venue.theme.accent;
+// the dish lists' layout under the look: a numbered index on light, photo tiles on dark
+const style: ListStyle = look === 'dark' ? 'night' : 'typeset';
 const photos = menu.venue.theme.photos;
-const css = baseCss + brandCss + homeCss + roundsCss + ({ typeset: typesetCss, night: nightCss, compass: compassCss, plate: plateCss, grid: gridCss } as const)[style];
 const deco = menu.venue.home;
 const v = menu.venue;
 // the owner's own wording (Admin → Guest words); anything left empty reads as built in
@@ -102,7 +90,7 @@ const fxUi: Record<string, unknown> = {};
 if (useReviews || anyAllergens || useGoogle || rounds) for (const k of Object.keys(FX_TEXT) as (keyof typeof FX_TEXT)[]) fxUi[k] = tri(perLang((l) => fxW(k, l)));
 const al = anyAllergens ? ALLERGENS.map((a) => tri(ALLERGEN_TEXT[a])) : [];
 const data = {
-  lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug, style,
+  lang, src: v.defaultLang, langs, rtl: RTL, cur: v.currency, items: itemsData, cats: catsData, ui, tags, updated: tri(updated), slug: v.slug,
   fx: { ui: fxUi, al, rv: useReviews ? 1 : 0, g: useGoogle ? 1 : 0 },
 };
 const fxText = (k: keyof typeof FX_TEXT) => fxW(k, lang);
@@ -209,7 +197,7 @@ Astro.response.headers.set('Vary', 'Accept-Language');
 Astro.response.headers.set('Content-Language', lang);
 ---
 <!doctype html>
-<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={look} data-layout={rounds ? 'rounds' : undefined} data-pat={deco.pattern !== 'none' ? deco.pattern : undefined} data-hfont={deco.headFont !== 'auto' ? deco.headFont : undefined} data-tfont={deco.textFont !== 'sans' ? deco.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={accentVars(style, accent) + homeStyle}>
+<html lang={lang} dir={RTL.includes(lang) ? 'rtl' : 'ltr'} data-theme={style} data-lang={lang} data-home={look} data-layout={rounds ? 'rounds' : undefined} data-pat={deco.pattern !== 'none' ? deco.pattern : undefined} data-hfont={deco.headFont !== 'auto' ? deco.headFont : undefined} data-tfont={deco.textFont !== 'sans' ? deco.textFont : undefined} class:list={[{ 'at-landing': !!home }]} style={homeStyle.replace(/^;/, '') || undefined}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -221,7 +209,7 @@ Astro.response.headers.set('Content-Language', lang);
 <meta name="apple-mobile-web-app-title" content={v.theme.appName || v.name} />
 {v.theme.logoKey ? <><link rel="icon" href={`/media/${v.theme.logoKey}`} /><link rel="apple-touch-icon" href={`/media/${v.theme.logoKey}`} /></> : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
 {fontPreloads.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
-<style is:inline set:html={theme.fonts + HOME_FONTS + css}></style>
+<link rel="stylesheet" href={guestCssHref(style)} />
 {home && home.hero && <link rel="preload" as="image" href={`/media/p/${home.hero}-800.webp`} imagesrcset={`/media/p/${home.hero}-800.webp 800w, /media/p/${home.hero}-1600.webp 1600w`} imagesizes="100vw" />}
 </head>
 <body>
@@ -301,11 +289,7 @@ Astro.response.headers.set('Content-Language', lang);
         <div class="rate-card">
           <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
           <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>
-          <div class="rate-stars" role="group" aria-labelledby="rate-q">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{fxText('starsOf').replace('{n}', String(n))}</span></button>
-            ))}
-          </div>
+          <Stars label={fxText('starsOf')} labelledby="rate-q" />
         </div>
       )}
     </section>
@@ -341,7 +325,7 @@ Astro.response.headers.set('Content-Language', lang);
           return (
             <li class:list={['tile-li', { empty: s.count === 0 }]}>
               <a class="tile" href={`#/s/${s.id}`}>
-                {(style === 'night' || style === 'grid') && ph && <img class="tile-img" src={`/media/p/${ph}-${style === 'grid' ? 400 : 800}.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
+                {style === 'night' && ph && <img class="tile-img" src={`/media/p/${ph}-800.webp`} alt="" loading={n < 2 ? 'eager' : 'lazy'} decoding="async" />}
                 <span class="tile-n" aria-hidden="true">{pad(n + 1)}</span>
                 <span class="tile-name" data-k={`c:${s.id}`}>{s.name[lang] ?? ''}</span>
                 <span class="tile-count">{s.count > 0 ? s.count : <span data-k="u:soon">{uiT('soon', lang)}</span>}</span>
@@ -355,11 +339,7 @@ Astro.response.headers.set('Content-Language', lang);
       <div class="rate-card">
         <p class="rate-q" id="rate-q" data-k="f:rateQ">{fxText('rateQ')}</p>
         <p class="rate-hint" data-k="f:rateHint">{fxText('rateHint')}</p>
-        <div class="rate-stars" role="group" aria-labelledby="rate-q">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{fxText('starsOf').replace('{n}', String(n))}</span></button>
-          ))}
-        </div>
+        <Stars label={fxText('starsOf')} labelledby="rate-q" />
       </div>
     )}
   </section>
@@ -457,11 +437,7 @@ Astro.response.headers.set('Content-Language', lang);
     {useReviews && (
       <div class="gr-rate">
         <p class="gr-rate-q" id="gr-rate-q" data-k="f:rateUs">{fxText('rateUs')}</p>
-        <div class="rate-stars" role="group" aria-labelledby="gr-rate-q">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button type="button" class="star" data-rate={n}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg><span class="sr-only" data-k={`f:starsOf:${n}`}>{fxText('starsOf').replace('{n}', String(n))}</span></button>
-          ))}
-        </div>
+        <Stars label={fxText('starsOf')} labelledby="gr-rate-q" />
       </div>
     )}
   </aside>
@@ -476,13 +452,13 @@ Astro.response.headers.set('Content-Language', lang);
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden tabindex="-1">
   <div class="sheet-grip" aria-hidden="true"></div>
-  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
+  <SheetClose label={uiT('close', lang)} />
   <div class="sheet-body" id="sheet-body"></div>
 </div>
 {hasInfo && (
   <div class="sheet info-sheet" id="info" role="dialog" aria-modal="true" aria-labelledby="info-title" hidden tabindex="-1">
     <div class="sheet-grip" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
+    <SheetClose label={uiT('close', lang)} />
     <div class="sheet-body">
       <h2 class="sheet-title" id="info-title">{v.name}</h2>
       <dl class="info-list">
@@ -503,10 +479,10 @@ Astro.response.headers.set('Content-Language', lang);
 )}
 <div class="sheet fx-sheet" id="fx" role="dialog" aria-modal="true" aria-labelledby="fx-title" hidden tabindex="-1">
   <div class="sheet-grip" aria-hidden="true"></div>
-  <button type="button" class="icon-btn sheet-close" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg><span class="sr-only" data-k="u:close">{uiT('close', lang)}</span></button>
+  <SheetClose label={uiT('close', lang)} />
   <div class="sheet-body" id="fx-body"></div>
 </div>
 <script type="application/json" id="d" set:html={json}></script>
-<script is:inline set:html={guestJs}></script>
+<script is:inline defer src={guestJsHref()}></script>
 </body>
 </html>

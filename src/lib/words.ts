@@ -3,7 +3,7 @@
  * (info texts in venues.info_json.tr). Anything the owner leaves empty uses the built-in wording, so an
  * empty object means the menu reads exactly as before.
  */
-import { ALL_LANGS, type GuestLang } from './langs';
+import type { GuestLang } from './langs';
 import { UI, uiText, tagText } from './i18n';
 import { FX_TEXT } from './features';
 import { cleanText, type HomeText } from './home';
@@ -160,4 +160,3 @@ export function infoText(tr: InfoTr | undefined, k: InfoText, main: string, lang
   return tr?.[k]?.[lang] ?? tr?.[k]?.en ?? main;
 }
 
-export const isGuestLang = (l: string): l is GuestLang => (ALL_LANGS as readonly string[]).includes(l);

@@ -26,9 +26,9 @@ test.describe('guest menu', () => {
     await expect(row.locator('.v').nth(1)).toContainText('Glass 30 ml');
   });
 
-  for (const theme of ['typeset', 'night', 'compass', 'plate', 'grid']) {
-    test(`wine shows glass 150 ml and bottle 750 ml (${theme})`, async ({ page }) => {
-      await page.goto(`/erdinger-batumi?lang=ka&theme=${theme}`);
+  for (const look of ['light', 'dark']) {
+    test(`wine shows glass 150 ml and bottle 750 ml (${look})`, async ({ page }) => {
+      await page.goto(`/erdinger-batumi?lang=ka&home=${look}#/menu`);
       await page.locator('.tile', { hasText: 'ღვინის ბარათი' }).click();
       const row = page.locator('.view:not([hidden]) .item', { hasText: 'საფერავი' }).first();
       await expect(row.locator('.vl').nth(0)).toBeVisible();
@@ -124,23 +124,24 @@ test.describe('guest menu', () => {
     await expect(page.locator('.tile').first()).toContainText('კერძები');
   });
 
-  test('all five themes render the same menu', async ({ page }) => {
-    for (const theme of ['typeset', 'night', 'compass', 'plate', 'grid']) {
-      await page.goto(`${MENU}?theme=${theme}`);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  test('both looks render the same menu, from versioned style and script files', async ({ page }) => {
+    for (const [look, list] of [['light', 'typeset'], ['dark', 'night']] as const) {
+      await page.goto(`${MENU}?home=${look}#/menu`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', list);
       await expect(page.locator('.tile')).toHaveCount(4); // the empty Hookah section is not shown
+      const css = await page.locator('link[rel=stylesheet]').getAttribute('href');
+      expect(css).toMatch(new RegExp(`^/assets/${look}-[a-z0-9]+\\.css$`));
+      const res = await page.request.get(css!);
+      expect(res.headers()['cache-control']).toContain('immutable');
     }
+    expect(await page.locator('style').count()).toBe(0);
+    await expect(page.locator('script[src^="/assets/menu-"]')).toHaveCount(1);
   });
 
-  test('the dark look is near-black on every page, and Plate grid lays dishes out two to a row', async ({ page }) => {
+  test('the dark look is near-black on every page', async ({ page }) => {
     await page.goto(`${MENU}?home=dark`);
     await page.goto(`${MENU}?home=dark#/menu`);
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(11, 9, 6)');
-    await page.goto(`${MENU}?theme=grid`);
-    await page.locator('.tile').first().click();
-    const items = page.locator('.list:not([hidden]) .items').first();
-    await expect(items).toBeVisible();
-    expect(await items.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);
   });
 
   test('info sheet shows hours, address and phone', async ({ page }) => {

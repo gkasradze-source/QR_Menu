@@ -26,7 +26,7 @@ In the admin: Menu (getting started, scans overview, menu health, every dish), I
 version and colour), and More (add a dish by hand, venue info, photos from a zip, prices table, Team, Your account).
 A forgotten password is reset from the emailed link on "Forgot your password?" (when email is on, see Deploy), or
 by an owner from Team; owners and staff change their own under Your account.
-Add `?theme=typeset|night|compass|plate|grid` to preview any of the five versions, and `?lang=ka|en|ru` to force a language.
+Add `?home=light|dark` to preview either look, `?layout=list|rounds` for the dish layout, and `?lang=ka|en|ru` to force a language.
 
 ## Tests
 
@@ -121,12 +121,12 @@ never know where a menu came from.
    `id`, `label`, `capabilities` (`stableIds`, `photos`, `incremental`) and `fetch(input) => Promise<MenuSnapshot>`.
    Map the POS's products to `SnapshotItem`s: `posId` from the POS's product id, prices in integer tetri,
    `categoryPath` root first. Put problems in `issues` rather than throwing, so the owner sees them all at once.
-2. Register it in `src/lib/import/adapters/index.ts`.
+2. Call it from the import route, as `src/pages/api/admin/import/preview.ts` calls `fileAdapter`.
 3. Add fixture tests next to `tests/unit/normalize.test.ts`.
 4. Credentials for an API the restaurant authorises go in Worker secrets, never in the repo or the client.
 
-`adapters/poster.ts` is a stub: it maps Poster's product shape to a snapshot (tested) but `fetch` refuses until a
-connection is authorised by the restaurant.
+A Poster API stub (product shape to snapshot) was removed in December 2026 while no restaurant has authorised an API
+connection; it is in the git history (`src/lib/import/adapters/poster.ts`) if one does.
 
 ## Seed data
 
