@@ -3,7 +3,7 @@ import { makeDb } from '../helpers/sqlite-d1';
 import { verifyPassword } from '../../src/lib/auth/password';
 import { hashPassword } from '../../src/lib/auth/password';
 import {
-  changeSlug, createClient, currentSlug, deleteClient, getClient, leaveSupport, listClients, openAsSupport, paidState, resetOwnerPassword, resolveAdminVenue, setClientStatus, slugify, updateClient,
+  addPlatformPerson, changeOwnEmail, changeSlug, createClient, currentSlug, deleteClient, getClient, leaveSupport, listClients, listPlatformTeam, openAsSupport, paidState, removePlatformPerson, resetOwnerPassword, resolveAdminVenue, setClientStatus, slugify, updateClient,
 } from '../../src/lib/platform';
 
 type D = ReturnType<typeof makeDb>;
@@ -94,6 +94,39 @@ describe('control room', () => {
     await leaveSupport(db, 'boss', 'sid');
     expect((db.raw.prepare(`SELECT venue_id FROM sessions WHERE id_hash = 'sid'`).get() as { venue_id: string }).venue_id).toBe('v1');
     expect(db.raw.prepare(`SELECT COUNT(*) n FROM audit_log WHERE venue_id = ? AND action = 'support.open'`).get(r.venueId)).toEqual({ n: 1 });
+  });
+
+  it('team: adds a new or existing person, never removes yourself, and keeps restaurant logins', async () => {
+    const n = await addPlatformPerson(db, 'boss', ' Nino@X.test ', 'Nino');
+    expect(n).toMatchObject({ ok: true, email: 'nino@x.test' });
+    if (!n.ok) return;
+    const nino = db.raw.prepare(`SELECT id, password_hash h FROM users WHERE email = 'nino@x.test'`).get() as { id: string; h: string };
+    expect(await verifyPassword(n.password!, nino.h)).toBe(true);
+    expect(await addPlatformPerson(db, 'boss', 'nino@x.test', '')).toMatchObject({ ok: false });
+    expect(await addPlatformPerson(db, 'boss', 'nope', '')).toMatchObject({ ok: false });
+    const c = await createClient(db, 'boss', { ...base, name: 'Cafe', slug: 'cafe', ownerEmail: 'own@cafe.ge' });
+    expect(await addPlatformPerson(db, 'boss', 'own@cafe.ge', '')).toMatchObject({ ok: true, password: null });
+    expect((await listPlatformTeam(db)).map((t) => t.email).sort()).toEqual(['boss@x.test', 'nino@x.test', 'own@cafe.ge']);
+    expect(await removePlatformPerson(db, 'boss', 'boss')).toMatch(/yourself/);
+    const own = db.raw.prepare(`SELECT id FROM users WHERE email = 'own@cafe.ge'`).get() as { id: string };
+    expect(await removePlatformPerson(db, 'boss', own.id)).toBeNull();
+    expect(db.raw.prepare(`SELECT is_platform p FROM users WHERE id = ?`).get(own.id)).toEqual({ p: 0 });
+    expect(c.ok).toBe(true);
+    db.raw.exec(`INSERT INTO sessions (id_hash, user_id, venue_id, expires_at) VALUES ('nsid', '${nino.id}', NULL, '2999-01-01')`);
+    expect(await removePlatformPerson(db, 'boss', nino.id)).toBeNull();
+    expect(db.raw.prepare(`SELECT COUNT(*) n FROM users WHERE id = ?`).get(nino.id)).toEqual({ n: 0 });
+    expect(db.raw.prepare(`SELECT COUNT(*) n FROM sessions WHERE user_id = ?`).get(nino.id)).toEqual({ n: 0 });
+    expect(await removePlatformPerson(db, 'boss', nino.id)).toMatch(/not in the control room/);
+    expect(db.raw.prepare(`SELECT COUNT(*) n FROM audit_log WHERE action IN ('platform.add', 'platform.remove')`).get()).toEqual({ n: 4 });
+  });
+
+  it('changes your own sign-in email only with the right password and a free address', async () => {
+    db.raw.exec(`INSERT INTO users (id, email, password_hash) VALUES ('other', 'taken@x.test', 'x')`);
+    expect(await changeOwnEmail(db, 'boss', 'new@x.test', 'wrong')).toMatchObject({ ok: false, wrongPassword: true });
+    expect(await changeOwnEmail(db, 'boss', 'taken@x.test', 'boss-password-1')).toMatchObject({ ok: false });
+    expect(await changeOwnEmail(db, 'boss', 'bad', 'boss-password-1')).toMatchObject({ ok: false });
+    expect(await changeOwnEmail(db, 'boss', ' New@X.test', 'boss-password-1')).toMatchObject({ ok: true });
+    expect(db.raw.prepare(`SELECT email FROM users WHERE id = 'boss'`).get()).toEqual({ email: 'new@x.test' });
   });
 });
 

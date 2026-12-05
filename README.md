@@ -62,7 +62,7 @@ publishing also purge the zone cache. On workers.dev the app purges its own Cach
 
 `/platform` is the platform owner's control room, separate from the restaurant admin: its own address, its own
 sign-in (cookie `qm_pid`) and no link from any restaurant's screens. Only accounts with `users.is_platform = 1`
-get in; the deploy sets it for `ADMIN_EMAIL` (or `owner@erdinger.ge`). A restaurant owner's password there reads as
+get in; the first deploy sets it for `ADMIN_EMAIL` (or `owner@erdinger.ge`), and only while nobody has it. A restaurant owner's password there reads as
 wrong, so it doesn't reveal the page exists.
 
 It lists every restaurant with its plan, paid-until date, QR scans this month and last change, and adds a new
@@ -75,6 +75,14 @@ The web address (the end of the menu link) can be changed there too. Printed QR 
 point to `/t/<code>`, and the old address forwards (301) to the new one (`venue_old_slugs`). Deleting a restaurant
 needs its exact name typed; it removes every row it owns, its stored menu versions in R2 and the logins that belong
 to no other restaurant. Deleting Erdinger Batumi brings it back as the seed menu on the next deploy.
+
+`/platform/team` is where control room people change their own sign-in email and password (the same login as any
+restaurant they run) and add or remove other control room people. A new person gets a first password shown once;
+someone who already runs a restaurant keeps theirs. Removing someone signs them out at once; an account made only for
+the control room is deleted, one that also runs a restaurant just loses the control room. Nobody can remove
+themselves, so there is always at least one. Logged with an empty venue id (`platform.add`, `platform.remove`,
+`platform.email`). While the `ADMIN_PASSWORD` secret is set, every deploy puts that password back on
+`ADMIN_EMAIL`: delete the secret once you use your own password (keep it only as a way back in).
 
 ## Help page
 
