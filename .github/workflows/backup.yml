@@ -1,0 +1,82 @@
+name: Nightly backup
+
+# A copy of everything outside Cloudflare, kept in this repository's Actions artifacts (private to the repo).
+# Database: every night, kept 30 days. Photos: every Sunday (and on a manual run), kept 15 days, once the two R2
+# secrets below exist. Restore steps: README › Backups.
+on:
+  schedule:
+    - cron: '0 1 * * *'   # 05:00 in Georgia
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Cloudflare secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Export the database
+        run: |
+          set -eo pipefail
+          id=$(node scripts/ensure-d1.mjs)
+          sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.jsonc
+          stamp=$(date -u +%Y-%m-%d)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          mkdir -p out
+          npx wrangler d1 export DB --remote --output "out/database-$stamp.sql"
+      - name: Check the copy opens and has every restaurant
+        run: |
+          set -eo pipefail
+          sqlite3 check.db < "out/database-$STAMP.sql"
+          venues=$(sqlite3 check.db "SELECT COUNT(*) FROM venues")
+          dishes=$(sqlite3 check.db "SELECT COUNT(*) FROM items WHERE is_archived = 0")
+          if [ "$venues" -lt 1 ]; then echo "::error::The backup has no restaurants in it."; exit 1; fi
+          gzip -9 "out/database-$STAMP.sql"
+          echo "### Database backup $STAMP" >> "$GITHUB_STEP_SUMMARY"
+          echo "$venues restaurants, $dishes dishes, $(du -h out/database-$STAMP.sql.gz | cut -f1) compressed. Kept 30 days." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: database-${{ env.STAMP }}
+          path: out/database-*.sql.gz
+          retention-days: 30
+          if-no-files-found: error
+      - name: Copy the photos (Sundays and manual runs)
+        id: photos
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -eo pipefail
+          if [ "$(date -u +%u)" != "7" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "Photos are copied on Sundays."; exit 0; fi
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "Photos: not copied. Add the R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets (README › Backups) to include them." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sudo apt-get install -y -qq rclone > /dev/null
+          export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONFIG_R2_ACL=private
+          export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          export RCLONE_CONFIG_R2_ENDPOINT="https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+          rclone copy r2:qr-menu-media media --transfers 16 --fast-list
+          echo "Photos and menu history: $(find media -type f | wc -l) files, $(du -sh media | cut -f1). Kept 15 days." >> "$GITHUB_STEP_SUMMARY"
+          echo "copied=1" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v5
+        if: steps.photos.outputs.copied == '1'
+        with:
+          name: media-${{ env.STAMP }}
+          path: media
+          retention-days: 15
+          compression-level: 0   # photos are already compressed

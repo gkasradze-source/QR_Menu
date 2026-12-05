@@ -21,6 +21,8 @@ interface Env {
   /** Optional: Google calls a month per restaurant (default 500) and for all restaurants together (default 1000). */
   GOOGLE_VENUE_MONTHLY?: string;
   GOOGLE_TOTAL_MONTHLY?: string;
+  /** Optional: the support WhatsApp number shown on /help, e.g. +995 555 12 34 56. */
+  SUPPORT_PHONE?: string;
   /** Local tests only: a stand-in for https://places.googleapis.com. */
   PLACES_API_BASE?: string;
   /** Local e2e only: "r2" writes email to R2 instead of sending it. */
@@ -33,5 +35,9 @@ declare namespace App {
     venueId?: string;
     role?: 'owner' | 'editor';
     adminLang?: 'en' | 'ru' | 'ka';
+    /** runs the platform: may open the control room and any restaurant's admin */
+    platform?: boolean;
+    /** a platform user inside another restaurant's admin, helping them */
+    support?: boolean;
   }
 }

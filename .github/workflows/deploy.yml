@@ -81,6 +81,10 @@ jobs:
             echo "Set the ADMIN_PASSWORD secret and re-run to replace this password." >> "$GITHUB_STEP_SUMMARY"
           fi
           rm -f owner.sql
+          # this login also runs the platform: it signs in to the Control room at /platform (every restaurant)
+          safe=$(printf %s "$email" | sed "s/'/''/g")
+          npx wrangler d1 execute DB --remote --command "UPDATE users SET is_platform = 1 WHERE email = '$safe'"
+          echo "Control room: /platform, sign in as $email." >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy
         run: |
           set -o pipefail

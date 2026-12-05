@@ -1,0 +1,109 @@
+---
+/** One restaurant in the control room: plan and payment, pause, owner password, support access, recent activity. */
+import Admin from '../../layouts/Admin.astro';
+import { adminDate } from '../../lib/i18n';
+import { purgeVenue } from '../../lib/http/cache';
+import { PLANS, getClient, resetOwnerPassword, setClientStatus, updateClient } from '../../lib/platform';
+import type { Db } from '../../lib/db/types';
+
+if (!Astro.locals.platform || !Astro.locals.user) return new Response('Not found', { status: 404 });
+const db = Astro.locals.runtime.env.DB as unknown as Db;
+const userId = Astro.locals.user.id;
+const lang = Astro.locals.adminLang ?? 'en';
+const id = Astro.params.id ?? '';
+let error = '';
+let notice = '';
+let newPassword: { email: string; password: string } | null = null;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const act = String(f.get('act'));
+  if (act === 'save') {
+    const e = { plan: String(f.get('plan') ?? ''), paidUntil: String(f.get('paidUntil') ?? '').trim(), contact: String(f.get('contact') ?? ''), note: String(f.get('note') ?? '') };
+    error = (await updateClient(db, userId, id, e)) ?? '';
+    if (!error) return Astro.redirect(`/platform/${id}?saved=1`, 303);
+  } else if (act === 'pause' || act === 'resume') {
+    const slug = await setClientStatus(db, userId, id, act === 'pause' ? 'paused' : 'active');
+    // guests must see the change at once, not after the cached page runs out
+    if (slug) await purgeVenue(Astro.url.origin, slug, Astro.locals.runtime.env);
+    return Astro.redirect(`/platform/${id}?${act}d=1`, 303);
+  } else if (act === 'password') {
+    newPassword = await resetOwnerPassword(db, userId, id);
+    if (!newPassword) error = 'This restaurant has no owner login.';
+  }
+}
+const c = await getClient(db, id);
+if (!c) return new Response('Not found', { status: 404 });
+const q = Astro.url.searchParams;
+if (q.has('saved')) notice = 'Saved.';
+if (q.has('paused')) notice = 'Menu paused. Guests now see “not available right now”.';
+if (q.has('resumed')) notice = 'Menu is back on for guests.';
+const team = (await db.prepare(`SELECT u.email, u.name, m.role, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.venue_id = ? ORDER BY m.role DESC, m.created_at, m.rowid`)
+  .bind(id).all<{ email: string; name: string; role: string; created_at: string }>()).results;
+const log = (await db.prepare(`SELECT a.action, a.at, u.email FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.venue_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 12`)
+  .bind(id).all<{ action: string; at: string; email: string | null }>()).results;
+const when = (at: string) => adminDate(new Date(at.replace(' ', 'T') + (at.endsWith('Z') ? '' : 'Z')), lang, true);
+const paidPill = { overdue: 'bad', soon: 'warn', ok: 'ok', none: '' } as const;
+const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No date' } as const;
+---
+<Admin title={c.name} back="/platform">
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  {notice && <p class="notice ok" role="status">{notice}</p>}
+  {newPassword && (
+    <div class="notice ok" role="status">
+      <p><b data-user>{newPassword.email}</b></p>
+      <p>New password for the main owner (shown only once). They have been signed out everywhere.</p>
+      <p><span class="secret" data-user>{newPassword.password}</span></p>
+    </div>
+  )}
+
+  <section class="card">
+    <h2>At a glance</h2>
+    <p>
+      {c.status === 'paused' ? <span class="pill bad">Paused</span> : <span class="pill ok">Active</span>}
+      {' '}<span class:list={['pill', paidPill[c.paid]]}>{paidWord[c.paid]}</span>
+    </p>
+    <p>Menu: <a href={`/${c.slug}`} target="_blank" rel="noopener" data-user>{Astro.url.origin}/{c.slug}</a></p>
+    <p>{`${c.dishes} dishes · ${c.scansMonth} QR scans this month · ${c.team} people on the team`}</p>
+    <div class="room-actions">
+      <form method="post" action="/platform"><input type="hidden" name="act" value="open" /><input type="hidden" name="venue" value={c.id} /><button class="btn small" type="submit">Open admin</button></form>
+      {c.status === 'paused'
+        ? <form method="post"><input type="hidden" name="act" value="resume" /><button class="btn small secondary" type="submit">Turn the menu back on</button></form>
+        : <form method="post" onsubmit="return confirm('Pause this menu? Guests will see “not available right now” until you turn it back on.')"><input type="hidden" name="act" value="pause" /><button class="btn small secondary" type="submit">Pause the menu</button></form>}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Plan and payment</h2>
+    <form method="post" class="room-form two">
+      <input type="hidden" name="act" value="save" />
+      <div>
+        <label for="plan">Plan</label>
+        <input id="plan" name="plan" list="plans" maxlength="40" value={c.plan} />
+        <datalist id="plans">{PLANS.map((p) => <option value={p} />)}</datalist>
+      </div>
+      <div><label for="paidUntil">Paid until</label><input id="paidUntil" name="paidUntil" type="date" value={c.paidUntil ?? ''} /></div>
+      <div><label for="contact">Contact person and phone</label><input id="contact" name="contact" maxlength="200" value={c.contact} /></div>
+      <div><label for="note">Notes</label><textarea id="note" name="note" rows="3" maxlength="2000">{c.note}</textarea></div>
+      <p><button class="btn" type="submit">Save</button></p>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Team</h2>
+    <ul class="diff-list">
+      {team.map((t) => <li><b data-user>{t.email}{t.name && ` · ${t.name}`}</b> <span class="pill">{t.role === 'owner' ? 'Owner' : 'Editor'}</span></li>)}
+    </ul>
+    <form method="post" onsubmit="return confirm('Make a new password for the main owner? Their old one stops working.')">
+      <input type="hidden" name="act" value="password" />
+      <p><button class="btn small secondary" type="submit">New password for the main owner</button></p>
+    </form>
+    <p class="hint">For anyone else on the team: open the admin, then More › Team.</p>
+  </section>
+
+  <section class="card">
+    <h2>Recent activity</h2>
+    {log.length === 0 ? <p class="muted">Nothing yet.</p> : (
+      <ul class="diff-list">{log.map((a) => <li data-user><span class="muted">{when(a.at)}</span> · {a.action} · {a.email ?? 'system'}</li>)}</ul>
+    )}
+  </section>
+</Admin>

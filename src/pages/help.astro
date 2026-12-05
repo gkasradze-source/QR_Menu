@@ -1,0 +1,106 @@
+---
+/** Help for restaurant staff, in Georgian: the everyday jobs in the admin. Public, so it can be sent as a link. */
+import css from '../styles/admin.css?raw';
+const phone = (Astro.locals.runtime.env.SUPPORT_PHONE ?? '').trim();
+const wa = phone.replace(/[^\d]/g, '');
+Astro.response.headers.set('Cache-Control', 'public, max-age=3600');
+---
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>დახმარება · QR მენიუ</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style is:inline set:html={css}></style>
+<style is:inline>
+  .help h2{font-size:18px;margin:0 0 8px}
+  .help ol,.help ul{margin:0;padding-left:22px}
+  .help li{margin:6px 0}
+  .help .path{font-weight:600}
+  .toc a{display:block;padding:6px 0}
+</style>
+</head>
+<body class="no-nav">
+<header class="top"><h1>დახმარება</h1><a class="btn small secondary" href="/admin">ადმინში შესვლა</a></header>
+<main class="help">
+  <p class="muted">მოკლე ინსტრუქცია რესტორნის თანამშრომლებისთვის. ყველაფერი კეთდება ტელეფონიდან ან კომპიუტერიდან, მისამართზე <b>/admin</b>.</p>
+  {phone && (
+    <p class="notice ok">კითხვა გაქვთ? მოგვწერეთ WhatsApp-ზე: <a href={`https://wa.me/${wa}`}>{phone}</a></p>
+  )}
+
+  <nav class="card toc" aria-label="სარჩევი">
+    <a href="#signin">1. შესვლა და პაროლი</a>
+    <a href="#import">2. მენიუს ატვირთვა კასიდან (იმპორტი)</a>
+    <a href="#price">3. ფასის შეცვლა და „ამოიწურა“</a>
+    <a href="#dish">4. კერძის ხელით დამატება და ფოტოები</a>
+    <a href="#qr">5. QR კოდების ბეჭდვა</a>
+    <a href="#team">6. თანამშრომლის დამატება</a>
+  </nav>
+
+  <section class="card" id="signin">
+    <h2>1. შესვლა და პაროლი</h2>
+    <ol>
+      <li>გახსენით <b>/admin</b> და შეიყვანეთ ელფოსტა და პაროლი, რომელიც მოგცეს.</li>
+      <li>პირველივე შესვლისას შეცვალეთ პაროლი: <span class="path">ანგარიშის ხატულა › პაროლის შეცვლა</span>.</li>
+      <li>პაროლი დაგავიწყდათ? დააჭირეთ <span class="path">დაგავიწყდათ პაროლი?</span> ან სთხოვეთ მფლობელს: <span class="path">მეტი › გუნდი</span>.</li>
+      <li>ადმინის ენა იცვლება ზედა მარჯვენა კუთხეში (ქა / EN / RU).</li>
+    </ol>
+  </section>
+
+  <section class="card" id="import">
+    <h2>2. მენიუს ატვირთვა კასიდან (იმპორტი)</h2>
+    <ol>
+      <li>კასის (POS) პროგრამიდან ჩამოტვირთეთ მენიუ Excel (.xlsx) ან CSV ფაილად.</li>
+      <li>ადმინში გახსენით <span class="path">იმპორტი</span> და აირჩიეთ ფაილი.</li>
+      <li>პირველ ჯერზე მიუთითეთ, რომელ სვეტშია სახელი, კატეგორია და ფასი. შემდეგ ჯერზე ეს თავისით შეივსება.</li>
+      <li>შეამოწმეთ ცვლილებები: რა ემატება, რომელი ფასი იცვლება, რა აკლია. ჯერ არაფერი შეცვლილა.</li>
+      <li>დააჭირეთ <span class="path">მენიუზე გამოყენება</span>. სტუმრები ახალ მენიუს მაშინვე ხედავენ.</li>
+      <li>შეცდომა მოხდა? იმავე გვერდზე, ისტორიაში, დააჭირეთ <span class="path">დაბრუნება</span> და მენიუ წინა მდგომარეობას დაუბრუნდება.</li>
+    </ol>
+    <p class="hint">ფოტოები, აღწერები და თარგმანები იმპორტისას არ იკარგება.</p>
+  </section>
+
+  <section class="card" id="price">
+    <h2>3. ფასის შეცვლა და „ამოიწურა“</h2>
+    <ul>
+      <li>ერთი კერძი: <span class="path">მენიუ</span> › დააჭირეთ კერძს › შეცვალეთ ფასი › <span class="path">შენახვა</span>.</li>
+      <li>ბევრი ფასი ერთად: <span class="path">მეტი › ფასებისა და მარაგის ცხრილი</span>.</li>
+      <li>კერძი დღეს აღარ არის: ჩართეთ <span class="path">ამოიწურა</span>. სტუმარი მას ნაცრისფრად ხედავს. ხვალ ისევ გამორთეთ.</li>
+      <li>თუ ფასს კასაშიც ცვლით, შემდეგი იმპორტი მას ისედაც განაახლებს.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="dish">
+    <h2>4. კერძის ხელით დამატება და ფოტოები</h2>
+    <ul>
+      <li>კასაში არ არის? <span class="path">მეტი › კერძის ხელით დამატება</span>: სახელი, კატეგორია, ფასი.</li>
+      <li>ფოტო: გახსენით კერძი › <span class="path">ფოტოს დამატება</span>. ტელეფონით გადაღებული ფოტო საკმარისია.</li>
+      <li>ბევრი ფოტო ერთად: <span class="path">მეტი › ფოტოების დამატება zip-იდან</span>. ფაილის სახელი = კერძის სახელი.</li>
+      <li>სამუშაო საათები, მისამართი, Wi-Fi: <span class="path">მეტი › დაწესებულების პარამეტრები და ინფორმაცია</span>.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="qr">
+    <h2>5. QR კოდების ბეჭდვა</h2>
+    <ol>
+      <li>გახსენით <span class="path">QR</span>.</li>
+      <li><span class="path">მაგიდის კოდების დამატება</span>: მიუთითეთ რამდენი მაგიდა გაქვთ. თითოეულს თავისი კოდი ექნება.</li>
+      <li>აირჩიეთ დიზაინი (სტიკერი ან მაგიდის დაფა) და დააჭირეთ <span class="path">ბეჭდვა</span>, ან ჩამოტვირთეთ ყველა zip-ად სტამბისთვის.</li>
+      <li>მთავარ გვერდზე ჩანს, რამდენმა სტუმარმა დაასკანერა კოდი ყოველდღე და რომელ მაგიდაზე.</li>
+    </ol>
+    <p class="hint">დაბეჭდილი კოდი არასდროს იცვლება: მენიუს ცვლილება კოდის ხელახლა ბეჭდვას არ საჭიროებს.</p>
+  </section>
+
+  <section class="card" id="team">
+    <h2>6. თანამშრომლის დამატება</h2>
+    <ol>
+      <li>მფლობელი ხსნის <span class="path">მეტი › გუნდი</span>.</li>
+      <li>შეიყვანეთ თანამშრომლის ელფოსტა, პირველი პაროლი და როლი: <b>რედაქტორი</b> ცვლის მენიუს, <b>მფლობელი</b> ასევე მართავს გუნდს.</li>
+      <li>პაროლი გადაეცით პირადად. თანამშრომელი წასვლისას წაშალეთ იმავე გვერდიდან.</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>
