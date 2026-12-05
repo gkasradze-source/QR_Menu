@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
-import { SESSION_COOKIE, readSession } from './lib/auth/session';
+import { PLATFORM_COOKIE, SESSION_COOKIE, readSession } from './lib/auth/session';
+import { RESERVED_SLUGS as RESERVED, resolveAdminVenue } from './lib/platform';
 import { guestCacheKey, serveCached } from './lib/http/cache';
 import { ADMIN_LANG_COOKIE, adminLangOf, translateHtml, trKa } from './lib/admin-i18n';
 import { adminI18nHref } from './lib/assets';
@@ -14,7 +15,6 @@ async function translated(res: Response, lang: 'ru' | 'ka'): Promise<Response> {
   return out;
 }
 
-const RESERVED = new Set(['admin', 'api', 'media', 't', 'assets', 'fonts', 'sw.js', 'favicon.svg', '_astro', 'robots.txt']);
 const SECURITY: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -49,24 +49,37 @@ export const onRequest = defineMiddleware(async (context, next) => {
     locals.adminLang = adminLangOf(cookies.get(ADMIN_LANG_COOKIE)?.value, request.headers.get('accept-language'));
     if (!open) {
       const s = await readSession(env.DB, cookies.get(SESSION_COOKIE)?.value);
-      const m = s
-        ? await env.DB.prepare(
-          `SELECT m.venue_id, m.role FROM memberships m WHERE m.user_id = ?
-           ORDER BY CASE WHEN m.venue_id = ? THEN 0 ELSE 1 END, m.created_at LIMIT 1`,
-        ).bind(s.user_id, s.venue_id ?? '').first<{ venue_id: string; role: 'owner' | 'editor' }>()
-        : null;
+      const m = s ? await resolveAdminVenue(env.DB, s) : null;
       if (!s || !m) {
         if (path.startsWith('/api/')) return secure(Response.json({ error: 'signed_out' }, { status: 401 }), true);
         return secure(context.redirect('/admin/login?next=' + encodeURIComponent(path + url.search)), true);
       }
       locals.user = { id: s.user_id, email: s.email, name: s.name };
-      locals.venueId = m.venue_id;
+      locals.venueId = m.venueId;
       locals.role = m.role;
+      locals.support = m.support;
     }
     let res = secure(await next(), true, path === '/admin/qr' && url.searchParams.has('preview'));
     if (locals.adminLang === 'ru' || locals.adminLang === 'ka') res = await translated(res, locals.adminLang);
     // reset links carry a token in the URL: never send it to another site (same-origin keeps the Origin header our POST check needs)
     if (path === '/admin/reset') res.headers.set('Referrer-Policy', 'same-origin');
+    return res;
+  }
+
+  // The control room: its own address and sign-in (qm_pid), for users.is_platform only. Never cached, never indexed.
+  if (first === 'platform') {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.get('Origin') !== url.origin) {
+      return secure(new Response('Bad origin', { status: 403 }), true);
+    }
+    locals.adminLang = adminLangOf(cookies.get(ADMIN_LANG_COOKIE)?.value, request.headers.get('accept-language'));
+    if (path !== '/platform/login') {
+      const s = await readSession(env.DB, cookies.get(PLATFORM_COOKIE)?.value);
+      if (!s || s.is_platform !== 1) return secure(context.redirect('/platform/login'), true);
+      locals.user = { id: s.user_id, email: s.email, name: s.name };
+      locals.platform = true;
+    }
+    let res = secure(await next(), true);
+    if (locals.adminLang === 'ru' || locals.adminLang === 'ka') res = await translated(res, locals.adminLang);
     return res;
   }
 

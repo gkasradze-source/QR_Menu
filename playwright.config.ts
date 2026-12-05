@@ -14,7 +14,7 @@ export default defineConfig({
   projects: [
     { name: 'guest', testMatch: /guest\.spec\.ts/ },
     { name: 'login', testMatch: /auth\.setup\.ts/, dependencies: ['guest'] },
-    { name: 'admin', testMatch: /(admin|import|features|front|words)\.spec\.ts/, dependencies: ['login'], use: { ...devices['Pixel 7'], locale: 'en-US', storageState: 'e2e/.auth/owner.json' } },
+    { name: 'admin', testMatch: /(admin|import|features|front|words|platform)\.spec\.ts/, dependencies: ['login'], use: { ...devices['Pixel 7'], locale: 'en-US', storageState: 'e2e/.auth/owner.json' } },
   ],
   webServer: {
     command: 'npm run e2e:server',

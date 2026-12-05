@@ -1,0 +1,43 @@
+---
+/** The control room's own sign-in: only accounts that run the platform (users.is_platform) get in. */
+import Admin from '../../layouts/Admin.astro';
+import { verifyPassword } from '../../lib/auth/password';
+import { PLATFORM_COOKIE, createSession, loginAllowed, recordAttempt, SESSION_DAYS } from '../../lib/auth/session';
+
+const db = Astro.locals.runtime.env.DB;
+let error = '';
+if (Astro.request.method === 'POST') {
+  const ip = Astro.request.headers.get('CF-Connecting-IP') ?? Astro.clientAddress ?? 'unknown';
+  if (!(await loginAllowed(db, ip))) {
+    error = 'Too many attempts. Wait 15 minutes and try again.';
+  } else {
+    await recordAttempt(db, ip);
+    const f = await Astro.request.formData();
+    const email = String(f.get('email') ?? '').trim().toLowerCase();
+    const password = String(f.get('password') ?? '');
+    const u = await db.prepare('SELECT id, password_hash, is_platform FROM users WHERE email = ?').bind(email).first<{ id: string; password_hash: string; is_platform: number }>();
+    // verify against a dummy hash when the user doesn't exist, so timing doesn't reveal accounts
+    const ok = await verifyPassword(password, u?.password_hash ?? 'pbkdf2$sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+    // a restaurant owner's correct password reads the same as a wrong one here: no hint the control room exists
+    if (u && ok && u.is_platform === 1) {
+      const s = await createSession(db, u.id, null);
+      Astro.cookies.set(PLATFORM_COOKIE, s.token, { httpOnly: true, secure: Astro.url.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86400 });
+      return Astro.redirect('/platform', 303);
+    }
+    error = 'That email and password don’t match.';
+  }
+}
+---
+<Admin title="Control room sign-in">
+  <div class="login">
+    <h2>Sign in to the control room</h2>
+    {error && <p class="notice bad" role="alert">{error}</p>}
+    <form method="post" class="card">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" required autofocus />
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <p><button class="btn block" type="submit">Sign in</button></p>
+    </form>
+  </div>
+</Admin>

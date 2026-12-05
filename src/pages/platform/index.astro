@@ -1,0 +1,153 @@
+---
+/** The control room: every restaurant on one screen, and a new one in a minute. Platform owners only. */
+import Admin from '../../layouts/Admin.astro';
+import { SESSION_COOKIE, SESSION_DAYS, createSession, readSession } from '../../lib/auth/session';
+import { audit } from '../../lib/db/admin';
+import { sha256Hex } from '../../lib/hash';
+import { adminDate } from '../../lib/i18n';
+import { PLANS, createClient, georgiaDay, leaveSupport, listClients, openAsSupport, type NewClientResult } from '../../lib/platform';
+import type { Db } from '../../lib/db/types';
+
+if (!Astro.locals.platform || !Astro.locals.user) return new Response('Not found', { status: 404 });
+const db = Astro.locals.runtime.env.DB as unknown as Db;
+const userId = Astro.locals.user.id;
+const lang = Astro.locals.adminLang ?? 'en';
+let error = '';
+let made: Extract<NewClientResult, { ok: true }> | null = null;
+const form = { name: '', slug: '', lang: 'ka', ownerEmail: '', ownerName: '', plan: PLANS[0] as string, paidUntil: '', contact: '' };
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const act = String(f.get('act'));
+  // the restaurant admin has its own sign-in cookie: support works through it, and the bar there brings you back
+  const adminToken = Astro.cookies.get(SESSION_COOKIE)?.value;
+  const adminSession = await readSession(Astro.locals.runtime.env.DB, adminToken);
+  const sid = adminSession && adminSession.user_id === userId ? await sha256Hex(adminToken ?? '') : null;
+  if (act === 'leave') {
+    if (sid) await leaveSupport(db, userId, sid);
+    return Astro.redirect('/platform', 303);
+  }
+  if (act === 'open') {
+    const venue = String(f.get('venue') ?? '');
+    if (sid) {
+      if (await openAsSupport(db, userId, sid, venue)) return Astro.redirect('/admin', 303);
+    } else if (await db.prepare('SELECT 1 AS x FROM venues WHERE id = ?').bind(venue).first()) {
+      const s = await createSession(db, userId, venue);
+      await audit(db, venue, userId, 'support.open', 'venue', venue).run();
+      Astro.cookies.set(SESSION_COOKIE, s.token, { httpOnly: true, secure: Astro.url.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86400 });
+      return Astro.redirect('/admin', 303);
+    }
+    error = 'That restaurant doesn’t exist.';
+  }
+  if (act === 'create') {
+    for (const k of Object.keys(form) as (keyof typeof form)[]) form[k] = String(f.get(k) ?? '').trim();
+    const r = await createClient(db, userId, form);
+    if (r.ok) made = r; else error = r.error;
+  }
+}
+const today = georgiaDay();
+const clients = await listClients(db, today);
+const active = clients.filter((c) => c.status === 'active');
+const overdue = active.filter((c) => c.paid === 'overdue').length;
+const soon = active.filter((c) => c.paid === 'soon').length;
+const scans = clients.reduce((n, c) => n + c.scansMonth, 0);
+const dmy = (d: string | null) => (d ? d.split('-').reverse().join('.') : '');
+const when = (at: string | null) => (at ? adminDate(new Date(at.replace(' ', 'T') + (at.endsWith('Z') ? '' : 'Z')), lang) : '');
+const paidPill = { overdue: 'bad', soon: 'warn', ok: 'ok', none: '' } as const;
+const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No date' } as const;
+const origin = Astro.url.origin;
+---
+<Admin title="Control room">
+  <form slot="top" method="post" action="/platform/logout"><button class="btn small secondary" type="submit">Sign out</button></form>
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  {made && (
+    <div class="notice ok" role="status">
+      <p><b>Restaurant added.</b> Menu address: <a href={`/${made.slug}`} target="_blank" rel="noopener" data-user>{origin}/{made.slug}</a></p>
+      <p>Owner login: <b>{made.ownerEmail}</b></p>
+      {made.password
+        ? <p>First password (shown only once, give it to the owner in person or by phone):<br /><span class="secret" data-user>{made.password}</span></p>
+        : <p>This email already had an account, so its password is unchanged.</p>}
+    </div>
+  )}
+
+  <div class="room-stats">
+    <div><b>{active.length}</b><span>Active restaurants</span></div>
+    <div><b>{overdue}</b><span>Payment overdue</span></div>
+    <div><b>{soon}</b><span>Due in 14 days</span></div>
+    <div><b>{scans}</b><span>QR scans this month</span></div>
+  </div>
+
+  <section class="card">
+    <h2>Restaurants</h2>
+    {clients.length === 0 ? <p class="muted">No restaurants yet. Add the first one below.</p> : (
+      <div class="scroll-x">
+        <table class="clients">
+          <thead><tr><th>Restaurant</th><th>Plan</th><th>Paid until</th><th class="num">Scans this month</th><th>Last change</th><th></th></tr></thead>
+          <tbody>
+            {clients.map((c) => (
+              <tr>
+                <td>
+                  <a class="name" href={`/platform/${c.id}`} data-user>{c.name}</a>
+                  {c.status === 'paused' && <> <span class="pill bad">Paused</span></>}
+                  <span class="sub">{c.dishes} dishes</span>{c.ownerEmail && <span class="sub" data-user>{c.ownerEmail}</span>}
+                </td>
+                <td data-user>{c.plan}</td>
+                <td>{c.paidUntil && <><span data-user>{dmy(c.paidUntil)}</span><br /></>}<span class:list={['pill', paidPill[c.paid]]}>{paidWord[c.paid]}</span></td>
+                <td class="num">{c.scansMonth}</td>
+                <td data-user>{when(c.lastActivity) || when(c.createdAt)}</td>
+                <td>
+                  <form method="post"><input type="hidden" name="act" value="open" /><input type="hidden" name="venue" value={c.id} /><button class="btn small secondary" type="submit">Open admin</button></form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+
+  <section class="card" id="add">
+    <h2>Add a restaurant</h2>
+    <p class="hint muted">Creates the restaurant and its owner’s login. The owner then imports their menu or adds dishes by hand.</p>
+    <form method="post" class="room-form two">
+      <input type="hidden" name="act" value="create" />
+      <div><label for="name">Restaurant name</label><input id="name" name="name" required maxlength="80" value={form.name} /></div>
+      <div>
+        <label for="slug">Web address</label>
+        <input id="slug" name="slug" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" value={form.slug} placeholder="made from the name" />
+        <p class="hint">Small Latin letters, numbers and dashes. Printed QR codes use it, so choose it once.</p>
+      </div>
+      <div><label for="ownerEmail">Owner’s email</label><input id="ownerEmail" name="ownerEmail" type="email" required value={form.ownerEmail} /></div>
+      <div><label for="ownerName">Owner’s name <span class="muted">(optional)</span></label><input id="ownerName" name="ownerName" maxlength="80" value={form.ownerName} /></div>
+      <div>
+        <label for="lang">Menu’s main language</label>
+        <select id="lang" name="lang">
+          <option value="ka" selected={form.lang === 'ka'}>Georgian</option>
+          <option value="en" selected={form.lang === 'en'}>English</option>
+          <option value="ru" selected={form.lang === 'ru'}>Russian</option>
+        </select>
+      </div>
+      <div>
+        <label for="plan">Plan</label>
+        <input id="plan" name="plan" list="plans" maxlength="40" value={form.plan} />
+        <datalist id="plans">{PLANS.map((p) => <option value={p} />)}</datalist>
+      </div>
+      <div><label for="paidUntil">Paid until <span class="muted">(optional)</span></label><input id="paidUntil" name="paidUntil" type="date" value={form.paidUntil} /></div>
+      <div><label for="contact">Contact person and phone <span class="muted">(optional)</span></label><input id="contact" name="contact" maxlength="200" value={form.contact} /></div>
+      <p><button class="btn" type="submit">Add restaurant</button></p>
+    </form>
+  </section>
+  <script is:inline>
+    // the web address follows the name until it is typed in by hand
+    (() => {
+      const n = document.getElementById('name'), s = document.getElementById('slug');
+      if (!n || !s) return;
+      const L = { ა:'a',ბ:'b',გ:'g',დ:'d',ე:'e',ვ:'v',ზ:'z',თ:'t',ი:'i',კ:'k',ლ:'l',მ:'m',ნ:'n',ო:'o',პ:'p',ჟ:'zh',რ:'r',ს:'s',ტ:'t',უ:'u',ფ:'p',ქ:'k',ღ:'gh',ყ:'q',შ:'sh',ჩ:'ch',ც:'ts',ძ:'dz',წ:'ts',ჭ:'ch',ხ:'kh',ჯ:'j',ჰ:'h',а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya' };
+      let typed = !!s.value;
+      s.addEventListener('input', () => { typed = !!s.value; });
+      n.addEventListener('input', () => {
+        if (typed) return;
+        s.value = [...n.value.toLowerCase()].map((c) => L[c] ?? c).join('').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+      });
+    })();
+  </script>
+</Admin>

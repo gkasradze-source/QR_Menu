@@ -7,5 +7,5 @@ export const GET: APIRoute = ({ url, cookies, redirect }) => {
   const to = q === 'ru' || q === 'ka' ? q : 'en';
   const next = url.searchParams.get('next') ?? '/admin';
   cookies.set(ADMIN_LANG_COOKIE, to, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax', secure: url.protocol === 'https:', httpOnly: false });
-  return redirect(/^\/admin(\/|$|\?)/.test(next) && !next.startsWith('//') ? next : '/admin', 303);
+  return redirect(/^\/(admin|platform)(\/|$|\?)/.test(next) && !next.startsWith('//') ? next : '/admin', 303);
 };

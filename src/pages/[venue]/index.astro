@@ -11,9 +11,12 @@ import Stars from '../../components/Stars.astro';
 import SheetClose from '../../components/SheetClose.astro';
 import { ALLERGENS, ALLERGEN_TEXT, FX_TEXT } from '../../lib/features';
 import { HOME_BG, homeColorVars, pick, perLang as homeLang, type HomeConfig, type HomeTile } from '../../lib/home';
+import { pausedPage } from '../../lib/paused';
 
 const { venue: slug } = Astro.params;
 const env = Astro.locals.runtime.env;
+const paused = slug ? await env.DB.prepare(`SELECT name FROM venues WHERE slug = ? AND status = 'paused'`).bind(slug).first<{ name: string }>() : null;
+if (paused) return pausedPage(paused.name);
 const menu = slug ? await loadPublicMenu(env.DB, slug) : null;
 if (!menu) return new Response('Not found', { status: 404 });
 

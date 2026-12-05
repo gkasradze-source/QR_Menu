@@ -2,6 +2,8 @@ import { sha256Hex } from '../hash';
 import type { Db } from '../db/types';
 
 export const SESSION_COOKIE = 'qm_sid';
+/** The control room (/platform) signs in separately from the restaurant admin, with its own cookie. */
+export const PLATFORM_COOKIE = 'qm_pid';
 export const SESSION_DAYS = 30;
 export const LOGIN_LIMIT = 5;
 export const LOGIN_WINDOW_S = 15 * 60;
@@ -22,8 +24,8 @@ export async function createSession(db: Db, userId: string, venueId: string | nu
 export async function readSession(db: Db, token: string | undefined) {
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const row = await db.prepare(
-    'SELECT s.user_id, s.venue_id, s.expires_at, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?',
-  ).bind(await sha256Hex(token)).first<{ user_id: string; venue_id: string | null; expires_at: string; email: string; name: string }>();
+    'SELECT s.user_id, s.venue_id, s.expires_at, u.email, u.name, u.is_platform FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?',
+  ).bind(await sha256Hex(token)).first<{ user_id: string; venue_id: string | null; expires_at: string; email: string; name: string; is_platform: number }>();
   if (!row || new Date(row.expires_at) < new Date()) return null;
   return row;
 }

@@ -58,6 +58,42 @@ and prints the preview URL in the job summary.
 Optional Worker secrets for a custom domain: `CF_PURGE_TOKEN` and `CF_ZONE_ID` (`npx wrangler secret put …`) let
 publishing also purge the zone cache. On workers.dev the app purges its own Cache API entries.
 
+## Control room
+
+`/platform` is the platform owner's control room, separate from the restaurant admin: its own address, its own
+sign-in (cookie `qm_pid`) and no link from any restaurant's screens. Only accounts with `users.is_platform = 1`
+get in; the deploy sets it for `ADMIN_EMAIL` (or `owner@erdinger.ge`). A restaurant owner's password there reads as
+wrong, so it doesn't reveal the page exists.
+
+It lists every restaurant with its plan, paid-until date, QR scans this month and last change, and adds a new
+restaurant with its owner's login (a first password is shown once). One restaurant's page saves the plan, payment
+date, contact and notes, pauses or resumes its menu (guests then see "not available right now"), makes a new
+password for its main owner, and opens its admin as the owner would see it, for support: a yellow bar there says so
+and leads back. Every action is logged on that restaurant.
+
+## Help page
+
+`/help` is a short Georgian guide for restaurant staff (sign in, import, prices and sold out, dishes and photos, QR
+codes, team), linked from Admin › More. Set the Worker var `SUPPORT_PHONE` (e.g. `+995 555 12 34 56`) to show a
+WhatsApp support link on it.
+
+## Backups
+
+`.github/workflows/backup.yml` runs every night at 05:00 Georgia time and keeps a copy outside Cloudflare, in this
+repository's Actions artifacts:
+
+- **Database**: every night, kept 30 days. The run checks the copy opens and holds every restaurant.
+- **Photos and menu history (R2)**: every Sunday and on a manual run, kept 15 days, once two more secrets exist:
+  `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (Cloudflare dashboard › R2 › Manage API tokens › Create token,
+  "Object Read only" on `qr-menu-media`).
+
+Cloudflare's own Time Travel also lets you rewind the database to any minute in the last 30 days (paid plan; 7 on free):
+`npx wrangler d1 time-travel restore qr-menu-weur --timestamp=<when>`.
+
+To restore from an artifact: download `database-<date>` from the run, `gunzip` it, then
+`npx wrangler d1 execute <a new or emptied database> --remote --file=database-<date>.sql`. Photos go back with
+`rclone copy media r2:qr-menu-media` (same rclone settings as the workflow).
+
 ## How importing works
 
 1. The owner uploads `.xlsx` or `.csv`. An `.xlsx` is converted to CSV in the browser (`src/lib/xlsx.ts`).

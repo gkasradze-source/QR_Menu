@@ -13,8 +13,10 @@ const items = [
 const user = Astro.locals.user;
 // the sidebar names the venue; only signed-in pages have one
 const venue = nav !== undefined && Astro.locals.venueId
-  ? await Astro.locals.runtime.env.DB.prepare('SELECT name, slug FROM venues WHERE id = ?').bind(Astro.locals.venueId).first<{ name: string; slug: string }>()
+  ? await Astro.locals.runtime.env.DB.prepare('SELECT name, slug, status FROM venues WHERE id = ?').bind(Astro.locals.venueId).first<{ name: string; slug: string; status: string }>()
   : null;
+const support = Astro.locals.support === true && nav !== undefined;
+
 // the panel's language: the other one is offered in the top bar (codes, so the Russian pass leaves them as they are)
 const alang = Astro.locals.adminLang ?? 'en';
 const others = ADMIN_LANGS.filter((l) => l.id !== alang);
@@ -40,6 +42,14 @@ const personIcon = '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6
   <span class="alangs">{others.map((l) => <a class="alang" href={langHref(l.id)} hreflang={l.id} lang={l.id} data-nt>{l.short}<span class="sr-only"> {l.name}</span></a>)}</span>
   {user && nav !== undefined && <a class="me" href="/admin/account" aria-label="Your account" title="Your account"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={personIcon}></svg></a>}
 </header>
+{support && venue && (
+  <form class="support-bar" method="post" action="/platform" role="status">
+    <input type="hidden" name="act" value="leave" />
+    <span><b data-user>{venue.name}</b> <span>Support view: you see this admin as its owner would. Changes are logged under your name.</span></span>
+    <button class="btn small" type="submit">Back to the control room</button>
+  </form>
+)}
+{venue && venue.status === 'paused' && nav !== undefined && <p class="notice bad paused-bar" role="status">This menu is paused: guests see “not available right now”. Contact us to turn it back on.</p>}
 <main><slot /></main>
 {nav !== undefined && (
   <nav class="nav" aria-label="Admin">
