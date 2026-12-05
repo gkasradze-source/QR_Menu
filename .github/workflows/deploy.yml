@@ -85,8 +85,9 @@ jobs:
           rm -f owner.sql
           # this login also runs the platform: it signs in to the Control room at /platform (every restaurant)
           safe=$(printf %s "$email" | sed "s/'/''/g")
-          npx wrangler d1 execute DB --remote --command "UPDATE users SET is_platform = 1 WHERE email = '$safe'"
-          echo "Control room: /platform, sign in as $email." >> "$GITHUB_STEP_SUMMARY"
+          # only while nobody runs it yet: after that the control room's own Team page decides who is in
+          npx wrangler d1 execute DB --remote --command "UPDATE users SET is_platform = 1 WHERE email = '$safe' AND NOT EXISTS (SELECT 1 FROM users WHERE is_platform = 1)"
+          echo "Control room: /platform (people are managed under Team there)." >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy
         run: |
           set -o pipefail

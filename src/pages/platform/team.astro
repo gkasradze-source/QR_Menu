@@ -1,0 +1,109 @@
+---
+/** The control room's own team: your sign-in email and password, and who else can open the control room. */
+import Admin from '../../layouts/Admin.astro';
+import { MIN_PASSWORD, changeOwnPassword } from '../../lib/auth/account';
+import { PLATFORM_COOKIE, loginAllowed, recordAttempt } from '../../lib/auth/session';
+import { adminDate } from '../../lib/i18n';
+import { addPlatformPerson, changeOwnEmail, listPlatformTeam, removePlatformPerson } from '../../lib/platform';
+import type { Db } from '../../lib/db/types';
+
+if (!Astro.locals.platform || !Astro.locals.user) return new Response('Not found', { status: 404 });
+const db = Astro.locals.runtime.env.DB as unknown as Db;
+const me = Astro.locals.user;
+const lang = Astro.locals.adminLang ?? 'en';
+let error = '';
+let added: { email: string; password: string | null } | null = null;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const act = String(f.get('act'));
+  const ip = Astro.request.headers.get('CF-Connecting-IP') ?? Astro.clientAddress ?? 'unknown';
+  if ((act === 'password' || act === 'email') && !(await loginAllowed(db, ip))) {
+    error = 'Too many attempts. Wait 15 minutes and try again.';
+  } else if (act === 'password') {
+    const r = await changeOwnPassword(db, me.id, Astro.cookies.get(PLATFORM_COOKIE)?.value, String(f.get('current') ?? ''), String(f.get('next') ?? ''), String(f.get('confirm') ?? ''));
+    if (r.ok) return Astro.redirect('/platform/team?password=1', 303);
+    if (r.wrongCurrent) await recordAttempt(db, ip);
+    error = r.error;
+  } else if (act === 'email') {
+    const r = await changeOwnEmail(db, me.id, String(f.get('email') ?? ''), String(f.get('current') ?? ''));
+    if (r.ok) return Astro.redirect('/platform/team?email=1', 303);
+    if (r.wrongPassword) await recordAttempt(db, ip);
+    error = r.error;
+  } else if (act === 'add') {
+    const r = await addPlatformPerson(db, me.id, String(f.get('email') ?? ''), String(f.get('name') ?? ''));
+    if (r.ok) added = r; else error = r.error;
+  } else if (act === 'remove') {
+    error = (await removePlatformPerson(db, me.id, String(f.get('user') ?? ''))) ?? '';
+    if (!error) return Astro.redirect('/platform/team?removed=1', 303);
+  }
+}
+const team = await listPlatformTeam(db);
+const myEmail = team.find((t) => t.id === me.id)?.email ?? me.email;
+const q = Astro.url.searchParams;
+const when = (at: string) => adminDate(new Date(at.replace(' ', 'T') + (at.endsWith('Z') ? '' : 'Z')), lang);
+---
+<Admin title="Control room team" back="/platform">
+  {error && <p class="notice bad" role="alert">{error}</p>}
+  {q.has('password') && <p class="notice ok" role="status">Password changed. It is also the password for any restaurant this login runs. Other devices signed in as you have been signed out.</p>}
+  {q.has('email') && <p class="notice ok" role="status">Email changed. Sign in with the new one from now on.</p>}
+  {q.has('removed') && <p class="notice ok" role="status">Removed from the control room.</p>}
+  {added && (
+    <div class="notice ok" role="status">
+      <p><b data-user>{added.email}</b></p>
+      {added.password
+        ? <p>Can now open the control room at /platform. First password (shown only once, give it in person or by phone):<br /><span class="secret" data-user>{added.password}</span></p>
+        : <p>Can now open the control room at /platform with the password they already have.</p>}
+    </div>
+  )}
+
+  <section class="card">
+    <h2>People who can open the control room</h2>
+    <p class="hint">They see every restaurant and can add, pause, change or delete them. Add only people you trust with all of that.</p>
+    <ul class="diff-list">
+      {team.map((t) => (
+        <li>
+          <b data-user>{t.email}{t.name && ` · ${t.name}`}</b>
+          {t.id === me.id && <> <span class="pill">You</span></>}
+          {' '}<span class="muted small" data-user>{when(t.createdAt)}</span>
+          {t.id !== me.id && (
+            <form method="post" style="display:inline" onsubmit="return confirm('Remove this person from the control room?')">
+              <input type="hidden" name="act" value="remove" /><input type="hidden" name="user" value={t.id} />
+              <button class="btn small danger" type="submit">Remove</button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+    <form method="post" class="room-form two">
+      <input type="hidden" name="act" value="add" />
+      <div><label for="add-email">Email</label><input id="add-email" name="email" type="email" required /></div>
+      <div><label for="add-name">Name <span class="muted">(optional)</span></label><input id="add-name" name="name" maxlength="80" /></div>
+      <p><button class="btn" type="submit">Add person</button></p>
+    </form>
+  </section>
+
+  <div class="wide">
+    <form method="post" class="card">
+      <h2>Your sign-in email</h2>
+      <input type="hidden" name="act" value="email" />
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" required value={myEmail} autocomplete="username" />
+      <label for="email-current">Current password</label>
+      <input id="email-current" name="current" type="password" required autocomplete="current-password" />
+      <p class="hint">If this login also runs a restaurant, its admin sign-in changes too.</p>
+      <p><button class="btn secondary" type="submit">Change email</button></p>
+    </form>
+    <form method="post" class="card">
+      <h2>Your password</h2>
+      <input type="hidden" name="act" value="password" />
+      <label for="current">Current password</label>
+      <input id="current" name="current" type="password" required autocomplete="current-password" />
+      <label for="next">New password</label>
+      <input id="next" name="next" type="password" required minlength={MIN_PASSWORD} autocomplete="new-password" />
+      <label for="confirm">New password again</label>
+      <input id="confirm" name="confirm" type="password" required minlength={MIN_PASSWORD} autocomplete="new-password" />
+      <p class="hint">At least {MIN_PASSWORD} characters.</p>
+      <p><button class="btn secondary" type="submit">Change password</button></p>
+    </form>
+  </div>
+</Admin>

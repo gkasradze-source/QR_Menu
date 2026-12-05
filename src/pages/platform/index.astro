@@ -57,6 +57,7 @@ const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No d
 const origin = Astro.url.origin;
 ---
 <Admin title="Control room">
+  <a slot="top" class="btn small secondary" href="/platform/team">Team</a>
   <form slot="top" method="post" action="/platform/logout"><button class="btn small secondary" type="submit">Sign out</button></form>
   {error && <p class="notice bad" role="alert">{error}</p>}
   {Astro.url.searchParams.get('deleted') && <p class="notice ok" role="status">Restaurant deleted: <b data-user>{Astro.url.searchParams.get('deleted')}</b></p>}

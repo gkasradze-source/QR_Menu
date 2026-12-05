@@ -99,6 +99,52 @@ test('control room: add a restaurant, pause and resume its menu, help it from in
   expect((await request.get('/e2e-khinkali')).status()).toBe(404);
 });
 
+test('control room team: add a person who signs in with a first password, then remove them', async ({ browser }) => {
+  // sign-ins from one address are limited to 5 in 15 minutes, and the other tests use some; these come from their own
+  const ip = (n: number) => browser.newContext({ extraHTTPHeaders: { 'CF-Connecting-IP': `203.0.113.${n}` } });
+  const boss = await ip(10);
+  const page = await boss.newPage();
+  await page.goto('/platform/login');
+  await page.getByLabel('Email').fill(OWNER.email);
+  await page.getByLabel('Password').fill(OWNER.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('link', { name: 'Team' }).click();
+  await expect(page).toHaveURL(/\/platform\/team$/);
+  await expect(page.locator('li', { hasText: OWNER.email }).getByText('You')).toBeVisible();
+  await expect(page.locator('li', { hasText: OWNER.email }).getByRole('button', { name: 'Remove' })).toHaveCount(0);
+
+  await page.locator('#add-email').fill('e2e-helper@example.test');
+  await page.locator('#add-name').fill('Nino');
+  await page.getByRole('button', { name: 'Add person' }).click();
+  await expect(page.locator('.secret')).toHaveText(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  const firstPassword = (await page.locator('.secret').textContent())!.trim();
+
+  // the wrong current password never changes your email
+  await page.locator('#email').fill('e2e-boss@example.test');
+  await page.locator('#email-current').fill('not-my-password');
+  await page.getByRole('button', { name: 'Change email' }).click();
+  await expect(page.getByRole('alert')).toContainText('not right');
+
+  const ctx = await ip(11);
+  const helper = await ctx.newPage();
+  await helper.goto('/platform/login');
+  await helper.getByLabel('Email').fill('e2e-helper@example.test');
+  await helper.getByLabel('Password').fill(firstPassword);
+  await helper.getByRole('button', { name: 'Sign in' }).click();
+  await expect(helper).toHaveURL(/\/platform$/);
+  await expect(helper.getByText('Active restaurants')).toBeVisible();
+
+  page.once('dialog', (d) => d.accept());
+  await page.locator('li', { hasText: 'e2e-helper@example.test' }).getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByRole('status')).toContainText('Removed from the control room.');
+  await expect(page.getByText('e2e-helper@example.test')).toHaveCount(0);
+  // signed out at once
+  await helper.goto('/platform');
+  await expect(helper).toHaveURL(/\/platform\/login$/);
+  await ctx.close();
+  await boss.close();
+});
+
 test('the Georgian help page is public and linked from More', async ({ page, request }) => {
   const r = await request.get('/help');
   expect(r.status()).toBe(200);

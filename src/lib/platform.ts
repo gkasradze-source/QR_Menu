@@ -1,7 +1,7 @@
 /** The control room: what the platform owner sees and does across every restaurant. Only for users.is_platform = 1. */
 import { audit } from './db/admin';
 import type { Db } from './db/types';
-import { hashPassword } from './auth/password';
+import { hashPassword, verifyPassword } from './auth/password';
 import { newId, randomBase32 } from './ids';
 
 export const PLANS = ['Pilot (free)', 'Local', 'Tourist', 'Resort'] as const;
@@ -236,4 +236,65 @@ export async function resolveAdminVenue(
     if (await db.prepare('SELECT 1 AS x FROM venues WHERE id = ?').bind(s.venue_id).first()) return { venueId: s.venue_id, role: 'owner', support: true };
   }
   return m ? { venueId: m.venue_id, role: m.role, support: false } : null;
+}
+
+// ── the control room's own team ──
+
+export interface PlatformPerson { id: string; email: string; name: string; createdAt: string; restaurants: number }
+
+/** Everyone who can open the control room. */
+export async function listPlatformTeam(db: Db): Promise<PlatformPerson[]> {
+  const rows = (await db.prepare(`SELECT u.id, u.email, u.name, u.created_at, (SELECT COUNT(*) FROM memberships m WHERE m.user_id = u.id) AS restaurants
+    FROM users u WHERE u.is_platform = 1 ORDER BY u.created_at, u.email`).all<{ id: string; email: string; name: string; created_at: string; restaurants: number }>()).results;
+  return rows.map((r) => ({ id: r.id, email: r.email, name: r.name, createdAt: r.created_at, restaurants: r.restaurants }));
+}
+
+/** Lets someone into the control room. A new email gets an account and a first password (shown once); an existing
+ *  account keeps its password. */
+export async function addPlatformPerson(db: Db, actorId: string, rawEmail: string, rawName: string): Promise<{ ok: true; email: string; password: string | null } | { ok: false; error: string }> {
+  const email = rawEmail.trim().toLowerCase();
+  const name = rawName.trim().slice(0, 80);
+  if (!EMAIL.test(email)) return { ok: false, error: 'Enter a valid email.' };
+  const u = await db.prepare('SELECT id, is_platform FROM users WHERE email = ?').bind(email).first<{ id: string; is_platform: number }>();
+  if (u?.is_platform) return { ok: false, error: 'That person can already open the control room.' };
+  let password: string | null = null;
+  const id = u?.id ?? newId('u_');
+  if (u) {
+    await db.prepare('UPDATE users SET is_platform = 1 WHERE id = ?').bind(id).run();
+  } else {
+    password = firstPassword();
+    await db.prepare('INSERT INTO users (id, email, name, password_hash, is_platform) VALUES (?, ?, ?, ?, 1)').bind(id, email, name, await hashPassword(password)).run();
+  }
+  await audit(db, '', actorId, 'platform.add', 'user', id, { email }).run();
+  return { ok: true, email, password };
+}
+
+/** Takes someone out of the control room (their restaurant logins, if any, stay). Never yourself, never the last one. */
+export async function removePlatformPerson(db: Db, actorId: string, id: string): Promise<string | null> {
+  if (id === actorId) return 'You can’t remove yourself. Ask another control room person to do it.';
+  const u = await db.prepare('SELECT email, is_platform, (SELECT COUNT(*) FROM memberships m WHERE m.user_id = users.id) AS restaurants FROM users WHERE id = ?')
+    .bind(id).first<{ email: string; is_platform: number; restaurants: number }>();
+  if (!u?.is_platform) return 'That person is not in the control room.';
+  await db.batch([
+    // an account made only for the control room goes; one that also runs a restaurant just loses the control room
+    u.restaurants ? db.prepare('UPDATE users SET is_platform = 0 WHERE id = ?').bind(id) : db.prepare('DELETE FROM users WHERE id = ?').bind(id),
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+    audit(db, '', actorId, 'platform.remove', 'user', id, { email: u.email }),
+  ]);
+  return null;
+}
+
+/** A new sign-in email for yourself, after proving the current password. */
+export async function changeOwnEmail(db: Db, userId: string, rawEmail: string, password: string): Promise<{ ok: true; email: string } | { ok: false; error: string; wrongPassword?: true }> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!EMAIL.test(email)) return { ok: false, error: 'Enter a valid email.' };
+  const u = await db.prepare('SELECT email, password_hash FROM users WHERE id = ?').bind(userId).first<{ email: string; password_hash: string }>();
+  if (!u || !(await verifyPassword(password, u.password_hash))) return { ok: false, error: 'Your current password is not right.', wrongPassword: true };
+  if (email === u.email) return { ok: true, email };
+  if (await db.prepare('SELECT 1 AS x FROM users WHERE email = ? AND id != ?').bind(email, userId).first()) return { ok: false, error: 'Another account already uses that email.' };
+  await db.batch([
+    db.prepare('UPDATE users SET email = ? WHERE id = ?').bind(email, userId),
+    audit(db, '', userId, 'platform.email', 'user', userId, { from: u.email, to: email }),
+  ]);
+  return { ok: true, email };
 }
