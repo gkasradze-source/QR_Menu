@@ -75,6 +75,65 @@ export async function getClient(db: Db, id: string, today = georgiaDay()): Promi
   return r ? toClient(r, today) : null;
 }
 
+/** Why a web address can't be used, or null. `venueId` may reuse one of its own earlier addresses. */
+export async function slugProblem(db: Db, slug: string, venueId: string | null): Promise<string | null> {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug) || slug.length < 2) return 'The web address can use small Latin letters, numbers and dashes (2 to 40).';
+  if (RESERVED_SLUGS.has(slug)) return 'That web address is reserved. Choose another.';
+  if (await db.prepare('SELECT 1 AS x FROM venues WHERE slug = ? AND id != ?').bind(slug, venueId ?? '').first()) return 'Another restaurant already uses that web address.';
+  if (await db.prepare('SELECT 1 AS x FROM venue_old_slugs WHERE slug = ? AND venue_id != ?').bind(slug, venueId ?? '').first()) return 'Another restaurant used that web address before, so it still forwards there. Choose another.';
+  return null;
+}
+
+/** A new web address. The old one keeps forwarding guests to the new one; printed QR codes are not affected.
+ *  Returns the old address (so the caller can drop its cached pages), or an error. */
+export async function changeSlug(db: Db, actorId: string, id: string, raw: string): Promise<{ ok: true; old: string; slug: string } | { ok: false; error: string }> {
+  const slug = raw.trim().toLowerCase();
+  const v = await db.prepare('SELECT slug FROM venues WHERE id = ?').bind(id).first<{ slug: string }>();
+  if (!v) return { ok: false, error: 'That restaurant doesn’t exist.' };
+  if (slug === v.slug) return { ok: true, old: v.slug, slug };
+  const bad = await slugProblem(db, slug, id);
+  if (bad) return { ok: false, error: bad };
+  await db.batch([
+    db.prepare('DELETE FROM venue_old_slugs WHERE slug = ?').bind(slug),
+    db.prepare('INSERT OR REPLACE INTO venue_old_slugs (slug, venue_id) VALUES (?, ?)').bind(v.slug, id),
+    db.prepare('UPDATE venues SET slug = ? WHERE id = ?').bind(slug, id),
+    audit(db, id, actorId, 'client.slug', 'venue', id, { from: v.slug, to: slug }),
+  ]);
+  return { ok: true, old: v.slug, slug };
+}
+
+/** Every table that holds a restaurant's rows, children before parents (tests check none is missed). */
+export const VENUE_TABLES = [
+  'item_tags', 'item_allergens', 'item_prices', 'item_translations', 'category_translations', 'reviews', 'scan_events', 'google_calls',
+  'tables', 'items', 'categories', 'import_profiles', 'snapshots', 'sync_runs', 'venue_sizes', 'venue_old_slugs', 'sessions', 'memberships', 'audit_log',
+] as const;
+
+/**
+ * Deletes a restaurant for good: its menu, photos' links, history, QR codes and the logins that belong to no other
+ * restaurant. Only when `confirmName` is its exact name. A record of the deletion stays in the audit log.
+ * Returns its slug and id (to drop cached pages and stored menu snapshots), or an error.
+ */
+export async function deleteClient(db: Db, actorId: string, id: string, confirmName: string): Promise<{ ok: true; slug: string; name: string } | { ok: false; error: string }> {
+  const v = await db.prepare('SELECT slug, name FROM venues WHERE id = ?').bind(id).first<{ slug: string; name: string }>();
+  if (!v) return { ok: false, error: 'That restaurant doesn’t exist.' };
+  if (confirmName.trim() !== v.name.trim()) return { ok: false, error: 'Type the restaurant’s name exactly as shown to delete it.' };
+  const loners = (await db.prepare(`SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id AND m.venue_id = ?
+      WHERE u.is_platform = 0 AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.user_id = u.id AND o.venue_id != ?)`).bind(id, id).all<{ id: string }>()).results;
+  await db.batch([
+    ...VENUE_TABLES.map((t) => db.prepare(`DELETE FROM ${t} WHERE venue_id = ?`).bind(id)),
+    ...loners.map((u) => db.prepare('DELETE FROM users WHERE id = ?').bind(u.id)),
+    db.prepare('DELETE FROM venues WHERE id = ?').bind(id),
+    audit(db, id, actorId, 'client.delete', 'venue', id, { slug: v.slug, name: v.name, logins: loners.length }),
+  ]);
+  return { ok: true, slug: v.slug, name: v.name };
+}
+
+/** The current address for an old one, or null. */
+export async function currentSlug(db: Db, old: string): Promise<string | null> {
+  const r = await db.prepare('SELECT v.slug FROM venue_old_slugs o JOIN venues v ON v.id = o.venue_id WHERE o.slug = ?').bind(old).first<{ slug: string }>();
+  return r?.slug ?? null;
+}
+
 export interface NewClient { name: string; slug: string; lang: string; ownerEmail: string; ownerName: string; plan: string; paidUntil: string; contact: string }
 export type NewClientResult =
   | { ok: true; venueId: string; slug: string; ownerEmail: string; password: string | null }
@@ -89,9 +148,8 @@ export async function createClient(db: Db, actorId: string, c: NewClient): Promi
   const slug = (c.slug.trim() ? c.slug.trim().toLowerCase() : slugify(name));
   const email = c.ownerEmail.trim().toLowerCase();
   if (!name) return { ok: false, error: 'Enter the restaurant’s name.' };
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug) || slug.length < 2) return { ok: false, error: 'The web address can use small Latin letters, numbers and dashes (2 to 40).' };
-  if (RESERVED_SLUGS.has(slug)) return { ok: false, error: 'That web address is reserved. Choose another.' };
-  if (await db.prepare('SELECT 1 AS x FROM venues WHERE slug = ?').bind(slug).first()) return { ok: false, error: 'Another restaurant already uses that web address.' };
+  const bad = await slugProblem(db, slug, null);
+  if (bad) return { ok: false, error: bad };
   if (!EMAIL.test(email)) return { ok: false, error: 'Enter the owner’s email.' };
   if (c.paidUntil && !DAY.test(c.paidUntil)) return { ok: false, error: 'Paid until must be a date.' };
   const lang = ['ka', 'en', 'ru'].includes(c.lang) ? c.lang : 'ka';

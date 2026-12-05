@@ -71,6 +71,11 @@ date, contact and notes, pauses or resumes its menu (guests then see "not availa
 password for its main owner, and opens its admin as the owner would see it, for support: a yellow bar there says so
 and leads back. Every action is logged on that restaurant.
 
+The web address (the end of the menu link) can be changed there too. Printed QR codes keep working because they
+point to `/t/<code>`, and the old address forwards (301) to the new one (`venue_old_slugs`). Deleting a restaurant
+needs its exact name typed; it removes every row it owns, its stored menu versions in R2 and the logins that belong
+to no other restaurant. Deleting Erdinger Batumi brings it back as the seed menu on the next deploy.
+
 ## Help page
 
 `/help` is a short Georgian guide for restaurant staff (sign in, import, prices and sold out, dishes and photos, QR

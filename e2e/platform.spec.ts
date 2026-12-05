@@ -73,6 +73,30 @@ test('control room: add a restaurant, pause and resume its menu, help it from in
   await owner.getByRole('button', { name: 'Sign in' }).click();
   await expect(owner.getByRole('alert')).toContainText('don’t match');
   await ctx.close();
+
+  // a new web address: the old one forwards, the printed codes never used it
+  await page.goto('/platform');
+  await page.getByRole('link', { name: 'E2E Khinkali House' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByLabel('Web address').fill('e2e-khinkali-batumi');
+  await page.getByRole('button', { name: 'Change web address' }).click();
+  await expect(page.getByText(/Web address changed/)).toBeVisible();
+  const moved = await request.get('/e2e-khinkali?lang=en', { maxRedirects: 0 });
+  expect(moved.status()).toBe(301);
+  expect(moved.headers()['location']).toBe('/e2e-khinkali-batumi?lang=en');
+  expect((await request.get('/e2e-khinkali-batumi')).status()).toBe(200);
+
+  // deleting needs the exact name; then the menu and the owner's login are gone
+  await page.getByLabel('Type the restaurant’s name to confirm').fill('E2E Khinkali');
+  await page.getByRole('button', { name: 'Delete restaurant' }).click();
+  await expect(page.getByRole('alert')).toContainText('exactly');
+  await page.getByLabel('Type the restaurant’s name to confirm').fill('E2E Khinkali House');
+  await page.getByRole('button', { name: 'Delete restaurant' }).click();
+  await expect(page).toHaveURL(/\/platform\?deleted=/);
+  await expect(page.getByRole('status')).toContainText('E2E Khinkali House');
+  await expect(page.getByRole('link', { name: 'E2E Khinkali House' })).toHaveCount(0);
+  expect((await request.get('/e2e-khinkali-batumi')).status()).toBe(404);
+  expect((await request.get('/e2e-khinkali')).status()).toBe(404);
 });
 
 test('the Georgian help page is public and linked from More', async ({ page, request }) => {

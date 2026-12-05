@@ -59,6 +59,7 @@ const origin = Astro.url.origin;
 <Admin title="Control room">
   <form slot="top" method="post" action="/platform/logout"><button class="btn small secondary" type="submit">Sign out</button></form>
   {error && <p class="notice bad" role="alert">{error}</p>}
+  {Astro.url.searchParams.get('deleted') && <p class="notice ok" role="status">Restaurant deleted: <b data-user>{Astro.url.searchParams.get('deleted')}</b></p>}
   {made && (
     <div class="notice ok" role="status">
       <p><b>Restaurant added.</b> Menu address: <a href={`/${made.slug}`} target="_blank" rel="noopener" data-user>{origin}/{made.slug}</a></p>
@@ -114,7 +115,7 @@ const origin = Astro.url.origin;
       <div>
         <label for="slug">Web address</label>
         <input id="slug" name="slug" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" value={form.slug} placeholder="made from the name" />
-        <p class="hint">Small Latin letters, numbers and dashes. Printed QR codes use it, so choose it once.</p>
+        <p class="hint">The end of the menu’s link, like khinkali-house-batumi: the restaurant’s name and city in small Latin letters, with dashes instead of spaces. It fills in from the name; you can change it later.</p>
       </div>
       <div><label for="ownerEmail">Owner’s email</label><input id="ownerEmail" name="ownerEmail" type="email" required value={form.ownerEmail} /></div>
       <div><label for="ownerName">Owner’s name <span class="muted">(optional)</span></label><input id="ownerName" name="ownerName" maxlength="80" value={form.ownerName} /></div>
