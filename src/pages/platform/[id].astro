@@ -3,7 +3,7 @@
 import Admin from '../../layouts/Admin.astro';
 import { adminDate } from '../../lib/i18n';
 import { purgeVenue } from '../../lib/http/cache';
-import { PLANS, getClient, resetOwnerPassword, setClientStatus, updateClient } from '../../lib/platform';
+import { PLANS, changeSlug, deleteClient, getClient, resetOwnerPassword, setClientStatus, updateClient } from '../../lib/platform';
 import type { Db } from '../../lib/db/types';
 
 if (!Astro.locals.platform || !Astro.locals.user) return new Response('Not found', { status: 404 });
@@ -26,6 +26,32 @@ if (Astro.request.method === 'POST') {
     // guests must see the change at once, not after the cached page runs out
     if (slug) await purgeVenue(Astro.url.origin, slug, Astro.locals.runtime.env);
     return Astro.redirect(`/platform/${id}?${act}d=1`, 303);
+  } else if (act === 'slug') {
+    const r = await changeSlug(db, userId, id, String(f.get('slug') ?? ''));
+    if (r.ok) {
+      // both addresses' cached pages go: the old one now forwards, the new one shows the menu
+      await purgeVenue(Astro.url.origin, r.old, Astro.locals.runtime.env);
+      await purgeVenue(Astro.url.origin, r.slug, Astro.locals.runtime.env);
+      return Astro.redirect(`/platform/${id}?moved=1`, 303);
+    }
+    error = r.error;
+  } else if (act === 'delete') {
+    const r = await deleteClient(db, userId, id, String(f.get('confirm') ?? ''));
+    if (r.ok) {
+      await purgeVenue(Astro.url.origin, r.slug, Astro.locals.runtime.env);
+      // stored menu versions (rollback history) go too; dish photos are shared by content and stay
+      try {
+        const media = Astro.locals.runtime.env.MEDIA;
+        let cursor: string | undefined;
+        do {
+          const page = await media.list({ prefix: `snapshots/${id}/`, ...(cursor ? { cursor } : {}) });
+          if (page.objects.length) await media.delete(page.objects.map((o) => o.key));
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+      } catch (e) { console.warn('delete snapshots', (e as Error).message); }
+      return Astro.redirect(`/platform?deleted=${encodeURIComponent(r.name)}`, 303);
+    }
+    error = r.error;
   } else if (act === 'password') {
     newPassword = await resetOwnerPassword(db, userId, id);
     if (!newPassword) error = 'This restaurant has no owner login.';
@@ -37,6 +63,8 @@ const q = Astro.url.searchParams;
 if (q.has('saved')) notice = 'Saved.';
 if (q.has('paused')) notice = 'Menu paused. Guests now see “not available right now”.';
 if (q.has('resumed')) notice = 'Menu is back on for guests.';
+if (q.has('moved')) notice = 'Web address changed. The old address now forwards to the new one.';
+const oldSlugs = (await db.prepare('SELECT slug FROM venue_old_slugs WHERE venue_id = ? ORDER BY created_at DESC').bind(id).all<{ slug: string }>()).results;
 const team = (await db.prepare(`SELECT u.email, u.name, m.role, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.venue_id = ? ORDER BY m.role DESC, m.created_at, m.rowid`)
   .bind(id).all<{ email: string; name: string; role: string; created_at: string }>()).results;
 const log = (await db.prepare(`SELECT a.action, a.at, u.email FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.venue_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 12`)
@@ -89,6 +117,19 @@ const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No d
   </section>
 
   <section class="card">
+    <h2>Web address</h2>
+    <form method="post" class="room-form" onsubmit="return confirm('Change the web address? Printed QR codes keep working, and the old address forwards to the new one.')">
+      <input type="hidden" name="act" value="slug" />
+      <label for="slug">Web address</label>
+      <input id="slug" name="slug" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" value={c.slug} />
+      <p class="hint">The end of the menu’s link: small Latin letters, numbers and dashes, usually the name and city, like khinkali-house-batumi.</p>
+      <p class="notice warn">Printed QR codes keep working: they don’t contain this address. The old address forwards to the new one, so links people saved still open the menu.</p>
+      <p><button class="btn small secondary" type="submit">Change web address</button></p>
+    </form>
+    {oldSlugs.length > 0 && <p class="hint">Earlier addresses that forward here: <span data-user>{oldSlugs.map((o) => o.slug).join(', ')}</span></p>}
+  </section>
+
+  <section class="card">
     <h2>Team</h2>
     <ul class="diff-list">
       {team.map((t) => <li><b data-user>{t.email}{t.name && ` · ${t.name}`}</b> <span class="pill">{t.role === 'owner' ? 'Owner' : 'Editor'}</span></li>)}
@@ -98,6 +139,18 @@ const paidWord = { overdue: 'Overdue', soon: 'Due soon', ok: 'Paid', none: 'No d
       <p><button class="btn small secondary" type="submit">New password for the main owner</button></p>
     </form>
     <p class="hint">For anyone else on the team: open the admin, then More › Team.</p>
+  </section>
+
+  <section class="card">
+    <h2>Delete this restaurant</h2>
+    <p>Removes its menu, QR codes, reviews, history and the logins that belong to no other restaurant. Printed QR codes stop working. This can’t be undone; to stop it for a while, pause the menu instead.</p>
+    <form method="post" class="room-form">
+      <input type="hidden" name="act" value="delete" />
+      <label for="confirm">Type the restaurant’s name to confirm</label>
+      <input id="confirm" name="confirm" required autocomplete="off" />
+      <p class="hint" data-user>{c.name}</p>
+      <p><button class="btn small danger" type="submit">Delete restaurant</button></p>
+    </form>
   </section>
 
   <section class="card">

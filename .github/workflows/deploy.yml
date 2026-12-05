@@ -59,7 +59,9 @@ jobs:
       - run: npx wrangler d1 migrations apply DB --remote
       - name: Seed Erdinger Batumi on first deploy only (later deploys never overwrite imported data)
         run: |
-          n=$(npx wrangler d1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM venues WHERE slug = 'erdinger-batumi'" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(String(JSON.parse(s)[0].results[0].n)))")
+          # by id, not web address: the address can be changed in the Control room
+          V="v_$(printf %s erdinger-batumi | sha256sum | cut -c1-12)"
+          n=$(npx wrangler d1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM venues WHERE id = '$V'" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(String(JSON.parse(s)[0].results[0].n)))")
           if [ "$n" = "0" ]; then node scripts/build-seed.mjs && npx wrangler d1 execute DB --remote --file=seed/seed.sql; else echo "Venue exists, seed skipped."; fi
       - name: Owner account
         env:

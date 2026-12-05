@@ -3,7 +3,7 @@ import { makeDb } from '../helpers/sqlite-d1';
 import { verifyPassword } from '../../src/lib/auth/password';
 import { hashPassword } from '../../src/lib/auth/password';
 import {
-  createClient, getClient, leaveSupport, listClients, openAsSupport, paidState, resetOwnerPassword, resolveAdminVenue, setClientStatus, slugify, updateClient,
+  changeSlug, createClient, currentSlug, deleteClient, getClient, leaveSupport, listClients, openAsSupport, paidState, resetOwnerPassword, resolveAdminVenue, setClientStatus, slugify, updateClient,
 } from '../../src/lib/platform';
 
 type D = ReturnType<typeof makeDb>;
@@ -94,5 +94,56 @@ describe('control room', () => {
     await leaveSupport(db, 'boss', 'sid');
     expect((db.raw.prepare(`SELECT venue_id FROM sessions WHERE id_hash = 'sid'`).get() as { venue_id: string }).venue_id).toBe('v1');
     expect(db.raw.prepare(`SELECT COUNT(*) n FROM audit_log WHERE venue_id = ? AND action = 'support.open'`).get(r.venueId)).toEqual({ n: 1 });
+  });
+});
+
+describe('web address and deleting a restaurant', () => {
+  let db: D;
+  beforeEach(async () => {
+    db = makeDb();
+    db.raw.prepare(`INSERT INTO users (id, email, password_hash, is_platform) VALUES ('boss', 'boss@x.test', ?, 1)`).run(await hashPassword('boss-password-1'));
+  });
+
+  it('changes the web address; the old one forwards and is not given to anyone else', async () => {
+    const a = await createClient(db, 'boss', { ...base, name: 'A', slug: 'aaa', ownerEmail: 'a@a.ge' });
+    const b = await createClient(db, 'boss', { ...base, name: 'B', slug: 'bbb', ownerEmail: 'b@b.ge' });
+    if (!a.ok || !b.ok) throw new Error();
+    expect(await changeSlug(db, 'boss', a.venueId, 'bbb')).toMatchObject({ ok: false });
+    expect(await changeSlug(db, 'boss', a.venueId, 'Bad Name')).toMatchObject({ ok: false });
+    expect(await changeSlug(db, 'boss', a.venueId, 'aaa-batumi')).toEqual({ ok: true, old: 'aaa', slug: 'aaa-batumi' });
+    expect(await currentSlug(db, 'aaa')).toBe('aaa-batumi');
+    expect(await changeSlug(db, 'boss', b.venueId, 'aaa')).toMatchObject({ ok: false });
+    expect(await createClient(db, 'boss', { ...base, name: 'C', slug: 'aaa', ownerEmail: 'c@c.ge' })).toMatchObject({ ok: false });
+    // a restaurant may go back to its own earlier address
+    expect(await changeSlug(db, 'boss', a.venueId, 'aaa')).toMatchObject({ ok: true, slug: 'aaa' });
+    expect(await currentSlug(db, 'aaa-batumi')).toBe('aaa');
+    expect(await currentSlug(db, 'aaa')).toBeNull();
+  });
+
+  it('deletes a restaurant and every row it owns, only with its exact name; shared and platform logins stay', async () => {
+    const a = await createClient(db, 'boss', { ...base, name: 'Gone Cafe', slug: 'gone', ownerEmail: 'solo@x.ge' });
+    const b = await createClient(db, 'boss', { ...base, name: 'Stays', slug: 'stays', ownerEmail: 'shared@x.ge' });
+    if (!a.ok || !b.ok) throw new Error();
+    const r = db.raw;
+    r.exec(`INSERT INTO memberships (user_id, venue_id, role) SELECT id, '${a.venueId}', 'editor' FROM users WHERE email = 'shared@x.ge'`);
+    r.exec(`INSERT INTO memberships (user_id, venue_id, role) VALUES ('boss', '${a.venueId}', 'owner')`);
+    r.exec(`INSERT INTO categories (id, venue_id, position) VALUES ('c1', '${a.venueId}', 0)`);
+    r.exec(`INSERT INTO items (id, venue_id, category_id, position) VALUES ('i1', '${a.venueId}', 'c1', 0)`);
+    r.exec(`INSERT INTO tables (id, venue_id, label, short_code) VALUES ('t1', '${a.venueId}', '', 'abcdefg')`);
+    r.exec(`INSERT INTO scan_events (venue_id, table_id, day) VALUES ('${a.venueId}', 't1', '2026-12-01')`);
+    await changeSlug(db, 'boss', a.venueId, 'gone-2');
+    expect(await deleteClient(db, 'boss', a.venueId, 'Gone')).toMatchObject({ ok: false });
+    expect(await deleteClient(db, 'boss', a.venueId, ' Gone Cafe ')).toMatchObject({ ok: true, slug: 'gone-2' });
+    const tables = (r.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((t) => t.name);
+    for (const t of tables) {
+      if (t === 'audit_log' || !(r.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((c) => c.name === 'venue_id')) continue;
+      expect(r.prepare(`SELECT COUNT(*) n FROM ${t} WHERE venue_id = ?`).get(a.venueId), t).toEqual({ n: 0 });
+    }
+    expect(r.prepare(`SELECT COUNT(*) n FROM venues WHERE id = ?`).get(a.venueId)).toEqual({ n: 0 });
+    const emails = (r.prepare(`SELECT email FROM users ORDER BY email`).all() as { email: string }[]).map((u) => u.email);
+    expect(emails).toEqual(['boss@x.test', 'shared@x.ge']);
+    expect(await currentSlug(db, 'gone')).toBeNull();
+    expect(r.prepare(`SELECT action FROM audit_log WHERE venue_id = ?`).all(a.venueId)).toEqual([{ action: 'client.delete' }]);
+    expect((await getClient(db, b.venueId))?.team).toBe(1);
   });
 });
